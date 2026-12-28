@@ -310,6 +310,13 @@ public:
 	/// which of the FreeCameraKeys are held
 	virtual void setFreeCameraKeys( UnsignedInt keys ) { }
 
+	/// the way down to the base at a match's start: the player's own view seen from distance times as far, steepness (0 to
+	/// 1) of the way to looking straight down but for two degrees, turned turn and rolled roll radians, its middle aim (0 to
+	/// 1) of the way to target.  1 and then only 0 is the player's own view
+	virtual void setOpeningFlight( Real distance, Real steepness, Real turn, Real roll, const Coord3D &target, Real aim ) { }
+	/// the black and white filter's picture comes in strips pushed aside (MatchOpening_tear); a negative picture is whole
+	virtual void setFilterTear( Int look, Int picture ) { }
+
 protected:
 
 	friend class Display;

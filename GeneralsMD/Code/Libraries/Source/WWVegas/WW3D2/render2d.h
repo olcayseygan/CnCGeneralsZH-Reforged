@@ -135,6 +135,7 @@ public:
 	void	Add_Quad_HGradient( const RectClass & screen, unsigned long left_color, unsigned long right_color );
 
 	// Add Tri
+	void	Add_Tri( const Vector2 * corners, const Vector2 * uvs, const unsigned long * colors );		// three of each
 	void	Add_Tri( const Vector2 & v0, const Vector2 & v1, const Vector2 & v2, const Vector2 & uv0, const Vector2 & uv1, const Vector2 & uv2, unsigned long color = 0xFFFFFFFF  );
 
 	// Primitive support

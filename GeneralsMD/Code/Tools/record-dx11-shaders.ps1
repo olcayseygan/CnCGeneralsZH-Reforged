@@ -76,7 +76,8 @@ param(
 )
 
 $ErrorActionPreference = "Stop"
-$env:ZH_UNATTENDED = "1"	# every game this starts is unattended: no box may wait on a person (EarlyCommandLine.h)
+# no box may wait on a person (EarlyCommandLine.h); a run marked Attended goes without it, for what only a person's match shows
+$UNATTENDED = "1"
 
 $RunDir = (Resolve-Path $RunDir).Path
 if ($Frames -le 0) {
@@ -168,6 +169,13 @@ $edgeArgs = @("-quickstart", "-noshellmap", "-multiInstance", "-noFPSLimit", "-m
 $runs += , @{ Name = "edge"; Args = $edgeArgs; Minutes = $TimeoutMinutes }
 $runs += , @{ Name = "edge-classic"; Args = $edgeArgs; Minutes = $TimeoutMinutes; Classic = $true }
 $runs += , @{ Name = "edge-ultra"; Args = $edgeArgs; Minutes = $TimeoutMinutes; Ultra = $true }
+# The countdown a person's match opens with, which an unattended one skips: the satellite's feed, and the map
+# from high above on the very first picture, water and all, where a program compiled late holds the count.
+$openingArgs = @("-quickstart", "-noshellmap", "-multiInstance", "-noFPSLimit", "-map", "`"Maps\Tournament Desert\Tournament Desert.map`"",
+	"-autoskirmish", 2, "-aidiff", "easy", "-seed", 7)
+$runs += , @{ Name = "opening"; Args = $openingArgs; Minutes = $TimeoutMinutes; Attended = $true }
+$runs += , @{ Name = "opening-classic"; Args = $openingArgs; Minutes = $TimeoutMinutes; Attended = $true; Classic = $true }
+$runs += , @{ Name = "opening-ultra"; Args = $openingArgs; Minutes = $TimeoutMinutes; Attended = $true; Ultra = $true }
 # The Ray Traced level, at MSAA 0 and 4: a played match (the capture per vertex program, the grid, the
 # shadowed lights) and the edge flight.
 foreach ($rt in @("rt0", "rt4")) {
@@ -253,6 +261,7 @@ try {
 		# away from it and then waits, never reaching -maxframes
 		$arguments = $run.Args + $ExtraArgs + @("-maxframes", $(if ($run.Frames) { $run.Frames } else { $Frames }), "-win", "-hiddenwindow", "-noaudio", "-logPrefix", "rec_$($run.Name)")
 		Write-Host ("{0}: " -f $run.Name) -NoNewline
+		$env:ZH_UNATTENDED = if ($run.Attended) { $null } else { $UNATTENDED }
 		$sw = [Diagnostics.Stopwatch]::StartNew()
 		$proc = Start-Process -FilePath (Join-Path $farm "generals.exe") -ArgumentList $arguments -WorkingDirectory $farm -PassThru
 		$null = $proc.Handle

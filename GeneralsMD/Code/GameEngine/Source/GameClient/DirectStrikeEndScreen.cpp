@@ -27,6 +27,9 @@
 // the timeline of the middle and the fortresses under them, and the end screen's keys.  Drawn on the
 // 1920x1080 board with no window of its own; the rects are EndScreenLayout.h's.
 //
+// The result card gives way to the end screen's steps (EndScreenSteps.h) over the running match: the MVP, this
+// page as its figures and its timeline run, what the match brought online, and then the page with its keys.
+//
 // Times run on logic frames, which keep coming at LOGICFRAMES_PER_SECOND a wall second after the
 // decision, since the match keeps running under the end: no stock timer drops it to the shell.
 //
@@ -36,6 +39,7 @@
 
 #include "GameClient/DirectStrikeEndScreen.h"
 
+#include "Common/AudioEventRTS.h"
 #include "Common/GameEngine.h"
 #include "Common/GlobalData.h"
 #include "Common/MessageStream.h"
@@ -51,17 +55,26 @@
 #include "GameClient/DisplayString.h"
 #include "GameClient/DisplayStringManager.h"
 #include "GameClient/EndScreenLayout.h"
+#include "GameClient/EndScreenPages.h"
+#include "GameClient/EndScreenSteps.h"
 #include "GameClient/GameFont.h"
 #include "GameClient/GameText.h"
+#include "GameClient/GameWindow.h"
+#include "GameClient/GameWindowManager.h"
 #include "GameClient/GUICallbacks.h"
 #include "GameClient/Image.h"
+#include "GameClient/KeyDefs.h"
+#include "GameClient/MatchDrop.h"
 #include "GameClient/DirectStrikeHud.h"
 #include "GameClient/Mouse.h"
+#include "GameClient/OnlineHome.h"
 #include "GameClient/Shell.h"
 #include "GameClient/UIStyle.h"
 #include "GameClient/View.h"
 #include "GameNetwork/GameInfo.h"
 #include "GameNetwork/GUIUtil.h"
+#include "GameNetwork/Online/OnlineProfile.h"
+#include "GameNetwork/Online/OnlineQueues.h"
 #include "GameLogic/GameLogic.h"
 #include "GameLogic/DirectStrikeDirector.h"
 #include "GameLogic/DirectStrikeStats.h"
@@ -113,6 +126,10 @@ const Real RESULT_REASON_Y = 437.0f, RESULT_REASON_MAX = 300.0f;	///< a team tha
 
 // the timeline under the rows: its labels' column, the middle's band over the fortresses'
 const Real PLOT_LEFT = 180.0f, PLOT_RIGHT = 1852.0f;
+const Color STEP_UNDER = GameMakeColor( 4, 6, 20, 120 );		///< the panel over the step's own picture
+const Real TIMELINE_FROM = 1.15f, TIMELINE_RUNS = 2.75f;		///< seconds of the score's step
+const Real ROW_ASIDE = 240.0f;				///< a row comes from this far outside
+const Real RIBBON_WIDE = 1.5f;				///< the MVP's, of his picture
 const Real MIDDLE_SHARE = 0.42f;			///< of the timeline's height, the middle's band
 const Int MIDDLE_COLUMN_SECONDS = 2;
 const Real TOWER_MARK_HALF = 10.0f;
@@ -146,10 +163,17 @@ struct Seat
 	Color color;
 	Int team;
 	Bool local;
+	Bool isComputer;
 	const Image *portrait;
+	AsciiString general;					///< the MVP's page: his army's, and a mod's own picture
+	UIStyle::ArmyPicture army;
 	const Image *mvp;
+	UnicodeString mvpName;
+	AsciiString mvpVoice;
+	Int mvpKills;
 	Int stat[ STATS ];
 };
+enum { STAT_KILLS = 4, STAT_DAMAGE = 5, STAT_MIDDLE = 6 };
 
 // copied at the sync point
 Int s_phase = DIRECTSTRIKE_END_PLAYING;
@@ -170,7 +194,14 @@ Bool s_cameraMoved = FALSE;
 UnsignedInt s_finaleStartMs = 0;
 Bool s_slowed = FALSE;
 Int s_savedFps = 0;
-Bool s_resultsOpen = FALSE;					///< the results screen, by time or a click on the result card
+Bool s_areStepsTold = FALSE;				///< the steps have begun, by time or a click on the result card
+Bool s_resultsOpen = FALSE;					///< and given way to the results screen
+Bool s_isStep = FALSE;							///< the results as a step draws them, s_stepSeconds into it
+Real s_stepSeconds = 0.0f;
+Int s_mvp = -1;											///< of s_seats, -1 for none
+AsciiString s_carrier;							///< whose vehicle brings what the match dropped
+Bool s_isXpTold = FALSE;
+GameWindow *s_stage = NULL;					///< what the steps stand on, and their keys
 Bool s_barHidden = FALSE;
 Bool s_left = FALSE;								///< Back to menu was pressed: the match is on its way out
 UnsignedInt s_samplesOf = 0;				///< the end frame s_samples were copied for
@@ -474,6 +505,19 @@ Real ourMiddleShare( void )
 	return ours + theirs > 0.0f ? ours / ( ours + theirs ) : 0.5f;
 }
 
+/// the part of its figures the page shows
+Real figuresShown( void )
+{
+	return s_isStep ? EndSteps_figuresAt( s_stepSeconds ) : 1.0f;
+}
+
+/// how much of the match the timeline has run over
+UnsignedInt timelineEnd( void )
+{
+	const Real run = UIStyle::through( s_stepSeconds, Look::TIMELINE_FROM, Look::TIMELINE_RUNS );
+	return s_isStep ? (UnsignedInt)( s_endFrame * run * run * ( 3.0f - 2.0f * run ) ) : s_endFrame;
+}
+
 /** A team's head from y: its lit bar, TEAM n and VICTORY or DEFEAT, its fortress's end health large,
 	* the column words right over the figures with DAMAGE green and sorted, the lit rule under them. */
 void drawTeamHead( Int team, Real x0, Real x1, Real y, const Int left[ STATS ], const Int right[ STATS ] )
@@ -488,7 +532,8 @@ void drawTeamHead( Int team, Real x0, Real x1, Real y, const Int left[ STATS ], 
 		drawCaps( TheGameText->fetch( winners ? "GUI:Victory" : "GUI:Defeat" ), font( UIStyle::MENU_TEXT_LABEL, TRUE ), bx( x0 + 32.0f ) + nameWidth,
 			by( y + 27.0f ), winners ? UIStyle::ACTIVE : UIStyle::MUTED, 1.4f );
 	}
-	const Int figure = drawText( UIStyle::percentText( fortressPercent( team ) ), font( UIStyle::MENU_TEXT_TEAM_FIGURE ), bx( x1 - 8.0f ), by( y + 26.0f ),
+	const Int fallen = REAL_TO_INT( ( 100 - fortressPercent( team ) ) * figuresShown() );
+	const Int figure = drawText( UIStyle::percentText( 100 - fallen ), font( UIStyle::MENU_TEXT_TEAM_FIGURE ), bx( x1 - 8.0f ), by( y + 26.0f ),
 		UIStyle::INK, 1 );
 	drawCaps( TheGameText->fetch( "GUI:DirectStrikeFortress" ), font( UIStyle::MENU_TEXT_LABEL, TRUE ), bx( x1 - 20.0f ) - figure, by( y + 30.0f ), UIStyle::MUTED,
 		1.2f, 1 );
@@ -520,7 +565,7 @@ void drawSeatRow( const Seat &s, Real x0, Real y0, Real x1, Real y1, const Int l
 	const Bool winners = s.team == s_winner;
 	const ICoord2D *mouse = &TheMouse->getMouseStatus()->pos;
 	const IRegion2D row = boardBox( x0, y0, x1, y1 );
-	const Bool hovered = mouse->x >= row.lo.x && mouse->x < row.hi.x && mouse->y >= row.lo.y && mouse->y < row.hi.y;
+	const Bool hovered = !s_isStep && mouse->x >= row.lo.x && mouse->x < row.hi.x && mouse->y >= row.lo.y && mouse->y < row.hi.y;
 	UIStyle::menuRow( row, s.local ? UIStyle::ROW_LOCAL : hovered ? UIStyle::ROW_HOVER : UIStyle::ROW_PLAIN );
 
 	const Real pic = y1 - y0 - 16.0f;
@@ -556,8 +601,9 @@ void drawSeatRow( const Seat &s, Real x0, Real y0, Real x1, Real y1, const Int l
 	{
 		const Bool lead = col == EndScreen::DS_LEAD_COLUMN;
 		GameFont *face = font( lead ? UIStyle::MENU_TEXT_ROW_FIGURE : UIStyle::MENU_TEXT_BODY );
-		const UnicodeString value = col == STATS - 1 ? clockText( s.stat[ col ] ) : UIStyle::grouped( s.stat[ col ] );
-		const Bool isBest = best[ col ] >= 0 && s.stat[ col ] == best[ col ];
+		const Int shown = REAL_TO_INT( s.stat[ col ] * figuresShown() );
+		const UnicodeString value = col == STATS - 1 ? clockText( shown ) : UIStyle::grouped( shown );
+		const Bool isBest = best[ col ] >= 0 && s.stat[ col ] == best[ col ] && ( !s_isStep || EndSteps_bestAt( s_stepSeconds, col ) > 0.0f );
 		const Int width = drawText( value, face, bx( (Real)right[ col ] ), by( figureY ), isBest ? UIStyle::EDGE_LIT : UIStyle::INK, 1 );
 		const Int under = by( figureY ) + face->height / 2 + 1;
 		if( isBest )
@@ -566,10 +612,16 @@ void drawSeatRow( const Seat &s, Real x0, Real y0, Real x1, Real y1, const Int l
 		{
 			const Int barLeft = bx( (Real)left[ col ] );
 			const Int full = bx( (Real)right[ col ] ) - barLeft;
-			const Real share = topDamage > 0 ? (Real)s.stat[ col ] / topDamage : 0.0f;
+			const Real share = topDamage > 0 ? (Real)shown / topDamage : 0.0f;
 			TheDisplay->drawFillRect( barLeft, under + 1, max( (Int)( full * clamp01( share ) ), 1 ), max( px( 3.0f ), 2 ),
 				isBest ? UIStyle::EDGE_LIT : UIStyle::readable( teamColor( s.team ) ) );
 		}
+	}
+	if( s_mvp >= 0 && &s == &s_seats[ s_mvp ] )
+	{
+		const EndStampMoment lies = { 1.0f, 0.0f };
+		const Real wide = pic * Look::RIBBON_WIDE, x = px0 + pic * 0.5f, y = py0 + pic - 6.0f;
+		EndScreenPages_ribbon( boardBox( x - wide * 0.5f, y - wide * 0.25f, x + wide * 0.5f, y + wide * 0.25f ), s_isStep ? EndSteps_ribbonAt( s_stepSeconds ) : lies );
 	}
 }
 
@@ -593,6 +645,7 @@ void drawTimeline( Real top, Real bottom )
 	const Real middleTop = top + 6.0f, middleBottom = top + ( axisY - top ) * MIDDLE_SHARE;
 	const Real middleY = ( middleTop + middleBottom ) * 0.5f, reach = ( middleBottom - middleTop ) * 0.5f;
 	const Real healthTop = middleBottom + 22.0f, healthBottom = axisY - 6.0f;
+	const UnsignedInt until = timelineEnd();
 
 	// the bands' names at the left
 	drawCaps( TheGameText->fetch( "GUI:LaneEndTimelineMiddle" ), caps, bx( EndScreen::INSET_LEFT ), by( middleTop + 8.0f ), UIStyle::INK, 1.2f );
@@ -612,7 +665,7 @@ void drawTimeline( Real top, Real bottom )
 	const UnsignedInt column = MIDDLE_COLUMN_SECONDS * LOGICFRAMES_PER_SECOND;
 	const Int sign = s_ourTeam == 0 ? 1 : -1;
 	size_t i = 0;
-	for( UnsignedInt f0 = 0; f0 < s_endFrame && !s_samples.empty(); f0 += column )
+	for( UnsignedInt f0 = 0; f0 < until && !s_samples.empty(); f0 += column )
 	{
 		Int sum = 0, count = 0;
 		while( i < s_samples.size() && s_samples[ i ].frame < f0 + column )
@@ -648,11 +701,14 @@ void drawTimeline( Real top, Real bottom )
 	{
 		const Color c = teamColor( t );
 		Real runX = timelineX( 0 ), runY = healthTop;
-		for( size_t k = 0; k < s_samples.size(); ++k )
+		size_t shown = 0;
+		while( shown < s_samples.size() && s_samples[ shown ].frame <= until )
+			++shown;
+		for( size_t k = 0; k < shown; ++k )
 		{
 			const Real y = healthBottom - ( healthBottom - healthTop ) * s_samples[ k ].fortress[ t ] / most;
 			const Real x = timelineX( s_samples[ k ].frame );
-			if( y != runY || k + 1 == s_samples.size() )
+			if( y != runY || k + 1 == shown )
 			{
 				TheDisplay->drawLine( bx( runX ), by( runY ), bx( x ), by( runY ), HEALTH_LINE, c );
 				TheDisplay->drawLine( bx( x ), by( runY ), bx( x ), by( y ), HEALTH_LINE, c );
@@ -664,7 +720,7 @@ void drawTimeline( Real top, Real bottom )
 		// where a tower fell: a dark mark ringed in the team's colour on the full line
 		for( Int k = 0; k < 2; ++k )
 		{
-			if( s_towerDown[ t ][ k ] == 0 )
+			if( s_towerDown[ t ][ k ] == 0 || s_towerDown[ t ][ k ] > until )
 				continue;
 			const Real x = timelineX( s_towerDown[ t ][ k ] ), y = healthTop - 4.0f;
 			fill( x - TOWER_MARK_HALF, y - TOWER_MARK_HALF, x + TOWER_MARK_HALF, y + TOWER_MARK_HALF, MARK_FILL );
@@ -674,6 +730,9 @@ void drawTimeline( Real top, Real bottom )
 					by( y + TOWER_MARK_HALF - 3.0f ), UIStyle::INK );
 		}
 	}
+
+	if( until > 0 && until < s_endFrame )
+		fill( timelineX( until ), middleTop, timelineX( until ) + 2.0f, healthBottom, withAlpha( UIStyle::INK, 0.55f ) );
 
 	// the foot: a tick every wave, the minutes (every five past ten minutes), the end in bold
 	const UnsignedInt tickFrames = DIRECTSTRIKE_TICK_FRAMES, minute = 60 * LOGICFRAMES_PER_SECOND;
@@ -825,12 +884,16 @@ void bestFigures( Int best[ STATS ], Int &topDamage )
 void drawResults( void )
 {
 	using namespace EndScreen;
-	const IRegion2D panel = UIStyle::boardRect( PANEL_LEFT, PANEL_TOP, PANEL_RIGHT, PANEL_BOTTOM );
-	UIStyle::glass( panel, 168 );
+	const IRegion2D panel = UIStyle::boardRect( PANEL_LEFT, s_isStep ? STEP_PANEL_TOP : PANEL_TOP, PANEL_RIGHT, s_isStep ? STEP_PANEL_BOTTOM : PANEL_BOTTOM );
+	if( s_isStep )
+		TheDisplay->drawFillRect( panel.lo.x, panel.lo.y, panel.hi.x - panel.lo.x, panel.hi.y - panel.lo.y, Look::STEP_UNDER );
+	else
+		UIStyle::glass( panel, 168 );
 	UIStyle::frameA( panel );
+	const Real lower = s_isStep ? (Real)STEP_LOWERS_CONTENT : 0.0f, contentTop = CONTENT_TOP + lower;
 
 	// the title and the facts after it: Direct Strike, the format, the length, a team that left
-	const Real titleMiddle = ( TITLE_TOP + TITLE_BOTTOM ) * 0.5f;
+	const Real titleMiddle = ( TITLE_TOP + TITLE_BOTTOM ) * 0.5f + ( s_isStep ? STEP_LOWERS_HEADER : 0 );
 	const Int titleWidth = drawCaps( resultWord(), font( UIStyle::MENU_TEXT_TITLE, TRUE ), bx( INSET_LEFT ), by( titleMiddle ), UIStyle::INK,
 		UIStyle::MENU_TEXT_TITLE * 0.12f );
 	static const WideChar DOT[] = { u' ', 0x00B7, u' ', 0 };
@@ -851,12 +914,12 @@ void drawResults( void )
 	drawFitted( facts, font( 20 ), factsLeft, by( titleMiddle + 2.0f ), UIStyle::MUTED, -1, bx( INSET_RIGHT ) - factsLeft );
 
 	// the lit rule, and the share of the middle each team held as a line under it
-	lit( PANEL_LEFT + 2, RULE_Y, PANEL_RIGHT - 2, RULE_Y + 2, UIStyle::FRAME );
+	lit( PANEL_LEFT + 2, RULE_Y + lower, PANEL_RIGHT - 2, RULE_Y + 2 + lower, UIStyle::FRAME );
 	const Real x0 = PANEL_LEFT + 2, x1 = PANEL_RIGHT - 2;
-	const Real split = x0 + ( x1 - x0 ) * ourMiddleShare();
-	lit( x0, SHARE_TOP, split, SHARE_BOTTOM, teamColor( s_ourTeam ) );
-	lit( split, SHARE_TOP, x1, SHARE_BOTTOM, teamColor( 1 - s_ourTeam ) );
-	fill( ( x0 + x1 ) * 0.5f, SHARE_TOP - 4.0f, ( x0 + x1 ) * 0.5f + 1.0f, SHARE_BOTTOM + 4.0f, UIStyle::INK );
+	const Real split = x0 + ( x1 - x0 ) * ( 0.5f + ( ourMiddleShare() - 0.5f ) * figuresShown() );
+	lit( x0, SHARE_TOP + lower, split, SHARE_BOTTOM + lower, teamColor( s_ourTeam ) );
+	lit( split, SHARE_TOP + lower, x1, SHARE_BOTTOM + lower, teamColor( 1 - s_ourTeam ) );
+	fill( ( x0 + x1 ) * 0.5f, SHARE_TOP - 4.0f + lower, ( x0 + x1 ) * 0.5f + 1.0f, SHARE_BOTTOM + 4.0f + lower, UIStyle::INK );
 
 	// a wing a team, ours on the left; a column's best in cyan when three seats or more stand
 	const Int most = max( seatsOf( 0 ), seatsOf( 1 ) );
@@ -871,24 +934,34 @@ void drawResults( void )
 		const Real wx1 = side == 0 ? (Real)WING_LEFT_X1 : (Real)WING_RIGHT_X1;
 		Int left[ STATS ], right[ STATS ];
 		directStrikeColumns( (Int)wx1, left, right );
-		drawTeamHead( team, wx0, wx1, CONTENT_TOP, left, right );
-		Real y = CONTENT_TOP + TEAM_HEAD;
+		drawTeamHead( team, wx0, wx1, contentTop, left, right );
+		Int row = 0;
 		for( size_t i = 0; i < s_seats.size(); ++i )
 		{
 			if( s_seats[ i ].team != team )
 				continue;
-			drawSeatRow( s_seats[ i ], wx0, y, wx1, y + rowHeight, left, right, best, topDamage );
-			y += rowHeight;
+			const EndRowMoment stands = { 0.0f, 1.0f, 1.0f };
+			const EndRowMoment now = s_isStep ? EndSteps_rowAt( s_stepSeconds, row, side == 1, FALSE ) : stands;
+			const Real y = contentTop + TEAM_HEAD + rowHeight * row;
+			const Int aside = REAL_TO_INT( Look::ROW_ASIDE * now.aside ) * ( side == 0 ? -1 : 1 );
+			++row;
+			if( now.shown <= 0.0f )
+				continue;
+			Int movedLeft[ STATS ], movedRight[ STATS ];
+			directStrikeColumns( (Int)wx1 + aside, movedLeft, movedRight );
+			drawSeatRow( s_seats[ i ], wx0 + aside, y, wx1 + aside, y + rowHeight, movedLeft, movedRight, best, topDamage );
 		}
 	}
 
 	// the lane's centre between the wings, a dashed line down the gap
-	const Real timelineTop = (Real)directStrikeTimelineTop( most );
+	const Real timelineTop = directStrikeTimelineTop( most ) + lower;
 	const Real centre = ( WING_LEFT_X1 + WING_RIGHT_X0 ) * 0.5f;
-	for( Real y = CONTENT_TOP; y < timelineTop - DS_TIMELINE_GAP; y += 12.0f )
+	for( Real y = contentTop; y < timelineTop - DS_TIMELINE_GAP; y += 12.0f )
 		fill( centre, y, centre + 1.0f, min( y + 6.0f, timelineTop - DS_TIMELINE_GAP ), UIStyle::FRAME );
 
-	drawTimeline( timelineTop, (Real)DS_TIMELINE_BOTTOM );
+	drawTimeline( timelineTop, (Real)( s_isStep ? DS_STEP_TIMELINE_BOTTOM : DS_TIMELINE_BOTTOM ) );
+	if( s_isStep )
+		return;
 
 	// the foot names the marks, the keys stand on the key row
 	fill( INSET_LEFT, PAGE_FOOT_RULE, INSET_RIGHT, PAGE_FOOT_RULE + 1, UIStyle::withAlpha( UIStyle::FRAME, 110 ) );
@@ -903,6 +976,240 @@ void drawResults( void )
 	at += 10.0f;
 	drawText( TheGameText->fetch( "GUI:LaneEndWaveSent" ), labelFont,bx( at ), by( footY ), UIStyle::MUTED );
 	drawKeys();
+}
+
+//-------------------------------------------------------------------------------------------------
+// The steps between the result card and the results screen
+//-------------------------------------------------------------------------------------------------
+/// what the pages show, frozen as the match is decided
+void readSeats( const Player *local )
+{
+	static const Int LEAST_EMBLEM = 180;		// pixels: a mod's smaller emblem would blur on the MVP's page
+	s_samplesOf = s_endFrame;
+	s_samples.clear();
+	for( Int i = 0; i < TheDirectStrikeStats->getSampleCount(); ++i )
+		s_samples.push_back( TheDirectStrikeStats->getSample( i ) );
+	for( Int t = 0; t < DIRECTSTRIKE_TEAMS; ++t )
+		for( Int k = 0; k < 2; ++k )
+			s_towerDown[ t ][ k ] = TheDirectStrikeStats->getTowerDownFrame( t, k );
+
+	s_seats.clear();
+	s_resultPortrait = NULL;
+	for( Int t = 0; t < DIRECTSTRIKE_TEAMS; ++t )
+		for( Int s = 0; s < DIRECTSTRIKE_SEATS; ++s )
+		{
+			Player *player = TheDirectStrikeDirector->getSeatPlayer( t, s ) >= 0 ? ThePlayerList->getNthPlayer( TheDirectStrikeDirector->getSeatPlayer( t, s ) ) : NULL;
+			if( player == NULL )
+				continue;
+			const DirectStrikeSeatStats &st = TheDirectStrikeStats->getSeat( t, s );
+			Seat c;
+			c.name = player->getPlayerDisplayName();
+			c.side = player->getPlayerTemplate() ? player->getPlayerTemplate()->getDisplayName() : UnicodeString::TheEmptyString;
+			c.color = player->getPlayerColor();
+			c.team = t;
+			c.local = player == local && s_localTeam >= 0;
+			c.isComputer = player->getPlayerType() == PLAYER_COMPUTER;
+			c.portrait = portraitOf( player );
+			c.general = UIStyle::gamesArmy( player->getPlayerTemplate() );
+			c.army = UIStyle::armyPicture( player->getPlayerTemplate(), LEAST_EMBLEM );
+			c.mvpKills = 0;
+			const ThingTemplate *mvp = st.mvp( &c.mvpKills );
+			c.mvp = mvp != NULL ? mvp->getButtonImage() : NULL;
+			if( mvp != NULL )
+			{
+				c.mvpName = mvp->getDisplayName();
+				c.mvpVoice = mvp->getVoiceSelect()->getEventName();
+			}
+			if( player == local )
+				s_carrier = c.general.isNotEmpty() ? player->getBaseSide() : AsciiString( "Neutral" );
+			c.stat[ 0 ] = st.waves;
+			c.stat[ 1 ] = st.placed;
+			c.stat[ 2 ] = st.totalEarned();
+			c.stat[ 3 ] = st.totalSpent();
+			c.stat[ 4 ] = st.kills;
+			c.stat[ 5 ] = REAL_TO_INT( st.towerDamage + st.fortressDamage );
+			c.stat[ 6 ] = (Int)( st.middleFrames / LOGICFRAMES_PER_SECOND );
+			s_seats.push_back( c );
+			// the result card shows the local player's general; a watcher sees the winners' first
+			if( c.local || ( s_localTeam < 0 && s_resultPortrait == NULL && t == max( s_winner, 0 ) ) )
+				s_resultPortrait = c.portrait;
+		}
+}
+
+void layScore( Bool isStep )
+{
+	s_isStep = isStep;
+	s_resultsOpen = !isStep;
+}
+
+void drawScore( Real seconds )
+{
+	s_poolUsed = 0;
+	s_stepSeconds = seconds;
+	drawResults();
+}
+
+/// half of what an MVP did is the damage to the towers and the fortress, then the kills, then the middle
+std::vector<EndSeat> endSeats( void )
+{
+	std::vector<EndSeat> seats;
+	for( size_t i = 0; i < s_seats.size(); ++i )
+	{
+		const Seat &s = s_seats[ i ];
+		const Int kills = s.stat[ STAT_KILLS ];
+		const EndSeat seat = { s.stat[ STAT_DAMAGE ], s.stat[ STAT_MIDDLE ], kills, kills, kills, (Int)i, s.team == s_winner };
+		seats.push_back( seat );
+	}
+	return seats;
+}
+
+/// whom computers alone have beaten has nobody to be the best of
+Bool hasNoRival( void )
+{
+	for( size_t i = 0; i < s_seats.size(); ++i )
+		if( !s_seats[ i ].local && !s_seats[ i ].isComputer )
+			return FALSE;
+	return s_localTeam >= 0 && s_localTeam != s_winner;
+}
+
+std::vector<EndNoteCard> noteCards( const std::vector<EndSeat> &seats )
+{
+	static const Int HEADINGS[] = { STAT_DAMAGE, STAT_KILLS, STAT_MIDDLE };
+	std::vector<Int> holders;
+	for( Int heading = 0; heading < ARRAY_SIZE( HEADINGS ); ++heading )
+	{
+		Int holder = -1, most = 0;
+		for( size_t i = 0; i < s_seats.size(); ++i )
+			if( s_seats[ i ].stat[ HEADINGS[ heading ] ] > most )
+			{
+				most = s_seats[ i ].stat[ HEADINGS[ heading ] ];
+				holder = (Int)i;
+			}
+		holders.push_back( holder );
+	}
+	const std::vector<EndNote> notes = EndSteps_notes( seats, s_mvp, holders );
+	std::vector<EndNoteCard> cards;
+	for( size_t i = 0; i < notes.size(); ++i )
+	{
+		const Seat &s = s_seats[ notes[ i ].seat ];
+		const Int stat = HEADINGS[ notes[ i ].heading ];
+		if( s.stat[ stat ] == 0 )
+			continue;
+		const EndNoteCard card = { s.name, TheGameText->fetch( STAT_LABELS[ stat ] ), stat == STAT_MIDDLE ? clockText( s.stat[ stat ] ) : UIStyle::grouped( s.stat[ stat ] ),
+			s.portrait, s.color, s.local };
+		cards.push_back( card );
+	}
+	return cards;
+}
+
+EndStepFacts stepFacts( void )
+{
+	const std::vector<EndSeat> seats = endSeats();
+	s_mvp = hasNoRival() ? -1 : EndSteps_mvp( seats );
+	EndStepFacts facts;
+	facts.isHeld = facts.isCrowded = FALSE;
+	facts.isWon = s_localTeam >= 0 && s_localTeam == s_winner;
+	facts.photograph = TheMappedImageCollection->findImageByName( "MatchModeDirectStrike" );
+	facts.layScore = layScore;
+	facts.drawScore = drawScore;
+	facts.hasMvp = s_mvp >= 0;
+	if( !facts.hasMvp )
+		return facts;
+	const Seat &s = s_seats[ s_mvp ];
+	EndMvp &mvp = facts.mvp;
+	mvp.name = s.name;
+	mvp.army = s.side;
+	mvp.general = s.general;
+	mvp.picture = s.army;
+	mvp.isLocal = s.local;
+	mvp.figures = { { "GUI:EndFortressDamage", s.stat[ STAT_DAMAGE ], END_FIGURE_NUMBER }, { "GUI:MvpUnits", s.stat[ STAT_KILLS ], END_FIGURE_NUMBER },
+		{ STAT_LABELS[ STAT_MIDDLE ], s.stat[ STAT_MIDDLE ], END_FIGURE_TIME } };
+	mvp.favourite = s.mvp;
+	mvp.isDeadliest = TRUE;
+	mvp.favouriteName = s.mvpName;
+	mvp.favouriteCount = s.mvpKills;
+	mvp.favouriteVoice = s.mvpVoice;
+	mvp.notes = noteCards( seats );
+	return facts;
+}
+
+/// the steps' keys, which the match's own would take otherwise
+WindowMsgHandledType stageInput( GameWindow *, UnsignedInt msg, WindowMsgData mData1, WindowMsgData mData2 )
+{
+	if( msg != GWM_CHAR )
+		return MSG_HANDLED;
+	const Bool isReleased = BitTest( (UnsignedInt)mData2, KEY_STATE_UP );
+	const UnsignedByte key = (UnsignedByte)mData1;
+	if( isReleased && key == KEY_ESC && !EndScreenSteps_leave() )
+		MatchDrop_skip();
+	else if( isReleased && ( key == KEY_SPACE || key == KEY_ENTER ) )
+		EndScreenSteps_press();
+	return MSG_HANDLED;
+}
+
+void closeSteps( void )
+{
+	s_stage = NULL;
+	MatchDrop_close();
+	EndScreenSteps_close();
+}
+
+WindowMsgHandledType stageSystem( GameWindow *window, UnsignedInt msg, WindowMsgData mData1, WindowMsgData mData2 )
+{
+	if( msg == GWM_INPUT_FOCUS )
+	{
+		*(Bool *)mData2 = TRUE;
+		return MSG_HANDLED;
+	}
+	// the window manager's own reset takes the stage with the steps on it
+	if( msg == GWM_DESTROY && window == s_stage )
+		closeSteps();
+	return GameWinDefaultSystem( window, msg, mData1, mData2 );
+}
+
+void tellSteps( void )
+{
+	s_areStepsTold = TRUE;
+	s_stage = TheWindowManager->winCreate( NULL, WIN_STATUS_ENABLED | WIN_STATUS_SEE_THRU, 0, 0, TheDisplay->getWidth(), TheDisplay->getHeight(), stageSystem );
+	s_stage->winSetInputFunc( stageInput );
+	TheWindowManager->winSetFocus( s_stage );
+	EndScreenSteps_open( s_stage, stepFacts() );
+}
+
+/// not a word to the steps without a stage: they are the score screen's then
+void leaveStage( void )
+{
+	if( s_stage == NULL )
+		return;
+	TheWindowManager->winDestroy( s_stage );
+	closeSteps();
+}
+
+/// what the server says the match brought joins the steps while they stand
+void updateSteps( void )
+{
+	if( s_stage == NULL )
+		return;
+	const AsciiString match = TheGameLogic->isInInternetGame() && OnlineIsEnabled() ? OnlineCurrentMatchId() : AsciiString::TheEmptyString;
+	OnlineXp xp;
+	if( !s_isXpTold && match.isNotEmpty() && OnlineGetXp( xp ) != 0 && xp.match == match )
+	{
+		s_isXpTold = TRUE;
+		EndScreenSteps_bringXp( xp, s_carrier );
+	}
+	homeTick();
+	MatchDrop_update();
+	if( !EndScreenSteps_update() )
+		leaveStage();
+}
+
+/// nothing of the last match's end is left
+void forgetEnd( void )
+{
+	leaveStage();
+	s_cameraMoved = s_areStepsTold = s_resultsOpen = s_isStep = s_isXpTold = s_left = s_barHidden = FALSE;
+	s_samplesOf = 0;
+	s_mvp = -1;
 }
 
 }	// namespace
@@ -924,8 +1231,7 @@ void DirectStrikeEndScreen_preDraw( void )
 			|| TheGameLogic->isInShellGame() )
 	{
 		s_phase = DIRECTSTRIKE_END_PLAYING;
-		s_cameraMoved = s_resultsOpen = s_left = s_barHidden = FALSE;
-		s_samplesOf = 0;
+		forgetEnd();
 		slowMotion( FALSE );
 		return;
 	}
@@ -948,8 +1254,7 @@ void DirectStrikeEndScreen_preDraw( void )
 		slowMotion( FALSE );
 	if( s_phase == DIRECTSTRIKE_END_PLAYING )
 	{
-		s_cameraMoved = s_resultsOpen = s_left = s_barHidden = FALSE;
-		s_samplesOf = 0;
+		forgetEnd();
 		return;
 	}
 
@@ -990,55 +1295,17 @@ void DirectStrikeEndScreen_preDraw( void )
 		if( TheDirectStrikeStats->getTeamLeftFrame( t ) != 0 && TheDirectStrikeStats->isOut( t, s_endFrame ) )
 			s_leftTeam = t;
 	s_matchSeconds = (Int)( s_endFrame / LOGICFRAMES_PER_SECOND );
-	if( s_seconds >= RESULTS_AT )
-		s_resultsOpen = TRUE;
 	if( !s_barHidden )
 	{
 		// a watcher's bar (minimap, standings, portrait) would stand over the result and the cards
 		s_barHidden = TRUE;
 		HideControlBar();
 	}
-	if( s_samplesOf == s_endFrame )
-		return;
-	s_samplesOf = s_endFrame;
-
-	s_samples.clear();
-	for( Int i = 0; i < TheDirectStrikeStats->getSampleCount(); ++i )
-		s_samples.push_back( TheDirectStrikeStats->getSample( i ) );
-	for( Int t = 0; t < DIRECTSTRIKE_TEAMS; ++t )
-		for( Int k = 0; k < 2; ++k )
-			s_towerDown[ t ][ k ] = TheDirectStrikeStats->getTowerDownFrame( t, k );
-
-	s_seats.clear();
-	s_resultPortrait = NULL;
-	for( Int t = 0; t < DIRECTSTRIKE_TEAMS; ++t )
-		for( Int s = 0; s < DIRECTSTRIKE_SEATS; ++s )
-		{
-			Player *player = TheDirectStrikeDirector->getSeatPlayer( t, s ) >= 0 ? ThePlayerList->getNthPlayer( TheDirectStrikeDirector->getSeatPlayer( t, s ) ) : NULL;
-			if( player == NULL )
-				continue;
-			const DirectStrikeSeatStats &st = TheDirectStrikeStats->getSeat( t, s );
-			Seat c;
-			c.name = player->getPlayerDisplayName();
-			c.side = player->getPlayerTemplate() ? player->getPlayerTemplate()->getDisplayName() : UnicodeString::TheEmptyString;
-			c.color = player->getPlayerColor();
-			c.team = t;
-			c.local = player == local && s_localTeam >= 0;
-			c.portrait = portraitOf( player );
-			const ThingTemplate *mvp = st.mvp( NULL );
-			c.mvp = mvp != NULL ? mvp->getButtonImage() : NULL;
-			c.stat[ 0 ] = st.waves;
-			c.stat[ 1 ] = st.placed;
-			c.stat[ 2 ] = st.totalEarned();
-			c.stat[ 3 ] = st.totalSpent();
-			c.stat[ 4 ] = st.kills;
-			c.stat[ 5 ] = REAL_TO_INT( st.towerDamage + st.fortressDamage );
-			c.stat[ 6 ] = (Int)( st.middleFrames / LOGICFRAMES_PER_SECOND );
-			s_seats.push_back( c );
-			// the result card shows the local player's general; a watcher sees the winners' first
-			if( c.local || ( s_localTeam < 0 && s_resultPortrait == NULL && t == max( s_winner, 0 ) ) )
-				s_resultPortrait = c.portrait;
-		}
+	if( s_samplesOf != s_endFrame )
+		readSeats( local );
+	if( s_seconds >= RESULTS_AT && !s_areStepsTold )
+		tellSteps();
+	updateSteps();
 }
 
 //-------------------------------------------------------------------------------------------------
@@ -1051,7 +1318,7 @@ void DirectStrikeEndScreen_draw( void )
 		vignette( Look::VIGNETTE_FINALE * clamp01( s_seconds ) );
 		return;
 	}
-	if( s_phase != DIRECTSTRIKE_END_OVER )
+	if( s_phase != DIRECTSTRIKE_END_OVER || EndScreenSteps_isCovering() )
 		return;
 	if( s_resultsOpen )
 	{
@@ -1073,8 +1340,9 @@ Bool DirectStrikeEndScreen_press( const ICoord2D *mouse, Bool right )
 		return TRUE;
 	if( !s_resultsOpen )
 	{
-		// a click on the result opens the results at once
-		s_resultsOpen = TRUE;
+		// a click on the result card moves on at once
+		if( !s_areStepsTold )
+			tellSteps();
 		return TRUE;
 	}
 	for( Int k = 0; k < KEYS && !s_left; ++k )

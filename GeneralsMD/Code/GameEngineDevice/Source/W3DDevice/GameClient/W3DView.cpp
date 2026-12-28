@@ -285,6 +285,13 @@ W3DView::W3DView()
 	m_zoomAnchorTerrainHeight = 0.0f;
 	m_scrollWheelHeight = 0.0f;
 
+	m_openingDistance = 1.0f;
+	m_openingSteepness = 0.0f;
+	m_openingTurn = 0.0f;
+	m_openingRoll = 0.0f;
+	m_openingAim = 0.0f;
+	m_openingTarget.Set( 0.0f, 0.0f, 0.0f );
+
 	m_freeCamera = FALSE;
 	m_freeCameraEye.Set( 0.0f, 0.0f, 0.0f );
 	m_freeCameraHeading = 0.0f;
@@ -1213,6 +1220,8 @@ void W3DView::aimCamera(CameraTransformSource source)
 		return;
 	}
 
+	flyOpening( &cameraTransform );
+
 	// The isometric camera: a 4 degree cone from far away is near enough orthographic that a tank
 	// is drawn the same size at the top of the screen as at the bottom.  It is not a real
 	// orthographic projection because CameraClass::Update_Frustum always builds a perspective
@@ -1229,11 +1238,11 @@ void W3DView::aimCamera(CameraTransformSource source)
 		const Real depthMargin = 1000.0f;
 
 		const IsometricFrameFit fit(cameraTransform, m_groundLevel, tan(perspectiveFov * 0.5f), (Real)getHeight() / (Real)getWidth());
-		const Vector3 target = fit.getTarget();
+		const Vector3 target = aimOpening( fit.getTarget() );
 		const Real distance = fit.getHalfWidth() / tan(isometricFov * 0.5f);
 		const Real depthSpread = fit.getDepthSpread();
 		cameraTransform.Make_Identity();
-		cameraTransform.Look_At(target - fit.getSight() * distance, target, 0);
+		cameraTransform.Look_At(target - fit.getSight() * distance, target, m_openingRoll);
 		m_3DCamera->Set_View_Plane(isometricFov, -1);
 		m_3DCamera->Set_Clip_Planes(distance - depthSpread - depthMargin, distance + depthSpread + depthMargin);
 	}
@@ -1252,6 +1261,44 @@ void W3DView::aimCamera(CameraTransformSource source)
 		if (reach > farZ)
 			m_3DCamera->Set_Clip_Planes(nearZ, reach);
 	}
+}
+
+//-------------------------------------------------------------------------------------------------
+void W3DView::setOpeningFlight( Real distance, Real steepness, Real turn, Real roll, const Coord3D &target, Real aim )
+{
+	m_openingDistance = distance;
+	m_openingSteepness = steepness;
+	m_openingTurn = turn;
+	m_openingRoll = roll;
+	m_openingTarget.Set( target.x, target.y, target.z );
+	m_openingAim = aim;
+	m_recalcCamera = true;
+}
+
+/// where the opening looks in place of a point the player's own view has in its middle
+Vector3 W3DView::aimOpening( const Vector3 &ownLook ) const
+{
+	return ownLook + ( m_openingTarget - ownLook ) * m_openingAim;
+}
+
+/** The base in the middle of the screen, seen from further away and from higher up.  The player's own pose is not touched,
+	* so the flight ends exactly on it, wherever the player has scrolled to meanwhile. */
+void W3DView::flyOpening( Matrix3D *cameraTransform ) const
+{
+	static const Real STEEPEST = DEG_TO_RADF( 88.0f );		// Look_At has no up straight down
+	const Vector3 sight = -cameraTransform->Get_Z_Vector();
+	const Bool isAtHome = m_openingDistance == 1.0f && m_openingSteepness == 0.0f && m_openingTurn == 0.0f && m_openingRoll == 0.0f && m_openingAim == 0.0f;
+	if (isAtHome || sight.Z >= 0.0f)
+		return;
+	const Vector3 eye = cameraTransform->Get_Translation();
+	const Real toGround = ( eye.Z - m_groundLevel ) / -sight.Z;
+	const Vector3 look = aimOpening( eye + sight * toGround );
+	const Real ownPitch = asinf( min( -sight.Z, 1.0f ) );
+	const Real pitch = ownPitch + ( STEEPEST - ownPitch ) * m_openingSteepness;
+	const Real heading = atan2f( sight.Y, sight.X ) + m_openingTurn;
+	const Vector3 back( -cosf( heading ) * cosf( pitch ), -sinf( heading ) * cosf( pitch ), sinf( pitch ) );
+	cameraTransform->Make_Identity();
+	cameraTransform->Look_At( look + back * ( toGround * m_openingDistance ), look, m_openingRoll );
 }
 
 //-------------------------------------------------------------------------------------------------
@@ -2644,6 +2691,11 @@ void W3DView::setFadeParameters(Int fadeFrames, Int direction)
 {
 	ScreenBWFilter::setFadeParameters(fadeFrames, direction);
 	ScreenCrossFadeFilter::setFadeParameters(fadeFrames,direction);
+}
+
+void W3DView::setFilterTear( Int look, Int picture )
+{
+	ScreenBWFilter::setTear( look, picture );
 }
 
 void W3DView::set3DWireFrameMode(Bool enable)

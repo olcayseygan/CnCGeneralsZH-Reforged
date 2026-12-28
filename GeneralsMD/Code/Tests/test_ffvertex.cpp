@@ -439,3 +439,27 @@ TEST(ffvertex_the_key_follows_the_shape_and_not_the_constants)
 	CHECK_NE(VertexShader_Key(lit), VertexShader_Key(point_lit));
 	CHECK_STR(VertexShader_Key(plain).c_str(), VertexShader_Key(plain_description()).c_str());
 }
+
+TEST(ffvertex_an_unlit_program_is_the_same_whatever_lights_are_left_on)
+{
+	const VertexPipelineDescription dark = plain_description();
+	VertexPipelineDescription lights_left_on = dark;
+	lights_left_on.LightCount = MAXIMUM_VERTEX_LIGHTS;
+	for (unsigned index = 0; index < MAXIMUM_VERTEX_LIGHTS; ++index) {
+		lights_left_on.Lights[index].Type = FF_LIGHT_DIRECTIONAL;
+	}
+
+	CHECK_STR(VertexShader_Key(dark).c_str(), VertexShader_Key(lights_left_on).c_str());
+	for (const VertexShaderTarget target : { VERTEX_SHADER_TARGET_D3D9, VERTEX_SHADER_TARGET_D3D11 }) {
+		std::string dark_program;
+		std::string program_with_lights_on;
+		CHECK(VertexShader_Generate(dark, target, dark_program));
+		CHECK(VertexShader_Generate(lights_left_on, target, program_with_lights_on));
+		CHECK_STR(dark_program.c_str(), program_with_lights_on.c_str());
+	}
+
+	lights_left_on.TreeCanopy = true;
+	std::string canopy;
+	CHECK(VertexShader_Generate(lights_left_on, VERTEX_SHADER_TARGET_D3D11, canopy));
+	CHECK(contains(canopy, "float4 Light0Direction;"));
+}

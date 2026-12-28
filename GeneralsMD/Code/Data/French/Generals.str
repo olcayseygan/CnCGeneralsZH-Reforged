@@ -23117,6 +23117,10 @@ GUI:LoadReady
 "PRÊT"
 END
 
+GUI:LoadEveryoneReady
+"TOUT LE MONDE EST PRÊT"
+END
+
 GUI:LoadRules
 "RÈGLES"
 END

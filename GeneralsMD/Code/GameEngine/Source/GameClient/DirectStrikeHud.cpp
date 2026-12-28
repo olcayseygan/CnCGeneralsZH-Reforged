@@ -76,6 +76,7 @@
 #include "GameClient/InGameUI.h"
 #include "GameClient/DirectStrikeEndScreen.h"
 #include "GameClient/Line2D.h"
+#include "GameClient/MatchOpening.h"
 #include "GameClient/Mouse.h"
 #include "GameClient/UIStyle.h"
 #include "GameClient/View.h"
@@ -2382,7 +2383,7 @@ void DirectStrikeHud_draw( void )
 {
 	begin( hudSide(), s_layout.scale );
 	s_tip.clear();
-	if( !s_showing )
+	if( !s_showing || MatchOpening_hidesPanels() )
 		return;
 	if( s_seated )
 	{
@@ -2552,7 +2553,7 @@ static void releaseAt( const ICoord2D *mouse );
 
 Bool DirectStrikeHud_press( const ICoord2D *mouse, Bool right )
 {
-	if( !s_showing )
+	if( !s_showing || MatchOpening_hidesPanels() )
 		return FALSE;
 	const DirectStrikeHudLayout &l = s_layout;
 

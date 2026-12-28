@@ -2952,8 +2952,9 @@ GameMessageDisposition CommandTranslator::translateGameMessage(const GameMessage
 	GameMessageDisposition disp = KEEP_MESSAGE;
 
 	// We want to always be able to get to the options menu even during no input times and a clear game data message should always go through
+	// (while the match's countdown holds it, a surrender too: without it the seat leaves and its base stays)
 	if (t != GameMessage::MSG_META_OPTIONS && t != GameMessage::MSG_CLEAR_GAME_DATA &&
-			!TheInGameUI->getInputEnabled() && !isSystemMessage(msg)) 
+			(!TheInGameUI->getInputEnabled() || (TheGameLogic->isOpeningHeld() && t != GameMessage::MSG_SELF_DESTRUCT)) && !isSystemMessage(msg))
 	{
 		return DESTROY_MESSAGE;
 	}

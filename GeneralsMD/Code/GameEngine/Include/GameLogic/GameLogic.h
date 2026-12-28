@@ -67,6 +67,7 @@ class ThingTemplate;
 class Team;
 class CommandList;
 class GameMessage;
+class GameInfo;
 class LoadScreen;
 class WindowLayout;
 class TerrainLogic;
@@ -171,7 +172,7 @@ public:
 	UnsignedInt getNetworkFrame( void );						///< Lockstep frame counter: advances during /pause while m_frame stays frozen
 	/** LOGIC-THREAD.md phase 3: the frame as the render's sync point found it, which getFrame answers the
 		* main thread with inside the overlap window, where the tick may be advancing m_frame beside it. */
-	void takeFrameForDraw( void ) { m_frameForDraw = m_frame; m_pausedFramesForDraw = m_pausedFrames; m_pausedForDraw = m_gamePaused; m_matchPausedForDraw = m_matchPaused; }
+	void takeFrameForDraw( void ) { m_frameForDraw = m_frame; m_pausedFramesForDraw = m_pausedFrames; m_pausedForDraw = m_gamePaused; m_matchPausedForDraw = m_matchPaused; m_openingHoldForDraw = m_openingHold; }
 	UnsignedInt getFrameForClient( void ) const { return m_frameForClient; }	///< the frame the last tick ran, for the client's clock (LogicThread::runTick)
 	UnsignedInt getCRC( Int mode = CRC_CACHED, AsciiString deepCRCFileName = AsciiString::TheEmptyString );		///< Returns the CRC
 
@@ -335,6 +336,12 @@ public:
 	void processMatchPause( Player *sender, Bool pause );
 	Bool isMatchPaused( void ) const { return LogicThread::isInsideWindow() ? m_matchPausedForDraw : m_matchPaused; }
 	Int getMatchPausedBy( void ) const { return m_matchPausedBy; }
+	/** The countdown a match starts with (MatchOpening.h): that many network frames more pass before the
+		* simulation moves, the way they pass under /pause, and nobody's orders count. */
+	UnsignedInt getOpeningHold( void ) const { return LogicThread::isInsideWindow() ? m_openingHoldForDraw : m_openingHold; }
+	Bool isOpeningHeld( void ) const { return getOpeningHold() > 0; }
+	/// what a match of that mode is held for.  For a network game it reads only what every seat has been told
+	static UnsignedInt openingHoldOf( Int gameMode, const GameInfo *game );
 	Int getMatchPausesRemaining( Int playerIndex ) const;
 
 	/** The cheat witness, read by the online match report and never by logic.  A blind order is one a
@@ -597,6 +604,8 @@ private:
 	Bool m_matchPaused;								///< TRUE while match simulation is paused via /pause
 	Bool m_matchPausedForDraw;
 	Int m_matchPausedBy;							///< player index who paused the match, -1 when not paused
+	UnsignedInt m_openingHold;				///< network frames left of the countdown the match starts with
+	UnsignedInt m_openingHoldForDraw;
 	UnsignedByte m_matchPausesUsed[MAX_PLAYER_COUNT];	///< pauses used by each player (max MATCH_PAUSE_MAX_PER_PLAYER)
 	Int m_blindOrders[MAX_PLAYER_COUNT];	///< blind orders by issuing player index, see getBlindOrderCount
 	std::vector<Int> m_crcOddPlayers;			///< the first mismatch's odd players, see getCrcOddPlayers

@@ -229,6 +229,7 @@ public:
 		m_fadeFrames = fadeFrames;
 		m_fadeDirection = direction;
 	}
+	static void setTear( Int look, Int picture ) { m_tearLook = look; m_tearPicture = picture; }	///< View::setFilterTear
 protected:
 	virtual Int set(enum FilterModes mode);		///<setup shader for the specified rendering pass.
 	virtual void reset(void);		///<do any custom resetting necessary to bring W3D in sync.
@@ -236,6 +237,7 @@ protected:
 	static Int m_fadeDirection;
 	static Int m_curFadeFrame;
 	static Real m_curFadeValue;
+	static Int m_tearLook, m_tearPicture;
 };
 
 class ScreenBWFilterDOT3 : public ScreenBWFilter

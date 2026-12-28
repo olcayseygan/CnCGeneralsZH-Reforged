@@ -61,6 +61,7 @@
 #include "GameClient/ChallengeGenerals.h"
 #include "GameClient/EndScreenPages.h"
 #include "GameClient/EndScreenSteps.h"
+#include "GameClient/MatchBoardLayout.h"
 #include "GameClient/MatchDrop.h"
 #include "GameClient/ScoreScreenVerdict.h"
 #include "GameClient/UIStyle.h"
@@ -35100,6 +35101,155 @@ TEST(a_dropped_crate_climbs_to_its_skins_grade_and_leaves_its_card_facing_the_pl
 	CHECK_EQ( (Int)MatchDrop_at( TANK_SKIN_COMMON, FIRST_SHAKE_OVER ).reached, (Int)TANK_SKIN_COMMON );
 }
 
+/* The load board's places (MatchBoardLayout.h) for every way a match can be split: everybody has one, no card leaves the
+	 board or lies on another, and on each side at most one player steps forward at a time, everybody once. */
+static void checkMatchBoard( const std::vector< Int > &teamSizes, Bool isFreeForAll, MatchBoardKind kind )
+{
+	std::vector< MatchBoardSeat > seats;
+	for( size_t team = 0; team < teamSizes.size(); team++ )
+		for( Int i = 0; i < teamSizes[ team ]; i++ )
+		{
+			const MatchBoardSeat seat = { (Int)team, seats.empty() };
+			seats.push_back( seat );
+		}
+	std::vector< MatchBoardSpot > spots;
+	MatchBoard_layout( seats, isFreeForAll, spots, kind );
+
+	std::set< Int > placed;
+	Bool isOnBoard = TRUE, isApart = TRUE;
+	for( size_t i = 0; i < spots.size(); i++ )
+	{
+		const MatchBoardSpot &spot = spots[ i ];
+		placed.insert( spot.seat );
+		if( spot.bust )
+			continue;
+		isOnBoard = isOnBoard && MatchBoard_lean( spot.u, spot.y + spot.h ) >= 0.0f && MatchBoard_lean( spot.u + spot.w, spot.y ) <= 1920.0f
+			&& spot.y >= 149.9f && spot.y + spot.h <= 926.1f;
+		for( size_t j = 0; j < i; j++ )
+		{
+			const MatchBoardSpot &other = spots[ j ];
+			isApart = isApart && ( other.bust || spot.u >= other.u + other.w - 0.01f || other.u >= spot.u + spot.w - 0.01f
+				|| spot.y >= other.y + other.h - 0.01f || other.y >= spot.y + spot.h - 0.01f );
+		}
+	}
+	CHECK_EQ( (Int)placed.size(), kind == MATCH_BOARD_FLAG ? (Int)teamSizes.size() : (Int)seats.size() );
+	CHECK( isOnBoard );
+	CHECK( isApart );
+
+	std::set< Int > stepped;
+	Bool isOneAtATime = TRUE;
+	const Int count = (Int)spots.size();
+	for( Real seconds = 0.0f; seconds < 40.0f; seconds += 0.05f )
+	{
+		Int forward[ 2 ] = { 0, 0 };
+		for( Int i = 0; i < count; i++ )
+			if( MatchBoard_turn( spots, i, seconds, -1.0f, kind ) > 0.02f )
+			{
+				stepped.insert( i );
+				forward[ kind == MATCH_BOARD_COOP ? 0 : spots[ i ].side >= 0 ? spots[ i ].side : i >= ( count + 1 ) / 2 ]++;
+			}
+		isOneAtATime = isOneAtATime && forward[ 0 ] <= 1 && forward[ 1 ] <= 1;
+	}
+	CHECK( isOneAtATime );
+	CHECK_EQ( (Int)stepped.size(), kind == MATCH_BOARD_COOP && count == 1 ? 0 : count );
+}
+
+TEST(the_load_board_seats_every_split_of_a_match)
+{
+	for( Int left = 1; left <= 16; left++ )
+		for( Int right = 1; right <= 16; right++ )
+			checkMatchBoard( { left, right }, FALSE, MATCH_BOARD_VERSUS );
+	for( Int teams = 3; teams <= 8; teams++ )
+		for( Int size = 1; teams * size <= 32; size++ )
+			checkMatchBoard( std::vector< Int >( teams, size ), FALSE, MATCH_BOARD_VERSUS );
+	for( Int players = 2; players <= 32; players++ )
+		checkMatchBoard( std::vector< Int >( players, 1 ), TRUE, MATCH_BOARD_VERSUS );
+	for( Int players = 1; players <= 8; players++ )
+		checkMatchBoard( { players }, FALSE, MATCH_BOARD_COOP );
+	checkMatchBoard( { 3, 3 }, FALSE, MATCH_BOARD_PHOTO );
+}
+
+/* Five looks, each nearer than the last: the camera jumps on a figure's beat and only creeps between two, then falls onto
+	 the player's own view exactly.  A view a hair off would jump at the start. */
+TEST(the_camera_comes_down_to_the_players_own_view)
+{
+	const Real A_CUT = 0.3f, A_PICTURE = 1.0f / 60.0f;
+	MatchOpeningCamera before = MatchOpening_camera( 0.0f );
+	Bool isComingDown = before.distance > 4.0f, cutsOnTheBeat = TRUE;
+	Int cuts = 0;
+	for( Int picture = 1; picture < REAL_TO_INT( MATCH_OPENING_DIVE / A_PICTURE ); picture++ )
+	{
+		const Real seconds = picture * A_PICTURE;
+		const MatchOpeningCamera now = MatchOpening_camera( seconds );
+		const Bool isCut = before.distance - now.distance > A_CUT;
+		cuts += isCut;
+		cutsOnTheBeat = cutsOnTheBeat && isCut == ( MatchOpening_look( seconds ) > max( MatchOpening_look( seconds - A_PICTURE ), 0 ) );
+		isComingDown = isComingDown && now.distance <= before.distance && now.pitch <= before.pitch && now.pitch <= 1.0f;
+		CHECK( now.aim == 1.0f );
+		before = now;
+	}
+	CHECK_EQ( cuts, MATCH_OPENING_SECONDS - 1 );
+	CHECK( cutsOnTheBeat );
+	for( Real seconds = MATCH_OPENING_DIVE; seconds < MATCH_OPENING_LANDED; seconds += A_PICTURE )
+	{
+		const MatchOpeningCamera now = MatchOpening_camera( seconds );
+		isComingDown = isComingDown && now.distance <= before.distance && now.distance >= 1.0f;
+		before = now;
+	}
+	CHECK( isComingDown );
+	const MatchOpeningCamera landed = MatchOpening_camera( MATCH_OPENING_LANDED );
+	CHECK( landed.distance == 1.0f && landed.pitch == 0.0f && landed.yaw == 0.0f && landed.roll == 0.0f && landed.aim == 0.0f );
+}
+
+/* The strips of a torn picture cover it from top to foot, and the picture after the last torn one is whole. */
+TEST(a_torn_picture_has_no_gap)
+{
+	for( Int look = 0; look < MATCH_OPENING_SECONDS; look++ )
+	{
+		for( Int picture = 0; picture < MATCH_OPENING_TEARS; picture++ )
+		{
+			UnsignedInt state = look * MATCH_OPENING_TEARS + picture;
+			Real top = 0.0f, covered = 0.0f;
+			MatchOpeningStrip strip;
+			while( MatchOpening_tear( picture, &state, &top, &strip ) )
+			{
+				CHECK( strip.top == covered && strip.height > 0.0f );
+				covered = strip.top + strip.height;
+			}
+			CHECK( covered == 1080.0f );
+		}
+	}
+	UnsignedInt state = 0;
+	Real top = 0.0f;
+	MatchOpeningStrip strip;
+	CHECK( !MatchOpening_tear( MATCH_OPENING_TEARS, &state, &top, &strip ) );
+	CHECK( !MatchOpening_tear( -1, &state, &top, &strip ) );
+}
+
+/* Every seat holds a network match for the same frames, whatever its own machine runs at: commands are numbered by them. */
+TEST(a_network_match_is_held_for_what_its_options_say)
+{
+	CHECK( bootOnce() );
+	GlobalData *savedGlobals = TheWritableGlobalData;
+	if (!savedGlobals)
+		TheWritableGlobalData = NEW GlobalData;
+	SkirmishGameInfo game;
+	game.setGameSpeedPercent( RETAIL_GAME_SPEED_PERCENT );
+	CHECK_EQ( (Int)GameLogic::openingHoldOf( GAME_LAN, &game ), MATCH_OPENING_SECONDS * LOGICFRAMES_PER_SECOND );
+	CHECK_EQ( (Int)GameLogic::openingHoldOf( GAME_INTERNET, &game ), MATCH_OPENING_SECONDS * LOGICFRAMES_PER_SECOND );
+	game.setGameSpeedPercent( 50 );
+	CHECK_EQ( (Int)GameLogic::openingHoldOf( GAME_LAN, &game ), MATCH_OPENING_SECONDS * ( LOGICFRAMES_PER_SECOND / 2 ) );
+	CHECK_EQ( (Int)GameLogic::openingHoldOf( GAME_SINGLE_PLAYER, &game ), 0 );
+	CHECK_EQ( (Int)GameLogic::openingHoldOf( GAME_SHELL, &game ), 0 );
+	game.setCoop( GameInfo::COOP_KIND_CAMPAIGN, "USA", 1, DIFFICULTY_NORMAL, 0 );
+	CHECK_EQ( (Int)GameLogic::openingHoldOf( GAME_LAN, &game ), 0 );
+	if (!savedGlobals)
+	{
+		delete TheWritableGlobalData;
+		TheWritableGlobalData = NULL;
+	}
+}
+
 static EndSeat endSeat( Int number, Bool isWinner, Int foughtFor, Int held, Int earned, Int army, Int score )
 {
 	EndSeat seat;
@@ -35135,7 +35285,9 @@ TEST(the_mvp_is_the_winner_who_did_the_most_and_never_one_of_the_beaten)
 
 	const std::vector<EndSeat> idle( 32, endSeat( 0, TRUE, 0, 0, 0, 0, 0 ) );
 	CHECK_EQ( EndSteps_merits( idle )[ 31 ], 0 );
-	CHECK_EQ( EndSteps_mvp( idle ), 0 );
+	CHECK_EQ( EndSteps_mvp( idle ), -1 );
+	CHECK_EQ( EndSteps_mvp( { endSeat( 0, TRUE, 0, 0, 0, 1000, 200 ) } ), -1 );		// an army never used
+	CHECK_EQ( EndSteps_mvp( { endSeat( 0, TRUE, 0, 0, 10, 1000, 200 ) } ), 0 );
 }
 
 /* Beside the MVP two others are named, one of them beaten; a duel names the other alone. */
@@ -35199,9 +35351,26 @@ TEST(the_score_step_stands_whole_before_it_moves_on)
 	CHECK_NEAR( EndSteps_figuresAt( settled ) * EndSteps_bestAt( settled, LAST_COLUMN ), 1.0f, 0.0001f );
 	CHECK_NEAR( EndSteps_ribbonAt( 0.0f ).size, 0.0f, 0.0001f );
 	CHECK_NEAR( EndSteps_ribbonAt( settled ).size, 1.0f, 0.0001f );
-	for( Int step = END_STEP_MVP; step <= END_STEP_XP; ++step )
+	for( Int step = END_STEP_RESULT; step <= END_STEP_XP; ++step )
 		CHECK( EndSteps_stands( (EndStep)step, FALSE ) > EndSteps_settled( (EndStep)step ) );
 	CHECK_NEAR( EndSteps_stands( END_STEP_DROP, FALSE ), 0.0f, 0.0001f );
+}
+
+/* The nights and the waves of a match that nobody wins all light, one after the other, before its figure lands. */
+TEST(the_held_nights_and_waves_are_all_lit_before_the_figure_lands)
+{
+	for( Bool hasNights : { TRUE, FALSE } )
+	{
+		for( Int count : { 1, 2, 7, 90 } )
+		{
+			for( Int step = 1; step < count; ++step )
+				CHECK( EndSteps_heldAt( hasNights, count, step ) > EndSteps_heldAt( hasNights, count, step - 1 ) );
+			CHECK( EndSteps_heldAt( hasNights, count, count - 1 ) < END_HELD_LANDS );
+			CHECK_EQ( EndSteps_heldBy( hasNights, count, 0.0f ), 0 );
+			CHECK_EQ( EndSteps_heldBy( hasNights, count, END_HELD_LANDS ), count );
+		}
+		CHECK_EQ( EndSteps_heldBy( hasNights, 0, END_HELD_LANDS ), 0 );
+	}
 }
 
 /* Everything the end screen plays or shows by name has its entry. */
@@ -35212,16 +35381,23 @@ TEST(every_sound_and_film_of_an_ended_match_has_its_entry)
 	const std::string events( bytes.begin(), bytes.end() );
 	EndMvp mvp;
 	mvp.isLocal = FALSE;
-	mvp.destroyed = mvp.units = mvp.earned = mvp.favouriteCount = 0;
+	mvp.figures = { { "GUI:MvpUnits", 0, END_FIGURE_NUMBER } };
+	mvp.isDeadliest = FALSE;
+	mvp.favouriteCount = 0;
 	mvp.favourite = NULL;
 	mvp.picture.image = NULL;
-	const std::vector<ScreenCue> played[] = { MatchDrop_cues( TANK_SKIN_IMMORTAL ), MatchDrop_arrivalCues( "USA" ),
+	EndHeld nights = EndHeld();
+	nights.hasNights = TRUE;
+	nights.count = 3;
+	nights.figures = mvp.figures;
+	const std::string RETAIL_TICK = "GUIScoreScreenTick";		// EA's own, in the game's archives
+	const std::vector<ScreenCue> played[] = { EndScreenPages_heldCues( nights ), MatchDrop_cues( TANK_SKIN_IMMORTAL ), MatchDrop_arrivalCues( "USA" ),
 		MatchDrop_arrivalCues( "China" ), MatchDrop_arrivalCues( "GLA" ), MatchDrop_arrivalCues( "Neutral" ), EndScreenPages_mvpCues( mvp, TRUE ) };
 	for( const std::vector<ScreenCue> &cues : played )
 	{
 		CHECK( !cues.empty() );
 		for( const ScreenCue &cue : cues )
-			CHECK( events.find( std::string( "AudioEvent " ) + cue.event.str() + "\r\n" ) != std::string::npos );
+			CHECK( cue.event.str() == RETAIL_TICK || events.find( std::string( "AudioEvent " ) + cue.event.str() + "\r\n" ) != std::string::npos );
 		for( size_t cue = 1; cue < cues.size(); ++cue )
 			CHECK( cues[ cue ].at >= cues[ cue - 1 ].at );
 	}

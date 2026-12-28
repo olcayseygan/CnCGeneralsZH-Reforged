@@ -104,6 +104,7 @@ protected:
 	Render2DSentenceClass m_textRenderer;  ///< for drawing text
 	Bool m_textChanged;  ///< when contents of string change this is TRUE
 	Bool m_fontChanged;  ///< when font has chagned this is TRUE
+	Bool m_clipChanged;  ///< the letters stand cut to an earlier region
 	Bool m_useHotKey;		///< '&' hotkey markers are hidden
 	ICoord2D m_textPos;  ///< current text pos set in text renderer
 	Color m_currTextColor,  ///< current color used in text renderer

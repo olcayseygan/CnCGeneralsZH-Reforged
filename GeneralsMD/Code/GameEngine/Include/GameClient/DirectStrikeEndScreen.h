@@ -20,15 +20,16 @@
 //
 // A Direct Strike match's own end, the owner's concept B ("the hand"), in place of the stock Victory and
 // Defeat windows and the score screen, which a lane match no longer shows (DirectStrikeStats.h has the
-// logic's side of it).  Three steps over the running world:
+// logic's side of it).  Over the running world:
 //
 //   the finale, while the beaten fortress comes down (DIRECTSTRIKE_END_COLLAPSE): the camera goes to it
 //     and the edges darken;
 //   the result, once the match is decided (DIRECTSTRIKE_END_OVER): the world dims and the result card is
 //     dealt over two card backs, the general, the word and the match's length;
-//   the results screen, a couple of seconds later or on a click: a tall card for every seat with
-//     its general, its best unit and its seven numbers, the timeline of the middle and the fortresses,
-//     and the keys (back to menu; rematch and watch replay drawn but not wired yet).
+//   the steps (EndScreenSteps.h), a couple of seconds later or on a click: the MVP, the results screen as
+//     its figures and its timeline run, and what an online match brought;
+//   the results screen: a row for every seat with its general, its best unit and its seven numbers, the
+//     timeline of the middle and the fortresses, and the keys (rematch, watch replay, back to menu).
 //
 // Client only: it copies what it shows from the logic at the render's sync point.
 //
@@ -55,7 +56,8 @@ Bool DirectStrikeEndScreen_isShowing( void );
 Real DirectStrikeEndScreen_finale( void );
 
 /** A mouse press at `mouse` (PlaceEventTranslator, before the HUD): TRUE whenever the match is decided,
-	* which takes every press.  A left press opens the results screen, and on it Back to menu leaves. */
+	* which takes every press.  A left press on the result card moves on to the steps, and on the results
+	* screen Back to menu leaves. */
 Bool DirectStrikeEndScreen_press( const ICoord2D *mouse, Bool right );
 
 #endif // __DIRECTSTRIKEENDSCREEN_H_

@@ -123,7 +123,7 @@ void DisconnectManager::update(ConnectionManager *conMgr) {
 	// The game logic stalls on the frame we are currently waiting for commands on,
 	// so we have to check for the current logic frame being one higher than
 	// the last one we had the commands ready for.
-	if (TheGameLogic->getFrame() == m_lastFrame) {
+	if (TheGameLogic->getNetworkFrame() == m_lastFrame) {
 		time_t curTime = Clock_Milliseconds();
 		UnsignedInt stallMS = (UnsignedInt)(curTime - m_lastFrameTime);
 
@@ -151,19 +151,19 @@ void DisconnectManager::update(ConnectionManager *conMgr) {
 			sendKeepAlive(conMgr);
 		}
 	} else {
-		nextFrame(TheGameLogic->getFrame(), conMgr);
+		nextFrame(TheGameLogic->getNetworkFrame(), conMgr);
 	}
 
 	if (m_disconnectState != DISCONNECTSTATETYPE_SCREENOFF) {
 		updateDisconnectStatus(conMgr);
 
 		// check to see if we need to send pings
-		if (m_pingFrame < TheGameLogic->getFrame())
+		if (m_pingFrame < TheGameLogic->getNetworkFrame())
 		{
 			time_t curTime = Clock_Milliseconds();
 			if ((curTime - m_lastFrameTime) > 10000) /// @todo: plug in some better measure here
 			{
-				m_pingFrame = TheGameLogic->getFrame();
+				m_pingFrame = TheGameLogic->getNetworkFrame();
 				m_pingsSent = 0;
 				m_pingsRecieved = 0;
 
@@ -198,7 +198,7 @@ void DisconnectManager::update(ConnectionManager *conMgr) {
 			PingResponse resp;
 			while (ThePinger->getResponse(resp))
 			{
-				if (m_pingFrame != TheGameLogic->getFrame())
+				if (m_pingFrame != TheGameLogic->getNetworkFrame())
 				{
 					// wrong frame - we're not pinging yet
 					DEBUG_LOG(("DisconnectManager::update() - discarding ping of %d from %s (%d reps)\n",
@@ -366,7 +366,7 @@ void DisconnectManager::processDisconnectKeepAlive(NetCommandMsg *msg, Connectio
 void DisconnectManager::processDisconnectPlayer(NetCommandMsg *msg, ConnectionManager *conMgr) {
 	NetDisconnectPlayerCommandMsg *cmdMsg = (NetDisconnectPlayerCommandMsg *)msg;
 	DEBUG_LOG(("DisconnectManager::processDisconnectPlayer - Got disconnect player command from player %d.  Disconnecting player %d on frame %d\n", msg->getPlayerID(), cmdMsg->getDisconnectSlot(), cmdMsg->getDisconnectFrame()));
-	DEBUG_ASSERTCRASH(TheGameLogic->getFrame() == cmdMsg->getDisconnectFrame(), ("disconnecting player on the wrong frame!!!"));
+	DEBUG_ASSERTCRASH(TheGameLogic->getNetworkFrame() == cmdMsg->getDisconnectFrame(), ("disconnecting player on the wrong frame!!!"));
 	disconnectPlayer(cmdMsg->getDisconnectSlot(), conMgr);
 }
 
@@ -648,7 +648,7 @@ void DisconnectManager::resetPacketRouterTimeout() {
 
 void DisconnectManager::turnOnScreen(ConnectionManager *conMgr) {
 	TheDisconnectMenu->showScreen();
-	DEBUG_LOG(("DisconnectManager::turnOnScreen - turning on screen on frame %d\n", TheGameLogic->getFrame()));
+	DEBUG_LOG(("DisconnectManager::turnOnScreen - turning on screen on frame %d\n", TheGameLogic->getNetworkFrame()));
 	m_disconnectState = DISCONNECTSTATETYPE_SCREENON;
 	m_lastKeepAliveSendTime = -1;
 	populateDisconnectScreen(conMgr);
@@ -672,7 +672,7 @@ void DisconnectManager::turnOnScreen(ConnectionManager *conMgr) {
 }
 
 void DisconnectManager::disconnectPlayer(Int slot, ConnectionManager *conMgr) {
-	DEBUG_LOG(("DisconnectManager::disconnectPlayer - Disconnecting slot number %d on frame %d\n", slot, TheGameLogic->getFrame()));
+	DEBUG_LOG(("DisconnectManager::disconnectPlayer - Disconnecting slot number %d on frame %d\n", slot, TheGameLogic->getNetworkFrame()));
 	DEBUG_ASSERTCRASH((slot >= 0) && (slot < MAX_SLOTS), ("Attempting to disconnect an invalid slot number"));
 	if ((slot < 0) || (slot >= (MAX_SLOTS))) {
 		return;
@@ -738,7 +738,7 @@ void DisconnectManager::sendVoteCommand(Int slot, ConnectionManager *conMgr) {
 
 	msg->setPlayerID(conMgr->getLocalPlayerID());
 	msg->setSlot(slot);
-	msg->setVoteFrame(TheGameLogic->getFrame());
+	msg->setVoteFrame(TheGameLogic->getNetworkFrame());
 	if (DoesCommandRequireACommandID(msg->getNetCommandType()) == TRUE) {
 		msg->setID(GenerateNextCommandID());
 	}
@@ -757,7 +757,7 @@ void DisconnectManager::voteForPlayerDisconnect(Int slot, ConnectionManager *con
 		sendVoteCommand(transSlot, conMgr);
 
 		// we use the game logic frame cause we might not have sent out our own disconnect frame yet.
-		applyDisconnectVote(transSlot, TheGameLogic->getFrame(), conMgr->getLocalPlayerID(), conMgr);
+		applyDisconnectVote(transSlot, TheGameLogic->getNetworkFrame(), conMgr->getLocalPlayerID(), conMgr);
 	}
 }
 
@@ -883,7 +883,7 @@ void DisconnectManager::sendPlayerDestruct(Int slot, ConnectionManager *conMgr) 
 	}
 
 	DEBUG_LOG(("Queueing DestroyPlayer %d for frame %d on frame %d as command %d\n",
-		slot, TheNetwork->getExecutionFrame()+1, TheGameLogic->getFrame(), currentID));
+		slot, TheNetwork->getExecutionFrame()+1, TheGameLogic->getNetworkFrame(), currentID));
 
 	NetDestroyPlayerCommandMsg *netmsg = newInstance(NetDestroyPlayerCommandMsg);	
 	netmsg->setExecutionFrame(TheNetwork->getExecutionFrame()+1);
@@ -952,8 +952,8 @@ Int DisconnectManager::countVotesForPlayer(Int slot) {
 
 	Int retval = 0;
 	for (Int i = 0; i < MAX_SLOTS; ++i) {
-		// using TheGameLogic->getFrame() cause we might not have sent our disconnect frame yet.
-		if ((m_playerVotes[slot][i].vote == TRUE) && (m_playerVotes[slot][i].frame == TheGameLogic->getFrame())) {
+		// using TheGameLogic->getNetworkFrame() cause we might not have sent our disconnect frame yet.
+		if ((m_playerVotes[slot][i].vote == TRUE) && (m_playerVotes[slot][i].frame == TheGameLogic->getNetworkFrame())) {
 			++retval;
 		}
 	}

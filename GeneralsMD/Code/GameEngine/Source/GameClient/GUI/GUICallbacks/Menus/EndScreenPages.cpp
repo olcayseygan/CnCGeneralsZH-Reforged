@@ -18,7 +18,7 @@
 
 // FILE: EndScreenPages.cpp ///////////////////////////////////////////////////////////////////////
 //
-// The MVP's page and the XP's (EndScreenPages.h).  Every place is on the 1920 by 1080 board, every time in seconds
+// The held match's page, the MVP's and the XP's (EndScreenPages.h).  Every place is on the 1920 by 1080 board, every time in seconds
 // from the page's start; the MVP's are the film's.
 ////////////////////////////////////////////////////////////////////////////////////////////////////
 
@@ -128,6 +128,269 @@ void EndScreenPages_light( const char *name, const IRegion2D &at, Color color, R
 			Display::DRAW_IMAGE_ADDITIVE );
 }
 
+void EndScreenPages_ribbon( const IRegion2D &at, const EndStampMoment &now )
+{
+	static const Color LIGHT = GameMakeColor( 255, 190, 80, 255 );
+	static const Real LIGHT_WIDE = 2.4f;
+	const auto sized = [ & ]( Real size )
+	{
+		const Int across = REAL_TO_INT( ( at.hi.x - at.lo.x ) * size / 2 ), down = REAL_TO_INT( ( at.hi.y - at.lo.y ) * size / 2 );
+		const Int x = ( at.lo.x + at.hi.x ) / 2, y = ( at.lo.y + at.hi.y ) / 2;
+		const IRegion2D box = { { x - across, y - down }, { x + across, y + down } };
+		return box;
+	};
+	if (now.size <= 0.0f)
+		return;
+	EndScreenPages_picture( "MvpRibbon", sized( now.size ), UIStyle::INK );
+	EndScreenPages_light( "LightSpot", sized( LIGHT_WIDE ), LIGHT, now.flash );
+}
+
+static UnicodeString clockText( Int seconds )
+{
+	UnicodeString text;
+	text.format( u"%d:%02d", seconds / 60, seconds % 60 );
+	return text;
+}
+
+/// a figure as it runs up to its value
+static UnicodeString figureText( const EndFigure &figure, Real share )
+{
+	const Int value = REAL_TO_INT( figure.value * share );
+	if (figure.kind == END_FIGURE_TIME)
+		return clockText( value );
+	UnicodeString text( figure.kind == END_FIGURE_MONEY ? u"$" : u"" );
+	text.concat( UIStyle::grouped( value ) );
+	return text;
+}
+
+//-------------------------------------------------------------------------------------------------
+// A match that nobody wins.
+//-------------------------------------------------------------------------------------------------
+static const Int BLOOD_MOON_EVERY = 3, BOSS_EVERY = 5;		///< nights and waves
+static const Real HELD_WORD_AT = 0.9f;
+static const Real HELD_FIGURES_AT = 4.9f, HELD_FIGURE_APART = 0.25f;
+
+static Color heldTone( const EndHeld &held )
+{
+	static const Color NIGHTS = GameMakeColor( 255, 82, 54, 255 ), WAVES = GameMakeColor( 255, 171, 61, 255 );
+	return held.hasNights ? NIGHTS : WAVES;
+}
+
+/// every third night is a Blood Moon, every fifth wave has a boss
+static Bool isGreatStep( const EndHeld &held, Int step )
+{
+	return ( step + 1 ) % ( held.hasNights ? BLOOD_MOON_EVERY : BOSS_EVERY ) == 0;
+}
+
+/// how far the running figure and the track have come, in steps with a part
+static Real heldRun( const EndHeld &held, Real seconds )
+{
+	const Int reached = EndSteps_heldBy( held.hasNights, held.count, seconds );
+	if (reached == 0 || reached == held.count)
+		return (Real)reached;
+	const Real from = EndSteps_heldAt( held.hasNights, held.count, reached - 1 ), to = EndSteps_heldAt( held.hasNights, held.count, reached );
+	return reached + through( seconds, from, to - from );
+}
+
+/// the last night reached under a Blood Moon lights the screen
+static Real bloodMoonLight( const EndHeld &held, Real seconds )
+{
+	static const Real FADES = 5.0f;
+	const Int reached = EndSteps_heldBy( held.hasNights, held.count, seconds );
+	const Bool isLit = held.hasNights && reached > 0 && isGreatStep( held, reached - 1 );
+	return isLit ? fading( seconds, EndSteps_heldAt( TRUE, held.count, reached - 1 ), FADES ) : 0.0f;
+}
+
+/// the mode's picture closing in, the days going by over it, and a dark at its top and foot for the words
+static void drawHeldGround( const OnlineBoard &board, const EndHeld &held, Real seconds )
+{
+	enum { CENTRE = 960, MIDDLE = 420, TOP_FOOT = 200, FOOT_TOP = 330, FOOT_DARK = 668, FOOT = 1080 };
+	enum { TOP_DARKEST = 209, FOOT_DIM = 168, FOOT_DARKEST = 242, DUSK_MOST = 51, NIGHT_MOST = 87 };
+	static const Real COMES_FROM = 1.16f, STANDS = 1.05f, CLOSES_IN = 1.8f, DRIFTS = 0.006f, DAYS_FROM = 1.2f, BLOOD = 0.34f, LANDING = 0.5f, FADES = 5.0f, BLACK_FOR = 0.5f;
+	static const Color BLACK = GameMakeColor( 5, 4, 10, 255 ), DUSK = GameMakeColor( 255, 176, 96, 255 ), NIGHT = GameMakeColor( 6, 4, 30, 255 );
+	const Int wide = (Int)TheDisplay->getWidth(), tall = (Int)TheDisplay->getHeight();
+	const IRegion2D screen = { { 0, 0 }, { wide, tall } };
+	homeFill( screen, BLACK );
+	if (held.painting)
+	{
+		const Real size = between( COMES_FROM, STANDS, settling( through( seconds, 0.0f, CLOSES_IN ) ) ) + DRIFTS * seconds;
+		const ICoord2D centre = board.at( CENTRE, MIDDLE, CENTRE, MIDDLE ).lo;
+		UIStyle::coverImage( held.painting, REAL_TO_INT( centre.x * ( 1.0f - size ) ), REAL_TO_INT( centre.y * ( 1.0f - size ) ), REAL_TO_INT( wide * size ),
+			REAL_TO_INT( tall * size ) );
+	}
+	const Real landed = fading( seconds, END_HELD_LANDS, FADES );
+	if (held.hasNights && seconds > DAYS_FROM && held.count > 1)
+	{
+		const Bool hasFallen = seconds >= END_HELD_LANDS;
+		const Real night = 0.5f + 0.5f * cosf( 2.0f * PI * ( max( heldRun( held, seconds ), 1.0f ) - 1.0f ) );
+		if (!hasFallen)
+			homeFill( screen, UIStyle::withAlpha( DUSK, REAL_TO_INT( DUSK_MOST * ( 1.0f - night ) ) ) );
+		homeFill( screen, UIStyle::withAlpha( NIGHT, REAL_TO_INT( NIGHT_MOST * night * ( hasFallen ? landed : 1.0f ) ) ) );
+	}
+	const Int top = board.at( 0, 0, 0, 0 ).lo.y, topFoot = board.at( 0, TOP_FOOT, 0, 0 ).lo.y, footTop = board.at( 0, FOOT_TOP, 0, 0 ).lo.y;
+	const Int footDark = board.at( 0, FOOT_DARK, 0, 0 ).lo.y, foot = board.at( 0, FOOT, 0, 0 ).lo.y;
+	const IRegion2D over = { { 0, 0 }, { wide, top } }, names = { { 0, top }, { wide, topFoot } }, figure = { { 0, footTop }, { wide, footDark } };
+	const IRegion2D track = { { 0, footDark }, { wide, foot } }, under = { { 0, foot }, { wide, tall } };
+	homeFill( over, UIStyle::withAlpha( BLACK, TOP_DARKEST ) );
+	homeFade( names, TOP_DARKEST, 0, FALSE, BLACK );
+	homeFade( figure, 0, FOOT_DIM, FALSE, BLACK );
+	homeFade( track, FOOT_DIM, FOOT_DARKEST, FALSE, BLACK );
+	homeFill( under, UIStyle::withAlpha( BLACK, FOOT_DARKEST ) );
+	homeFill( screen, faded( heldTone( held ), max( BLOOD * bloodMoonLight( held, seconds ), LANDING * landed ) ) );
+	homeFill( screen, faded( GameMakeColor( 0, 0, 0, 255 ), 1.0f - through( seconds, 0.0f, BLACK_FOR ) ) );
+}
+
+/// words with their letters apart, closing up as they come
+static void drawHeldWord( const OnlineBoard &board, const EndHeld &held, Real come )
+{
+	enum { CENTRE = 960, FACTS = 384, FACTS_TEXT = 32, WORD = 452, WORD_TEXT = 60, RISES = 30, APART_FROM = 34, APART = 16 };
+	words( board, CENTRE, FACTS + RISES * ( 1.0f - come ), held.mode, FACTS_TEXT, faded( UIStyle::INK, come ), HOME_CENTRE );
+	GameFont *font = homeFont( WORD_TEXT, TRUE );
+	const UnicodeString word = UIStyle::capitals( say( held.isAlone ? "GUI:EndYouHeldOutAlone" : "GUI:EndYouHeldOut" ) );
+	const Real apart = between( APART_FROM, APART, come );
+	const ICoord2D at = board.at( CENTRE, middleOf( WORD + RISES * ( 1.0f - come ), WORD_TEXT ), 0, 0 ).lo;
+	UIStyle::drawTracked( word, font, at.x - UIStyle::trackedWidth( word, font, apart ) / 2, at.y - font->height / 2, faded( WHITE, come ), apart );
+}
+
+/// the time held or the waves: figures of their own art, the wave's word beside them
+static void drawHeldFigure( const OnlineBoard &board, const EndHeld &held, Real seconds, Real come )
+{
+	enum { CENTRE = 960, MIDDLE = 588, BASE = 675, CELL = 186, CELL_TALL = 256, CELL_BASE = 200, FIGURE = 132, COLON = 81, MOST = 1500, WORD_TEXT = 230, GAP = 44,
+		SHADOW_DOWN = 10, RING_FROM = 240, RING_TO = 2840 };
+	static const Color UNDER = GameMakeColor( 44, 14, 10, 255 );
+	static const Real LANDS_FROM = 1.22f, SETTLES = 9.0f, FLASHES = 6.0f, RING_TIME = 0.7f, STILL_RUNNING = 0.985f;
+	const Bool hasLanded = seconds >= END_HELD_LANDS;
+	const Real share = held.count > 0 ? heldRun( held, seconds ) / held.count : 0.0f;
+	const Int whole = held.hasNights ? held.seconds : held.count;
+	const Int value = hasLanded ? whole : REAL_TO_INT( whole * share * ( held.hasNights ? STILL_RUNNING : 1.0f ) );
+	const UnicodeString figure = held.hasNights ? clockText( value ) : number( value );
+	const UnicodeString word = held.hasNights ? UnicodeString::TheEmptyString : UIStyle::capitals( say( whole == 1 ? "GUI:AodWave" : "GUI:LaneEndWaves" ) );
+
+	Real figuresWide = 0.0f;
+	for (Int i = 0; i < figure.getLength(); ++i)
+		figuresWide += figure.getCharAt( i ) == u':' ? COLON : FIGURE;
+	const Int wordText = word.isEmpty() ? 0 : fitting( word, WORD_TEXT, MOST - figuresWide - GAP );
+	const Real wordWide = word.isEmpty() ? 0.0f : GAP + homeUnits( homeWidth( word, homeFont( wordText, TRUE ) ) );
+	const Real size = hasLanded ? 1.0f + ( LANDS_FROM - 1.0f ) * fading( seconds, END_HELD_LANDS, SETTLES ) : 1.0f;
+	const Real flash = fading( seconds, END_HELD_LANDS, FLASHES );
+	const Real base = MIDDLE + ( BASE - MIDDLE ) * size;
+	Real left = CENTRE - ( figuresWide + wordWide ) / 2 * size;
+	for (Int i = 0; i < figure.getLength(); ++i)
+	{
+		const Bool isColon = figure.getCharAt( i ) == u':';
+		const Real wide = ( isColon ? COLON : FIGURE ) * size, cell = left + wide / 2 - CELL * size / 2;
+		const IRegion2D at = board.at( cell, base - CELL_BASE * size, cell + CELL * size, base + ( CELL_TALL - CELL_BASE ) * size );
+		AsciiString sign, picture, light;
+		if (isColon)
+			sign = "Colon";
+		else
+			sign.format( "%d", figure.getCharAt( i ) - u'0' );
+		picture.format( "HeldFigures%s%s", held.hasNights ? "Red" : "Amber", sign.str() );
+		light.format( "HeldFiguresFlash%s", sign.str() );
+		EndScreenPages_picture( picture.str(), at, faded( WHITE, come ) );
+		EndScreenPages_light( light.str(), at, WHITE, flash );
+		left += wide;
+	}
+	if (!word.isEmpty())
+	{
+		words( board, left + GAP, (Real)( BASE + SHADOW_DOWN ), word, wordText, faded( UNDER, come ) );
+		words( board, left + GAP, BASE, word, wordText, faded( mixed( heldTone( held ), WHITE, flash ), come ) );
+	}
+	const Real ring = through( seconds, END_HELD_LANDS, RING_TIME );
+	if (ring > 0.0f && ring < 1.0f)
+	{
+		const Real reach = between( RING_FROM, RING_TO, settling( ring ) );
+		EndScreenPages_light( "LightRing", around( board, CENTRE, MIDDLE, reach, reach ), heldTone( held ), 0.7f * ( 1.0f - ring ) );
+	}
+}
+
+/// a night of the track: the moon in its light, red and larger every third
+static void drawMoon( const OnlineBoard &board, Real x, Real y, Bool isBlood, Real lit, Real pop )
+{
+	enum { REACH = 30, BLOOD_REACH = 40, CELL = 128, CELL_REACH = 50 };
+	static const Color PALE = GameMakeColor( 223, 230, 255, 255 ), BLOOD = GameMakeColor( 255, 58, 36, 255 );
+	static const Real GLOW = 3.4f;
+	const Real cell = ( isBlood ? BLOOD_REACH : REACH ) * pop * CELL / CELL_REACH;
+	EndScreenPages_light( "LightSpot", around( board, x, y, cell * GLOW / 2, cell * GLOW / 2 ), isBlood ? BLOOD : PALE, 0.55f * lit );
+	EndScreenPages_picture( "HeldMoonDim", around( board, x, y, cell, cell ), WHITE );
+	EndScreenPages_picture( isBlood ? "HeldMoonBlood" : "HeldMoonNight", around( board, x, y, cell, cell ), faded( WHITE, lit ) );
+}
+
+/// a wave of the track: a stroke, a boss's twice as tall
+static void drawWave( const OnlineBoard &board, Real x, Real y, Bool isBoss, Real lit, Real pop, Color tone )
+{
+	enum { REACH = 15, BOSS_REACH = 30, HALF = 3, BOSS_HALF = 5, GLOW = 90 };
+	static const Color DIM = GameMakeColor( 160, 150, 170, 115 ), BOSS = GameMakeColor( 255, 240, 208, 255 );
+	const Real half = isBoss ? BOSS_HALF : HALF, reach = ( isBoss ? BOSS_REACH : REACH ) * pop;
+	EndScreenPages_light( "LightSpot", around( board, x, y, GLOW, reach * 4 ), tone, 0.5f * lit );
+	homeFill( board.at( x - half, y - reach, x + half, y + reach ), mixed( DIM, isBoss ? BOSS : tone, lit ) );
+}
+
+static void drawHeldTrack( const OnlineBoard &board, const EndHeld &held, Real seconds )
+{
+	enum { CENTRE = 960, Y = 752, NIGHT_APART = 150, NIGHTS_WIDE = 1200, WAVE_APART = 62, WAVES_WIDE = 1420, NIGHT_NAME = 828, WAVE_NAME = 818, NAME_TEXT = 26,
+		ALL_NIGHTS_NAMED = 12, ALL_WAVES_NAMED = 30, ALL_WAVES_DRAWN = 60, FELL_LEFT = 74, FELL_TEXT = 36, FELL_SLIDES = 40, CROSS = 77 };
+	static const Color LINE = GameMakeColor( 200, 180, 190, 71 );
+	static const Real COMES = 1.1f, LIGHTS_IN = 0.18f, POPS = 0.5f, POP_SPEED = 9.0f, FELL_AFTER = 0.15f;
+	const Color tone = heldTone( held );
+	const Real shown = through( seconds, COMES, 0.4f );
+	if (shown <= 0.0f || held.count <= 0)
+		return;
+	const Real apart = held.hasNights ? min( (Real)NIGHT_APART, (Real)NIGHTS_WIDE / held.count ) : min( (Real)WAVE_APART, (Real)WAVES_WIDE / held.count );
+	const Real left = CENTRE - apart * ( held.count - 1 ) / 2, right = left + apart * ( held.count - 1 );
+	const Real head = left + apart * max( heldRun( held, seconds ) - 1.0f, 0.0f );
+	homeFill( board.at( left, Y - 1, right, Y + 2 ), UIStyle::withAlpha( LINE, REAL_TO_INT( 71 * shown ) ) );
+	homeFill( board.at( left, Y - 2, head, Y + 2 ), faded( tone, shown ) );
+	for (Int i = 0; i < held.count; ++i)
+	{
+		const Bool isGreat = isGreatStep( held, i ), isLast = i + 1 == held.count;
+		if (!held.hasNights && held.count > ALL_WAVES_DRAWN && !isGreat && !isLast)
+			continue;
+		const Real x = left + i * apart, at = EndSteps_heldAt( held.hasNights, held.count, i );
+		const Real lit = through( seconds, at, LIGHTS_IN ), pop = 1.0f + POPS * fading( seconds, at, POP_SPEED );
+		if (held.hasNights)
+			drawMoon( board, x, Y, isGreat, lit, pop );
+		else
+			drawWave( board, x, Y, isGreat, lit, pop, tone );
+		const Bool isNamed = held.hasNights ? held.count <= ALL_NIGHTS_NAMED || isGreat : isGreat || ( isLast && held.count <= ALL_WAVES_NAMED );
+		if (isNamed)
+			words( board, x, held.hasNights ? NIGHT_NAME : WAVE_NAME, number( i + 1 ), NAME_TEXT, faded( lit > 0.0f ? WHITE : UIStyle::MUTED, shown ), HOME_CENTRE );
+	}
+	const Real fell = through( seconds, END_HELD_LANDS, FADE_IN ), named = settling( through( seconds, END_HELD_LANDS + FELL_AFTER, 0.4f ) );
+	if (!held.hasNights || fell <= 0.0f)
+		return;
+	EndScreenPages_picture( "HeldMoonCross", around( board, right, Y, CROSS, CROSS ), faded( WHITE, fell ) );
+	words( board, right + FELL_LEFT + FELL_SLIDES * ( 1.0f - named ), Y + 12, sayNumber( "GUI:ApocalypseHudNight", held.count ), FELL_TEXT, faded( tone, named ) );
+}
+
+void EndScreenPages_drawHeld( const OnlineBoard &still, const EndHeld &held, Real seconds )
+{
+	enum { CENTRE = 960, APART = 400, FIGURE_BASE = 912, FIGURE_TEXT = 58, LABEL_BASE = 950, LABEL_TEXT = 27, RISES = 24, LABEL_ROOM = 380 };
+	static const Real LANDING_SHAKE = 20.0f, BLOOD_SHAKE = 9.0f, ACROSS = 47.0f, DOWN = 39.0f, RUNS = 0.8f;
+	drawHeldGround( still, held, seconds );
+	Real across = shaking( seconds, END_HELD_LANDS, LANDING_SHAKE, ACROSS ), down = shaking( seconds, END_HELD_LANDS, LANDING_SHAKE, DOWN );
+	for (Int night = BLOOD_MOON_EVERY - 1; held.hasNights && night < held.count; night += BLOOD_MOON_EVERY)
+		across += shaking( seconds, EndSteps_heldAt( TRUE, held.count, night ), BLOOD_SHAKE, ACROSS );
+	OnlineBoard board = still;
+	board.zero = still.at( across, down, across, down );
+	const Real come = settling( through( seconds, HELD_WORD_AT, SLIDE_IN ) );
+	if (come > 0.0f)
+	{
+		drawHeldWord( board, held, come );
+		drawHeldFigure( board, held, seconds, come );
+	}
+	drawHeldTrack( board, held, seconds );
+	for (size_t i = 0; i < held.figures.size(); ++i)
+	{
+		const Real at = HELD_FIGURES_AT + i * HELD_FIGURE_APART, shown = settling( through( seconds, at, 0.4f ) ), low = RISES * ( 1.0f - shown );
+		if (shown <= 0.0f)
+			continue;
+		const Real x = (Real)( CENTRE + ( (Int)i - 1 ) * APART );
+		words( board, x, FIGURE_BASE + low, figureText( held.figures[ i ], settling( through( seconds, at, RUNS ) ) ), FIGURE_TEXT, faded( WHITE, shown ), HOME_CENTRE );
+		words( board, x, LABEL_BASE + low, say( held.figures[ i ].label ), LABEL_TEXT, faded( UIStyle::MUTED, shown ), HOME_CENTRE, LABEL_ROOM );
+	}
+}
+
 //-------------------------------------------------------------------------------------------------
 // The MVP.
 //-------------------------------------------------------------------------------------------------
@@ -138,7 +401,7 @@ static const Real NAME_AT = 2.55f, ARMY_AFTER = 0.12f;
 static const Real STATS_AT = 3.0f, STAT_APART = 0.3f, STAT_RUNS = 0.8f;
 static const Real FAVOURITE_AT = 4.0f;
 static const Real NOTES_AT = 4.75f, NOTE_APART = 0.25f;
-enum { WORDS_LEFT = 934, WORDS_RIGHT = 1840, LETTERS = 3, STARS = 5, STATS = 3 };
+enum { WORDS_LEFT = 934, WORDS_RIGHT = 1840, LETTERS = 3, STARS = 5 };
 
 /// where the general stands: his picture's foot is at 1030, and those whose hats their portraits cut reach over the screen's top
 static IRegion2D generalPlace( const OnlineBoard &board, const AsciiString &army, Real aside, Real size )
@@ -301,18 +564,15 @@ static void drawName( const OnlineBoard &board, const EndMvp &mvp, Real seconds 
 static void drawStats( const OnlineBoard &board, const EndMvp &mvp, Real seconds )
 {
 	enum { FIRST = 654, APART = 61, LABEL_TEXT = 38, FIGURE_TEXT = 54, RULE_DOWN = 19 };
-	const struct { const char *label; Int value; Bool isMoney; } LINES[ STATS ] = { { "GUI:GraphValueDestroyed", mvp.destroyed, TRUE },
-		{ "GUI:MvpUnits", mvp.units, FALSE }, { "GUI:GraphEarned", mvp.earned, TRUE } };
-	for (Int i = 0; i < STATS; ++i)
+	for (size_t i = 0; i < mvp.figures.size(); ++i)
 	{
-		const Real at = STATS_AT + i * STAT_APART, base = (Real)( FIRST + i * APART );
+		const Real at = STATS_AT + i * STAT_APART, base = (Real)( FIRST + (Int)i * APART );
 		const ColumnMoment now = columnAt( seconds, at );
 		if (now.shown <= 0.0f)
 			continue;
-		UnicodeString figure( LINES[ i ].isMoney ? u"$" : u"" );
-		figure.concat( UIStyle::grouped( REAL_TO_INT( LINES[ i ].value * settling( through( seconds, at, STAT_RUNS ) ) ) ) );
+		const UnicodeString figure = figureText( mvp.figures[ i ], settling( through( seconds, at, STAT_RUNS ) ) );
 		const Real wide = words( board, WORDS_RIGHT + now.aside, base, figure, FIGURE_TEXT, faded( WHITE, now.shown ), HOME_RIGHT );
-		words( board, WORDS_LEFT + now.aside, base, say( LINES[ i ].label ), LABEL_TEXT, faded( UIStyle::INK, now.shown ), HOME_LEFT,
+		words( board, WORDS_LEFT + now.aside, base, say( mvp.figures[ i ].label ), LABEL_TEXT, faded( UIStyle::INK, now.shown ), HOME_LEFT,
 			WORDS_RIGHT - WORDS_LEFT - wide - 20 );
 		board.across( WORDS_LEFT, base + RULE_DOWN, WORDS_RIGHT, UIStyle::withAlpha( UIStyle::FRAME, REAL_TO_INT( 200 * now.shown ) ) );
 	}
@@ -324,11 +584,11 @@ static void drawFavourite( const OnlineBoard &board, const EndMvp &mvp, Real sec
 	const ColumnMoment now = columnAt( seconds, FAVOURITE_AT );
 	if (mvp.favourite == NULL || now.shown <= 0.0f)
 		return;
-	UnicodeString count( u"\u00D7" );
+	UnicodeString count( mvp.isDeadliest ? u"" : u"\u00D7" );
 	count.concat( number( max( REAL_TO_INT( mvp.favouriteCount * settling( through( seconds, FAVOURITE_AT, STAT_RUNS ) ) ), 1 ) ) );
 	const Real left = WORDS_LEFT + now.aside, countWide = homeUnits( homeWidth( count, homeFont( UNIT_TEXT, TRUE ) ) );
 	const Real room = PICTURE_LEFT - GAP - WORDS_LEFT - countWide - GAP;
-	words( board, left, HEAD, UIStyle::capitals( say( "GUI:ScoreboardFavourite" ) ), HEAD_TEXT, faded( UIStyle::ACTIVE, now.shown ) );
+	words( board, left, HEAD, UIStyle::capitals( say( mvp.isDeadliest ? "GUI:EndTopKiller" : "GUI:ScoreboardFavourite" ) ), HEAD_TEXT, faded( UIStyle::ACTIVE, now.shown ) );
 	const Real wide = words( board, left, UNIT, mvp.favouriteName, fitting( mvp.favouriteName, UNIT_TEXT, room ), faded( WHITE, now.shown ), HOME_LEFT, room );
 	words( board, left + wide + GAP, UNIT, count, UNIT_TEXT, faded( UIStyle::GOLD, now.shown ) );
 	const IRegion2D picture = board.at( PICTURE_LEFT + now.aside, PICTURE_TOP, WORDS_RIGHT + now.aside, PICTURE_FOOT );
@@ -398,6 +658,26 @@ static Bool isEarlier( const ScreenCue &a, const ScreenCue &b )
 	return a.at < b.at;
 }
 
+std::vector<ScreenCue> EndScreenPages_heldCues( const EndHeld &held )
+{
+	static const Real TICKS_APART = 0.08f;
+	std::vector<ScreenCue> cues;
+	Real ticked = 0.0f;
+	for (Int i = 0; i < held.count; ++i)
+	{
+		const Real at = EndSteps_heldAt( held.hasNights, held.count, i );
+		const Bool isGreat = isGreatStep( held, i );
+		if (!isGreat && at - ticked < TICKS_APART)
+			continue;
+		addCue( cues, at, isGreat && held.hasNights ? "EndScreenLetter" : "GUIScoreScreenTick" );
+		ticked = at;
+	}
+	addCue( cues, END_HELD_LANDS, "EndScreenLastLetter" );
+	for (size_t i = 0; i < held.figures.size(); ++i)
+		addCue( cues, HELD_FIGURES_AT + i * HELD_FIGURE_APART, "EndScreenLine" );
+	return cues;
+}
+
 std::vector<ScreenCue> EndScreenPages_mvpCues( const EndMvp &mvp, Bool isWon )
 {
 	std::vector<ScreenCue> cues;
@@ -407,7 +687,7 @@ std::vector<ScreenCue> EndScreenPages_mvpCues( const EndMvp &mvp, Bool isWon )
 		addCue( cues, END_LETTERS_AT + i * LETTER_APART + LETTER_FALLS, i + 1 < LETTERS ? "EndScreenLetter" : "EndScreenLastLetter" );
 	if (isWon)
 		addCue( cues, STARS_AT, "EndScreenCheer" );
-	for (Int i = 0; i < STATS; ++i)
+	for (size_t i = 0; i < mvp.figures.size(); ++i)
 		addCue( cues, STATS_AT + i * STAT_APART, "EndScreenLine" );
 	if (mvp.favourite && !mvp.favouriteVoice.isEmpty())
 		addCue( cues, FAVOURITE_AT, mvp.favouriteVoice );

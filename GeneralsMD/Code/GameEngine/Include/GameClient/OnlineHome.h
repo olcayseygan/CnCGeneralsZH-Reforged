@@ -70,9 +70,10 @@ GameFont *homeFont( Int px1080, Bool bold = FALSE );
 
 enum HomeAlign { HOME_LEFT, HOME_RIGHT, HOME_CENTRE };
 /// words from x (their left edge, right edge or centre), centred on middle, shortened to widest when it is
-/// given: a label by its language's rule, a player's own name with an ellipsis.  Their width
+/// given: a label by its language's rule, a player's own name with an ellipsis; only what of them is inside
+/// within, when that is given.  Their width
 Int homeWords( const UnicodeString &words, GameFont *font, Int x, Int middle, Color color, HomeAlign align = HOME_LEFT,
-	Int widest = 0, Bool name = FALSE );
+	Int widest = 0, Bool name = FALSE, const IRegion2D *within = NULL );
 Int homeWidth( const UnicodeString &words, GameFont *font );
 /** A player's shown name, the one way every page draws it: his name in color, his clan before it and his tag after it
 	* smaller and grey, on one baseline.  Without room for all of it the tag goes first, then the size steps down as far

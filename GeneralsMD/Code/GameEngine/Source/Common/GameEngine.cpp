@@ -3719,6 +3719,9 @@ void GameEngine::planLogicPass( LogicPassPlan &plan )
 		 ran a tick a pass anyway; paced on the wall clock, jumping to minute 24 took 24 minutes. */
 	fastMode = fastMode || TheGlobalData->m_noDraw > TheGameLogic->getFrame();
 
+	// a replay runs through the countdown its match started with, undrawn
+	fastMode = fastMode || ( TheGameLogic->isInReplayGame() && TheGameLogic->isOpeningHeld() );
+
 	/* -directorreplays: the whole match a logic frame a pass, undrawn but for the replays and the lead
 		 drawn before each, as fast as the machine goes. */
 	fastMode = fastMode || TheObserverCamera.isReplaying();

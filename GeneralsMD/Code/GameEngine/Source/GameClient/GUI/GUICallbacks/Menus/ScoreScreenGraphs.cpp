@@ -1000,6 +1000,7 @@ static UnsignedInt matchEndFrame( void )
 }
 
 static Int s_aodSurvived = -1;		///< an Art of Defense match: the waves every seat held alike; -1 for any other
+static EndHeld s_held;						///< its result step or an Apocalypse match's, read while their directors stand
 
 /// "Survived 24:10": to the fall, or to the match's end for one still standing; "Waves survived: 23" in Art of Defense
 static UnicodeString survivedText( UnsignedInt fell )
@@ -4033,21 +4034,10 @@ static void drawPhotograph( const IRegion2D &panel )
 
 static void drawRibbon( Int ox, Int oy )
 {
-	static const Color LIGHT = GameMakeColor( 255, 190, 80, 255 );
-	static const Real LIGHT_WIDE = 2.4f;
 	const EndStampMoment lies = { 1.0f, 0.0f };
 	const EndStampMoment now = s_isStep ? EndSteps_ribbonAt( s_stepSeconds ) : lies;
-	const auto sized = [ & ]( Real size )
-	{
-		const Int across = REAL_TO_INT( ( s_ribbon.hi.x - s_ribbon.lo.x ) * size / 2 ), down = REAL_TO_INT( ( s_ribbon.hi.y - s_ribbon.lo.y ) * size / 2 );
-		const Int x = ox + ( s_ribbon.lo.x + s_ribbon.hi.x ) / 2, y = oy + ( s_ribbon.lo.y + s_ribbon.hi.y ) / 2;
-		const IRegion2D box = { { x - across, y - down }, { x + across, y + down } };
-		return box;
-	};
-	if( now.size <= 0.0f || s_ribbon.hi.x <= s_ribbon.lo.x )
-		return;
-	EndScreenPages_picture( "MvpRibbon", sized( now.size ), UIStyle::INK );
-	EndScreenPages_light( "LightSpot", sized( LIGHT_WIDE ), LIGHT, now.flash );
+	if( s_ribbon.hi.x > s_ribbon.lo.x )
+		EndScreenPages_ribbon( onScreen( s_ribbon, ox, oy ), now );
 }
 
 static void drawContent( Int ox, Int oy, Int width, Int height )
@@ -4242,14 +4232,14 @@ static void drawPanel( GameWindow *window, WinInstanceData *instData )
 	drawContent( ox, oy, width, height );
 }
 
-void ScoreScreenGraphsLayStep( Bool isStep )
+static void layStep( Bool isStep )
 {
 	s_isStep = isStep;
 	s_stepSeconds = 0.0f;
 	layoutPanel();
 }
 
-void ScoreScreenGraphsDrawStep( Real seconds )
+static void drawStep( Real seconds )
 {
 	static const Real FILLED = 3.2f;			// the last column's best is lit
 	static const Color UNDER = GameMakeColor( 4, 6, 20, 120 );
@@ -4330,6 +4320,30 @@ static WindowMsgHandledType panelInput( GameWindow *window, UnsignedInt msg, Win
 	return MSG_HANDLED;
 }
 
+/** The nights or the waves of a match that nobody wins, and what everybody did in it. */
+static void readHeld( void )
+{
+	s_held = EndHeld();
+	s_held.hasNights = s_aodSurvived < 0;
+	s_held.painting = TheMappedImageCollection->findImageByName( s_held.hasNights ? "MatchModeApocalypse" : "MatchModeAod" );
+	s_held.seconds = matchEndFrame() / LOGICFRAMES_PER_SECOND;
+	if( !s_apocalypse )
+		return;
+	if( !s_held.hasNights )
+	{
+		s_held.count = s_aodSurvived;
+		s_held.figures = { { "GUI:EndTimeHeld", s_held.seconds, END_FIGURE_TIME }, { "GUI:MvpUnits", (Int)TheAodDirector->getKills(), END_FIGURE_NUMBER },
+			{ "GUI:EndUnitsLeaked", (Int)TheAodDirector->getLeaks(), END_FIGURE_NUMBER } };
+		return;
+	}
+	// a day belongs to the night after it, which has not come yet
+	const Int nights = (Int)TheApocalypseDirector->getCycle() + ( TheApocalypseDirector->getPhase() == APOCALYPSE_DAY ? 0 : 1 );
+	s_held.count = max( nights, 1 );
+	s_held.figures = { { "GUI:EndZombiesKilled", (Int)TheApocalypseDirector->getKills(), END_FIGURE_NUMBER },
+		{ "GUI:LaneEndWaves", (Int)TheApocalypseDirector->getWave(), END_FIGURE_NUMBER },
+		{ "GUI:EndBloodMoons", nights / APOCALYPSE_BLOOD_MOON_EVERY, END_FIGURE_NUMBER } };
+}
+
 //-------------------------------------------------------------------------------------------------
 /** Makes the panel, hidden until ScoreScreenGraphsShow, on the layout's backdrop. */
 void ScoreScreenGraphsInit( GameWindow *backdrop )
@@ -4368,6 +4382,7 @@ void ScoreScreenGraphsInit( GameWindow *backdrop )
 	s_mvp = -1;
 	s_isStep = FALSE;
 	readMatchEnd();
+	readHeld();
 
 	// the match's map names the page, as it named the load screen; a campaign mission's map has no
 	// name of its own, so the mission's place or number does, as on its load screen
@@ -4510,6 +4525,11 @@ void ScoreScreenGraphsAddSide( const UnicodeString &name, Color color, Int score
 //-------------------------------------------------------------------------------------------------
 // What the end screen's steps are told
 //-------------------------------------------------------------------------------------------------
+static Int secondsHeld( const GraphPlayer &player )
+{
+	return min( player.fell, matchEndFrame() ) / LOGICFRAMES_PER_SECOND;
+}
+
 static std::vector< EndSeat > matchSeats( void )
 {
 	std::vector< EndSeat > seats;
@@ -4517,7 +4537,8 @@ static std::vector< EndSeat > matchSeats( void )
 	{
 		const GraphPlayer &player = s_players[ each ];
 		const Int foughtFor = player.points >= 0 ? player.points : measuredHighlight( player, HIGHLIGHT_DESTROYED );
-		const Int held = s_apocalypse ? (Int)min( player.fell, matchEndFrame() ) : player.stats[ COL_BUILDINGS_DESTROYED ];
+		// Art of Defense's seats all fall together and have no enemy building to destroy
+		const Int held = s_aodSurvived >= 0 ? foughtFor : s_apocalypse ? secondsHeld( player ) : player.stats[ COL_BUILDINGS_DESTROYED ];
 		const EndSeat seat = { foughtFor, held, player.stats[ COL_EARNED ], armyPeak( player ), player.stats[ COL_SCORE ], player.index,
 			player.winner || s_apocalypse };
 		seats.push_back( seat );
@@ -4563,6 +4584,8 @@ static std::vector< EndNoteCard > noteCards( void )
 		const GraphPlayer &player = s_players[ notes[ each ].seat ];
 		const Int kind = notes[ each ].heading;
 		const Int value = best[ kind ].player == &player ? best[ kind ].value : measuredHighlight( player, kind );
+		if( value == 0 )
+			continue;
 		const EndNoteCard card = { player.name, fetchText( theHighlightLabels[ kind ] ), highlightText( kind, value ),
 			player.portrait ? player.portrait : player.icon, player.color, player.local };
 		cards.push_back( card );
@@ -4580,9 +4603,16 @@ static EndMvp mvpFacts( void )
 	mvp.general = UIStyle::gamesArmy( player.army );
 	mvp.picture = UIStyle::armyPicture( player.army, LEAST_EMBLEM );
 	mvp.isLocal = player.local;
-	mvp.destroyed = measuredHighlight( player, HIGHLIGHT_DESTROYED );
-	mvp.units = player.stats[ COL_UNITS_DESTROYED ];
-	mvp.earned = player.stats[ COL_EARNED ];
+	const EndFigure destroyed = { "GUI:GraphValueDestroyed", measuredHighlight( player, HIGHLIGHT_DESTROYED ), END_FIGURE_MONEY };
+	const EndFigure units = { "GUI:MvpUnits", player.stats[ COL_UNITS_DESTROYED ], END_FIGURE_NUMBER };
+	const EndFigure zombies = { "GUI:EndZombiesKilled", player.stats[ COL_UNITS_DESTROYED ], END_FIGURE_NUMBER };
+	const EndFigure time = { "GUI:EndTimeHeld", secondsHeld( player ), END_FIGURE_TIME };
+	const EndFigure earned = { "GUI:GraphEarned", player.stats[ COL_EARNED ], END_FIGURE_MONEY };
+	if( s_apocalypse && s_held.hasNights )
+		mvp.figures = { zombies, time, earned };
+	else
+		mvp.figures = { destroyed, units, earned };
+	mvp.isDeadliest = FALSE;
 	mvp.favourite = NULL;
 	mvp.favouriteCount = player.favouriteCount;
 	if( player.favourite )
@@ -4614,6 +4644,19 @@ static AsciiString photographFilm( void )
 static EndStepFacts stepFacts( void )
 {
 	EndStepFacts facts;
+	facts.layScore = layStep;
+	facts.drawScore = drawStep;
+	facts.isHeld = s_apocalypse && !s_watching;
+	facts.held = s_held;
+	facts.held.isAlone = s_players.size() < 2;
+	facts.held.mode = fetchText( s_held.hasNights ? "GUI:GameModeApocalypse" : "GUI:GameModeAod" );
+	if( !facts.held.isAlone )
+	{
+		UnicodeString players;
+		players.format( fetchText( "GUI:MapPlayersChip" ), (Int)s_players.size() );
+		facts.held.mode.concat( u" \u00B7 " );
+		facts.held.mode.concat( players );
+	}
 	facts.hasMvp = s_mvp >= 0;
 	if( facts.hasMvp )
 		facts.mvp = mvpFacts();
@@ -4638,11 +4681,9 @@ void ScoreScreenGraphsShow( GameWindow *screen, Int keys, Bool chat, Bool card )
 	s_mvp = s_campaign || hasNoRival() ? -1 : EndSteps_mvp( matchSeats() );
 	layoutPanel();
 	s_panel->winHide( FALSE );
-	// where nobody wins, the opening says how long he held, before the mode's own painting
-	const Bool isHeld = s_apocalypse && !s_watching;
-	const Image *painting = isHeld ? TheMappedImageCollection->findImageByName( s_aodSurvived >= 0 ? "MatchModeAod" : "MatchModeApocalypse" ) : NULL;
-	if( ( s_outcome != OUTCOME_NONE || isHeld ) && !TheGameLogic->isInReplayGame() )
-		ScoreScreenVerdict_open( screen, s_verdict, s_outcome != OUTCOME_LOST, painting ? painting : s_photograph );
+	// where nobody wins, the steps' first says how long he held
+	if( s_outcome != OUTCOME_NONE && !s_apocalypse && !TheGameLogic->isInReplayGame() )
+		ScoreScreenVerdict_open( screen, s_verdict, s_outcome != OUTCOME_LOST, s_photograph );
 	if( !s_campaign && s_plainMission.isEmpty() )
 		EndScreenSteps_open( screen, stepFacts() );
 }

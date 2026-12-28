@@ -563,36 +563,22 @@ void	Render2DClass::Add_Quad( const RectClass & screen, unsigned long color )
 */
 void	Render2DClass::Add_Tri( const Vector2 & v0, const Vector2 & v1, const Vector2 & v2, const Vector2 & uv0, const Vector2 & uv1, const Vector2 & uv2, unsigned long color )
 {
-	int old_vert_count = Vertices.Count() - Draw_Vertex_Base( 3, 3 );
+	const Vector2 corners[ 3 ] = { v0, v1, v2 };
+	const Vector2 uvs[ 3 ] = { uv0, uv1, uv2 };
+	const unsigned long colors[ 3 ] = { color, color, color };
+	Add_Tri( corners, uvs, colors );
+}
 
-	// Add the verticies (translated to new coordinates)
-#if 0
-	Vertices.Add( Convert_Vert( v0 ), new_vert_count );
-	Vertices.Add( Convert_Vert( v1 ), new_vert_count );
-	Vertices.Add( Convert_Vert( v2 ), new_vert_count );
-#else
-	Convert_Vert( *Vertices.Uninitialized_Add(), v0 );
-	Convert_Vert( *Vertices.Uninitialized_Add(), v1 );
-	Convert_Vert( *Vertices.Uninitialized_Add(), v2 );
-	
-#endif
-
-	// Add the uv coordinates
-
-	*UVCoordinates.Uninitialized_Add()=uv0;
-	*UVCoordinates.Uninitialized_Add()=uv1;
-	*UVCoordinates.Uninitialized_Add()=uv2;
-
-	// Add the colors
-	*Colors.Uninitialized_Add()=color;
-	*Colors.Uninitialized_Add()=color;
-	*Colors.Uninitialized_Add()=color;
-
-	// Add the faces
-	*Indices.Uninitialized_Add()=old_vert_count + 0;
-	*Indices.Uninitialized_Add()=old_vert_count + 1;
-	*Indices.Uninitialized_Add()=old_vert_count + 2;
-
+void	Render2DClass::Add_Tri( const Vector2 * corners, const Vector2 * uvs, const unsigned long * colors )
+{
+	const int first = Vertices.Count() - Draw_Vertex_Base( 3, 3 );
+	for (int corner = 0; corner < 3; ++corner)
+	{
+		Convert_Vert( *Vertices.Uninitialized_Add(), corners[ corner ] );
+		*UVCoordinates.Uninitialized_Add()=uvs[ corner ];
+		*Colors.Uninitialized_Add()=colors[ corner ];
+		*Indices.Uninitialized_Add()=first + corner;
+	}
 }
 
 void	Render2DClass::Add_Line( const Vector2 & a, const Vector2 & b, float width, unsigned long color )

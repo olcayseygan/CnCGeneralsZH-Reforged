@@ -74,6 +74,7 @@
 #include "GameClient/Snow.h"
 #include "GameClient/CommandXlat.h"
 #include "GameClient/Display.h"
+#include "GameClient/MatchBoardLayout.h"
 #include "GameClient/PhotoMode.h"
 #include "GameClient/CinemaDirector.h"
 #include "GameClient/Water.h"
@@ -1240,6 +1241,8 @@ Int ScreenBWFilter::m_fadeFrames;
 Int ScreenBWFilter::m_curFadeFrame;
 Real ScreenBWFilter::m_curFadeValue;
 Int ScreenBWFilter::m_fadeDirection;
+Int ScreenBWFilter::m_tearLook;
+Int ScreenBWFilter::m_tearPicture = -1;
 
 ScreenBWFilter screenBWFilter;
 ScreenBWFilterDOT3 screenBWFilterDOT3;	//slower version for older cards without pixel shaders.
@@ -1343,7 +1346,25 @@ Bool ScreenBWFilter::postRender(enum FilterModes mode, Coord2D &scrollDelta,Bool
 	//not worth bothering with index/vertex buffers.
 	DX8Wrapper::Set_Vertex_Format(D3DFVF_XYZRHW | D3DFVF_DIFFUSE | D3DFVF_TEX1);
 
-	DX8Wrapper::_Draw_DX8_Primitive_UP(D3DPT_TRIANGLESTRIP, 2, v, sizeof(_TRANS_LIT_TEX_VERTEX));
+	static const Real BOARD_TALL = 1080.0f;
+	const _TRANS_LIT_TEX_VERTEX whole[4] = { v[0], v[1], v[2], v[3] };
+	UnsignedInt state = m_tearLook * MATCH_OPENING_TEARS + m_tearPicture;
+	Real top = 0.0f;
+	MatchOpeningStrip strip = { 0.0f, BOARD_TALL, 0.0f };
+	Bool isTorn = MatchOpening_tear( m_tearPicture, &state, &top, &strip );
+	do
+	{
+		const Real shares[] = { ( strip.top + strip.height ) / BOARD_TALL, strip.top / BOARD_TALL };
+		for (Int corner = 0; corner < 4; corner++)
+		{
+			const Real share = shares[ corner % 2 ];
+			v[corner].p.x = whole[corner].p.x + strip.shift * height / BOARD_TALL;
+			v[corner].p.y = whole[1].p.y + ( whole[0].p.y - whole[1].p.y ) * share;
+			v[corner].v = whole[1].v + ( whole[0].v - whole[1].v ) * share;
+		}
+		DX8Wrapper::_Draw_DX8_Primitive_UP(D3DPT_TRIANGLESTRIP, 2, v, sizeof(_TRANS_LIT_TEX_VERTEX));
+		isTorn = isTorn && MatchOpening_tear( m_tearPicture, &state, &top, &strip );
+	} while (isTorn);
 
 	reset();
 	return true;
@@ -1427,6 +1448,8 @@ Int ScreenBWFilter::set(enum FilterModes mode)
 			color.y = 1.0f;
 			color.z = 0.0f;
 		}
+		if (mode == FM_VIEW_BW_FEED)
+			color = D3DXVECTOR4(0.85f, 0.88f, 0.78f, 1.0f);
 
 		DX8Wrapper::_Get_D3D_Device()->SetPixelShaderConstantF(1,   color, 1);
 		DX8Wrapper::_Get_D3D_Device()->SetPixelShaderConstantF(2,	D3DXVECTOR4(m_curFadeValue, m_curFadeValue, m_curFadeValue, 1.0f), 1);
@@ -3916,6 +3939,10 @@ void W3DShaderManager::startRenderToTexture(Bool sceneStandIn)
 		}
 		else	//normal clear that overwrites everything.
 			DX8Wrapper::Clear(true, false, Vector3( 0.0f, 0.0f, 0.0f ), TheWaterTransparency->m_minWaterOpacity);
+	}
+	else if (m_currentFilter == FT_VIEW_BW_FILTER)
+	{	// a match's opening looks past the map's edge, where nothing covers the last frame
+		DX8Wrapper::Clear(true, false, Vector3( 0.0f, 0.0f, 0.0f ), 0.0f);
 	}
 }
 

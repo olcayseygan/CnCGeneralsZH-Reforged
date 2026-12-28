@@ -22001,6 +22001,10 @@ GUI:LoadReady
 "جاهز"
 END
 
+GUI:LoadEveryoneReady
+"الجميع جاهزون"
+END
+
 GUI:LoadRules
 "القواعد"
 END

@@ -273,6 +273,8 @@ public:
 	virtual void setFreeCameraRoll( Real roll );
 	virtual Real getFreeCameraRoll( void ) const { return m_freeCameraRoll; }
 	virtual void setFreeCameraKeys( UnsignedInt keys ) { m_freeCameraKeys = keys; }
+	virtual void setOpeningFlight( Real distance, Real steepness, Real turn, Real roll, const Coord3D &target, Real aim );
+	virtual void setFilterTear( Int look, Int picture );
 
 
 private:
@@ -291,8 +293,13 @@ private:
 		Real cameraPresentationPitch() const;
 		enum CameraTransformSource { CAMERA_AUTHORITATIVE_POSE, CAMERA_PRESENTED_POSE, CAMERA_PRESENTED_BESIDE_TICK };
 		void aimCamera(CameraTransformSource source);
+		Vector3 aimOpening( const Vector3 &ownLook ) const;
+		void flyOpening( Matrix3D *cameraTransform ) const;
 	W3DDrawableUpdate m_drawableUpdate;
 	Bool drawsDrawables( void );
+
+	Real m_openingDistance, m_openingSteepness, m_openingTurn, m_openingRoll, m_openingAim;	///< View::setOpeningFlight
+	Vector3 m_openingTarget;
 
 	Bool m_freeCamera;															///< the console's freecam has the view
 	Vector3 m_freeCameraEye;

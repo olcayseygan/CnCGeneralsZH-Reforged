@@ -115,6 +115,7 @@
 #include "GameClient/DirectStrikeHud.h"
 #include "GameClient/MatchClock.h"
 #include "GameClient/MatchMessages.h"
+#include "GameClient/MatchOpening.h"
 #include "GameClient/DirectStrikeEndScreen.h"
 #include "GameClient/UIStyle.h"
 #include "GameClient/DirectStrikeTheme.h"
@@ -14017,6 +14018,13 @@ void InGameUI::drawHudOverlay( void )
 
 	if( TheGameLogic->getFrame() == 0 )
 		return;
+
+	if( MatchOpening_hidesPanels() )
+	{
+		drawKickVoteBanner();
+		drawMatchPauseBanner();
+		return;
+	}
 
 	// the observer console, here so the health bars and the cash floating off a refinery go under it
 	if( localPlayerWatching() )

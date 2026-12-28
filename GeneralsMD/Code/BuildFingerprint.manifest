@@ -1839,6 +1839,7 @@ GameEngine/Include/GameClient/AllyViews.h
 GameEngine/Include/GameClient/Anim2D.h
 GameEngine/Include/GameClient/AnimateWindowManager.h
 GameEngine/Include/GameClient/ApplicationWindowTitle.h
+GameEngine/Include/GameClient/BoardPaint.h
 GameEngine/Include/GameClient/BuildCard.h
 GameEngine/Include/GameClient/CDCheck.h
 GameEngine/Include/GameClient/CameraBoundary.h
@@ -1929,9 +1930,12 @@ GameEngine/Include/GameClient/LoadScreenLayout.h
 GameEngine/Include/GameClient/LookAtXlat.h
 GameEngine/Include/GameClient/MapPicker.h
 GameEngine/Include/GameClient/MapUtil.h
+GameEngine/Include/GameClient/MatchBoard.h
+GameEngine/Include/GameClient/MatchBoardLayout.h
 GameEngine/Include/GameClient/MatchClock.h
 GameEngine/Include/GameClient/MatchDrop.h
 GameEngine/Include/GameClient/MatchMessages.h
+GameEngine/Include/GameClient/MatchOpening.h
 GameEngine/Include/GameClient/MenuBoxParts.h
 GameEngine/Include/GameClient/MessageBox.h
 GameEngine/Include/GameClient/MetaEvent.h
@@ -2553,6 +2557,7 @@ GameEngine/Source/GameClient/DrawableManager.cpp
 GameEngine/Source/GameClient/Eva.cpp
 GameEngine/Source/GameClient/FXList.cpp
 GameEngine/Source/GameClient/GUI/AnimateWindowManager.cpp
+GameEngine/Source/GameClient/GUI/BoardPaint.cpp
 GameEngine/Source/GameClient/GUI/ChallengeGenerals.cpp
 GameEngine/Source/GameClient/GUI/ControlBar/ControlBar.cpp
 GameEngine/Source/GameClient/GUI/ControlBar/ControlBarBeacon.cpp
@@ -2647,6 +2652,8 @@ GameEngine/Source/GameClient/GUI/IMEManager.cpp
 GameEngine/Source/GameClient/GUI/IMEManagerPosix.cpp
 GameEngine/Source/GameClient/GUI/LoadScreen.cpp
 GameEngine/Source/GameClient/GUI/MapPicker.cpp
+GameEngine/Source/GameClient/GUI/MatchBoard.cpp
+GameEngine/Source/GameClient/GUI/MatchOpening.cpp
 GameEngine/Source/GameClient/GUI/MissionsPage.cpp
 GameEngine/Source/GameClient/GUI/ModMissions.cpp
 GameEngine/Source/GameClient/GUI/NameBox.cpp

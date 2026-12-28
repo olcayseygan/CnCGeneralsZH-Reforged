@@ -18,10 +18,11 @@
 
 // FILE: EndScreenSteps.h /////////////////////////////////////////////////////////////////////////
 //
-// The end of a match told in steps over the end screen: the MVP, the Summary as it fills, the XP the match brought
-// and the skin it dropped, then the full panel.  A press ends a step's motion and the next one moves on; Escape goes
-// to the panel.  ScoreScreenGraphs.cpp gathers the facts and draws the Summary, ScoreScreen.cpp runs the clock and
-// hands in the XP once the server has said it, MatchDrop.cpp draws the skin.
+// The end of a match told in steps over the end screen: how long it was held where nobody wins, the MVP, the score as
+// it fills, the XP the match brought and the skin it dropped, then the full panel.  A press ends a step's motion and
+// the next one moves on; Escape goes to the panel.  Whose end screen it is gathers the facts, draws the score, runs the
+// clock and hands in the XP once the server has said it: ScoreScreenGraphs.cpp with ScoreScreen.cpp, and
+// DirectStrikeEndScreen.cpp over its running match.  MatchDrop.cpp draws the skin.
 ////////////////////////////////////////////////////////////////////////////////////////////////////
 
 #pragma once
@@ -43,6 +44,7 @@ struct OnlineXp;
 
 enum EndStep
 {
+	END_STEP_RESULT,
 	END_STEP_MVP,
 	END_STEP_SCORE,
 	END_STEP_XP,
@@ -65,7 +67,8 @@ struct EndSeat
 /// each one's part of what everybody did, in thousandths: half of it what they fought for, a fifth the buildings, a
 /// fifth the money, a tenth the army.  In integers, so every machine names the same MVP
 std::vector<Int> EndSteps_merits( const std::vector<EndSeat> &seats );
-/// the winner of the most merit, then score, then what he fought for, then the lower number.  -1 without a winner
+/// the winner of the most merit, then score, then what he fought for, then the lower number.  -1 without a winner, or
+/// where the best of them did nothing
 Int EndSteps_mvp( const std::vector<EndSeat> &seats );
 
 struct EndNote
@@ -85,6 +88,13 @@ struct EndLevel
 Int EndSteps_profileNeed( Int level );
 /// where XP stands gained past a level: needs says what that level and each after it asks, 0 for one without a next
 EndLevel EndSteps_levelAfter( Int level, Int into, Int gained, const std::vector<Int> &needs );
+
+/// when the nth night or wave of a held match is reached, counted from 0: the nights evenly, the waves ever faster
+Real EndSteps_heldAt( Bool hasNights, Int count, Int step );
+/// how many of them are by then
+Int EndSteps_heldBy( Bool hasNights, Int count, Real seconds );
+/// the last of the running figure lands
+const Real END_HELD_LANDS = 4.25f;
 
 /// how far a row of the Summary has come in the Score step
 struct EndRowMoment
@@ -110,6 +120,30 @@ Real EndSteps_stands( EndStep step, Bool isCrowded );
 //-------------------------------------------------------------------------------------------------
 // The steps over the end screen.
 //-------------------------------------------------------------------------------------------------
+enum EndFigureKind
+{
+	END_FIGURE_NUMBER,
+	END_FIGURE_MONEY,
+	END_FIGURE_TIME
+};
+struct EndFigure
+{
+	const char *label;
+	Int value;												///< seconds for a time
+	EndFigureKind kind;
+};
+
+/// a match that nobody wins: how long it was held
+struct EndHeld
+{
+	UnicodeString mode;
+	Bool isAlone;
+	Bool hasNights;										///< the figure is the time and the track its nights, else both are the waves
+	Int count, seconds;								///< the nights or the waves, and the time
+	std::vector<EndFigure> figures;
+	const Image *painting;
+};
+
 struct EndNoteCard
 {
 	UnicodeString name, why, what;
@@ -124,8 +158,9 @@ struct EndMvp
 	AsciiString general;							///< the army his general's picture is named by, empty for a mod's
 	UIStyle::ArmyPicture picture;			///< then this one stands
 	Bool isLocal;
-	Int destroyed, units, earned;
+	std::vector<EndFigure> figures;
 	const Image *favourite;						///< the unit he built most, NULL for none
+	Bool isDeadliest;									///< or the one that killed most, with its kills
 	UnicodeString favouriteName;
 	Int favouriteCount;
 	AsciiString favouriteVoice;
@@ -134,12 +169,16 @@ struct EndMvp
 
 struct EndStepFacts
 {
+	Bool isHeld;
+	EndHeld held;
 	Bool hasMvp;
 	EndMvp mvp;
 	Bool isCrowded;										///< more players than cards
 	Bool isWon;												///< by the player here
 	const Image *photograph;
 	AsciiString film;									///< the MVP's own of that photograph, which begins as the verdict leaves; else empty
+	void (*layScore)( Bool isStep );	///< lays the score for its step, or the full panel again
+	void (*drawScore)( Real seconds );
 };
 
 /// from the end screen's opening on; the steps wait for the verdict to leave
@@ -149,6 +188,8 @@ Bool EndScreenSteps_bringXp( const OnlineXp &xp, const AsciiString &carrier );
 /// TRUE while the steps stand, the wait for the verdict with them
 Bool EndScreenSteps_update( void );
 Bool EndScreenSteps_isOpen( void );
+/// a step covers whatever is drawn under it
+Bool EndScreenSteps_isCovering( void );
 /// Space, Enter or a click: the step's motion ends, or the next one comes.  FALSE when none stands
 Bool EndScreenSteps_press( void );
 /// Escape: to the full panel.  FALSE when none stands
@@ -156,9 +197,5 @@ Bool EndScreenSteps_leave( void );
 /// over a page of its own window, MatchDrop's: the steps' bar, the key, and the light between two steps
 void EndScreenSteps_drawOver( const OnlineBoard &board );
 void EndScreenSteps_close( void );
-
-/// ScoreScreenGraphs.cpp's: lays the Summary for the Score step or the full panel again, and draws the step at a time
-void ScoreScreenGraphsLayStep( Bool isStep );
-void ScoreScreenGraphsDrawStep( Real seconds );
 
 #endif // _END_SCREEN_STEPS_H_

@@ -41,6 +41,7 @@
 #include "Common/CommandStore.h"
 #include "Common/CopyProtection.h"
 #include "Common/CRCDebug.h"
+#include "Common/EarlyCommandLine.h"
 #include "Common/GameAudio.h"
 #include "Common/GameEngine.h"
 #include "Common/GameLOD.h"
@@ -82,6 +83,7 @@
 #include "GameClient/InGameUI.h"
 #include "GameClient/LoadScreen.h"
 #include "GameClient/MapUtil.h"
+#include "GameClient/MatchOpening.h"
 #include "GameClient/MessageBox.h"
 #include "GameClient/Mouse.h"
 #include "GameClient/ParticleSys.h"
@@ -299,6 +301,8 @@ GameLogic::GameLogic( void )
 	m_matchPaused = FALSE;
 	m_matchPausedForDraw = FALSE;
 	m_matchPausedBy = -1;
+	m_openingHold = 0;
+	m_openingHoldForDraw = 0;
 	memset( m_matchPausesUsed, 0, sizeof( m_matchPausesUsed ) );
 	for( Int i = 0; i < MAX_PLAYER_COUNT; ++i )
 		m_blindOrders[ i ] = 0;
@@ -608,6 +612,8 @@ void GameLogic::reset( void )
 	m_matchPaused = FALSE;
 	m_matchPausedForDraw = FALSE;
 	m_matchPausedBy = -1;
+	m_openingHold = 0;
+	m_openingHoldForDraw = 0;
 	memset( m_matchPausesUsed, 0, sizeof( m_matchPausesUsed ) );
 
 	m_inputEnabledMemory = TRUE;
@@ -1601,6 +1607,26 @@ static Team *teamForStartOwner( const AsciiString& owner, Bool seated )
 }
 
 // ------------------------------------------------------------------------------------------------
+/** Every seat of a network game has to answer the same, headless and coming back included: their commands are numbered by
+	* the network frame, which the countdown moves.  So a room's pace is read from its options and the native rate, never from
+	* this machine's; a skirmish's -fps can change between its replay's header and its first frame.  A match nobody
+	* watches starts at once. */
+// ------------------------------------------------------------------------------------------------
+UnsignedInt GameLogic::openingHoldOf( Int gameMode, const GameInfo *game )
+{
+	if( gameMode == GAME_LAN || gameMode == GAME_INTERNET )
+	{
+		if( game->getCoopKind() != GameInfo::COOP_KIND_NONE )
+			return 0;
+		const Int percent = game->getGameSpeedPercent();
+		return MatchOpening_frames( GameSpeed_isRoomSlow( percent ) ? LOGICFRAMES_PER_SECOND * percent / RETAIL_GAME_SPEED_PERCENT : LOGICFRAMES_PER_SECOND );
+	}
+	if( gameMode != GAME_SKIRMISH || isUnattendedProcess() || TheGlobalData->m_headless || TheGlobalData->m_cinemaScript.isNotEmpty() )
+		return 0;
+	return MatchOpening_frames( LOGICFRAMES_PER_SECOND );
+}
+
+// ------------------------------------------------------------------------------------------------
 /** Entry point for starting a new game, the engine is already in clean state at this
 	* point and ready to load up with all the data */
 // ------------------------------------------------------------------------------------------------
@@ -1615,6 +1641,8 @@ void GameLogic::startNewGame( Bool loadingSaveGame )
 	m_matchPaused = FALSE;
 	m_matchPausedForDraw = FALSE;
 	m_matchPausedBy = -1;
+	m_openingHold = 0;
+	m_openingHoldForDraw = 0;
 	memset( m_matchPausesUsed, 0, sizeof( m_matchPausesUsed ) );
 
 	// so is the cheat witness, which the report of the match just ended has already read
@@ -3079,12 +3107,17 @@ void GameLogic::startNewGame( Bool loadingSaveGame )
 		testTimeOut();
 		/* A wall-clock wait between polls, not a simulation step: no logic frame runs in this loop
 			 or the fade below, and how many times either polls is not part of any CRC. */
-		sleepMilliseconds( 100 );
+		sleepMilliseconds( LOAD_SETTLE_POLL_MS );
 	}
+
+	// a match's board says everyone is ready and shuts its doors, which open on the match below
+	std::unique_ptr< MatchBoard > matchBoard;
+	if( m_loadScreen )
+		matchBoard = m_loadScreen->shutMatchBoard();
 
 	// if we're in a load game, don't fade yet; a seat coming back keeps the board up and fades nothing.
 	// Headless draws nothing, so the fade would only be thirty 33 ms sleeps.
-	if( loadingSaveGame == FALSE && !( TheNetwork && TheNetwork->isRejoining() ) && !TheGlobalData->m_headless )
+	if( !matchBoard && loadingSaveGame == FALSE && !( TheNetwork && TheNetwork->isRejoining() ) && !TheGlobalData->m_headless )
 	{
 		TheTransitionHandler->setGroup("FadeWholeScreen");
 		while(!TheTransitionHandler->isFinished())
@@ -3230,6 +3263,12 @@ void GameLogic::startNewGame( Bool loadingSaveGame )
 #endif
 	if( m_loadScreen == NULL )
 		TheWritableGlobalData->m_loadScreenRender = FALSE;	///< mark to resume rendering as normal
+
+	if( !loadingSaveGame )
+		m_openingHold = TheRecorder && TheRecorder->getMode() == RECORDERMODETYPE_PLAYBACK
+			? TheRecorder->getPlaybackOpeningHold() : openingHoldOf( m_gameMode, TheGameInfo );
+	if( matchBoard )
+		MatchOpening_begin( std::move( matchBoard ) );
 
 	// if we're in a gamespy game, mark us as playing
 	if (TheGameSpyBuddyMessageQueue && TheGameSpyGame && isInInternetGame())
@@ -3566,7 +3605,7 @@ void GameLogic::processCommandList( CommandList *list )
 		DEBUG_ASSERTCRASH(msg != NULL && msg != (GameMessage*)0xdeadbeef, ("bad msg"));
 #endif
 		if( digestCommands )
-			digestCommand( m_crcSnapshots, m_frame, msg );
+			digestCommand( m_crcSnapshots, getNetworkFrame(), msg );
 		logicMessageDispatcher( msg, NULL );
 	}
 
@@ -6438,9 +6477,11 @@ void GameLogic::update( void )
 	UnsignedInt now = TheGameLogic->getFrame();
 	m_frameForClient = now;
 
-	// While paused via /pause, freeze simulation time (m_frame, scripts, objects, timers) while keeping
-	// lockstep network ticks, CRCs, recorder, and /resume commands flowing deterministically.
-	if (m_matchPaused)
+	// While paused via /pause, or held for the countdown a match starts with, freeze simulation time (m_frame,
+	// scripts, objects, timers) while keeping lockstep network ticks, CRCs, recorder, and /resume commands
+	// flowing deterministically.  The first frame runs: it sets the match up, and the network's first is due.
+	const Bool isOpening = m_openingHold > 0 && now > 0;
+	if (m_matchPaused || isOpening)
 	{
 		const UnsignedInt netFrame = getNetworkFrame();
 		Bool isMPGameOrReplay = (TheRecorder && TheRecorder->isMultiplayer() && getGameMode() != GAME_SHELL && getGameMode() != GAME_NONE);
@@ -6458,7 +6499,11 @@ void GameLogic::update( void )
 		}
 		TheRecorder->UPDATE();
 		processCommandList( TheCommandList );
+		// left on the list, a frame's orders are sent again by every seat (Network::GetCommandsFromCommandList)
+		TheCommandList->reset();
 		++m_pausedFrames;
+		if (isOpening && m_openingHold > 0)	// 0 once the match was left on this very tick
+			--m_openingHold;
 		return;
 	}
 
@@ -7140,7 +7185,7 @@ UnsignedInt GameLogic::getCRC( Int mode, AsciiString deepCRCFileName )
 		 See CRCSnapshotRing.h. */
 	Bool recordSnapshot = isInGameLogicUpdate() && TheRecorder && TheRecorder->isMultiplayer();
 	if (recordSnapshot)
-		m_crcSnapshots.beginSnapshot( m_frame );
+		m_crcSnapshots.beginSnapshot( getNetworkFrame() );
 
 	marker = "MARKER:Objects";
 	xferCRC->xferAsciiString(&marker);
@@ -7919,13 +7964,14 @@ void GameLogic::prepareLogicForObjectLoad( void )
 	* 32: xfer m_fearlessAI
 	* 33: xfer m_autoTunneling and m_unitRepeat
 	* 34: xfer m_lateIncomeCap
+	* 35: xfer m_openingHold
 	*/
 // ------------------------------------------------------------------------------------------------
 void GameLogic::xfer( Xfer *xfer )
 {
 
 	// version
-	const XferVersion currentVersion = 34;
+	const XferVersion currentVersion = 35;
 	XferVersion version = currentVersion;
 	xfer->xferVersion( &version, currentVersion );
 
@@ -8505,6 +8551,13 @@ void GameLogic::xfer( Xfer *xfer )
     xfer->xferBool( &m_lateIncomeCap );
   else if ( xfer->getXferMode() == XFER_LOAD )
     m_lateIncomeCap = FALSE;	// a save from before the box paid every hacker in full
+
+  if ( version >= 35 )
+    xfer->xferUnsignedInt( &m_openingHold );
+  // a replay and a seat coming back play the rest of their countdown; a player's own save starts when it is loaded
+  const Bool playsOn = TheNetwork || ( TheRecorder && TheRecorder->getMode() == RECORDERMODETYPE_PLAYBACK );
+  if ( xfer->getXferMode() == XFER_LOAD && ( version < 35 || !playsOn ) )
+    m_openingHold = 0;
 
 }  // end xfer
 

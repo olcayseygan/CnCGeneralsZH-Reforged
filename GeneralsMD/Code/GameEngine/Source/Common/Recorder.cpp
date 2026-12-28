@@ -421,6 +421,7 @@ RecorderClass::RecorderClass()
 {
 	m_originalGameMode = GAME_NONE;
 	m_playbackFrameDuration = 0;
+	m_playbackOpeningHold = 0;
 	m_playbackFramesPerSecond = 0;
 	m_playbackKeyboardIsObserver = FALSE;
 	m_mode = RECORDERMODETYPE_RECORD;
@@ -466,6 +467,7 @@ RecorderClass::~RecorderClass() {
 void RecorderClass::init() {
 	m_originalGameMode = GAME_NONE;
 	m_playbackFrameDuration = 0;
+	m_playbackOpeningHold = 0;
 	m_playbackFramesPerSecond = 0;
 	m_playbackKeyboardIsObserver = FALSE;
 	m_mode = RECORDERMODETYPE_NONE;
@@ -710,11 +712,13 @@ void RecorderClass::startRecording(GameDifficulty diff, Int originalGameMode, In
 	// the network's business, and the launcher reads the map's name out of this one.
 	AsciiString theSlotList;
 	Int localIndex = -1;
+	const GameInfo *match = TheSkirmishGameInfo;
 	if (TheNetwork)
 	{
 		if (TheLAN)
 		{
 			GameInfo *game = TheLAN->GetMyGame();
+			match = game;
 			DEBUG_ASSERTCRASH(game, ("Starting a LAN game with no LANGameInfo object!"));
 			theSlotList = GameInfoToReplayString(game);
 
@@ -729,6 +733,7 @@ void RecorderClass::startRecording(GameDifficulty diff, Int originalGameMode, In
 		}
 		else
 		{
+			match = TheGameSpyGame;
 			theSlotList = GameInfoToReplayString(TheGameSpyGame);
 			localIndex = TheGameSpyGame->getLocalSlotNum();
 		}
@@ -771,6 +776,13 @@ void RecorderClass::startRecording(GameDifficulty diff, Int originalGameMode, In
 		 mode the choice touches; readReplayHeader cuts it. */
 	if (!TheNetwork && TheSkirmishGameInfo)
 		theSlotList.concat("KP=1;");
+	// "OH=<frames>;": the countdown the match is held for, whose frames the commands' numbers count too
+	if (const UnsignedInt openingHold = GameLogic::openingHoldOf(originalGameMode, match))
+	{
+		AsciiString hold;
+		hold.format("OH=%u;", openingHold);
+		theSlotList.concat(hold);
+	}
 	logGameStart(theSlotList);
 	DEBUG_LOG(("RecorderClass::startRecording - theSlotList = %s\n", theSlotList.str()));
 
@@ -1036,6 +1048,8 @@ Bool RecorderClass::readReplayHeader(ReplayHeader& header)
 	Aod_setReplayReferencePercent(takeReplayHeaderField(header.gameOptions, "AR=", 0));
 	// absent: recorded before an observer's skirmish had the ReplayObserver as keyboard player (PlayerList::newGame)
 	header.keyboardIsObserver = takeReplayHeaderField(header.gameOptions, "KP=", 0) != 0;
+	static const Int LONGEST_OPENING_HOLD = 60 * LOGICFRAMES_PER_SECOND;	// a damaged number would hold the match for good
+	header.openingHold = clamp(0, takeReplayHeaderField(header.gameOptions, "OH=", 0), LONGEST_OPENING_HOLD);
 	const Int recordedSpeed = takeReplayGameSpeed(header.gameOptions);
 	const Int recordedRate = takeReplayLogicRate(header.gameOptions);
 	header.gameSpeedPercent = recordedSpeed;
@@ -1110,7 +1124,7 @@ AsciiString RecorderClass::getCurrentReplayFilename( void )
 
 UnsignedInt RecorderClass::getPlaybackFrameDuration( void )
 {
-	return m_mode == RECORDERMODETYPE_PLAYBACK ? m_playbackFrameDuration : 0;
+	return m_mode == RECORDERMODETYPE_PLAYBACK && m_playbackFrameDuration > m_playbackOpeningHold ? m_playbackFrameDuration - m_playbackOpeningHold : 0;
 }
 
 Int RecorderClass::getPlaybackFramesPerSecond( void )
@@ -1395,6 +1409,7 @@ Bool RecorderClass::openPlayback(AsciiString filename, Int &difficulty, Int &ran
 		m_mode = modeBefore;
 		return FALSE;
 	}
+	m_playbackOpeningHold = header.openingHold;
 	m_playbackFrameDuration = header.frameDuration;
 	m_playbackKeyboardIsObserver = header.keyboardIsObserver;
 	gameSpeedPercent = header.gameSpeedPercent;
@@ -1582,6 +1597,7 @@ Bool RecorderClass::openRejoinFeed( AsciiString path, UnsignedInt &framesHeld, B
 
 	const Int speed = takeReplayGameSpeed( options );
 	const Int rate = takeReplayLogicRate( options );
+	takeReplayHeaderField( options, "OH=", 0 );	// every seat works its own out from the room's options
 	const char *refusal = NULL;
 	if (!ok)
 		refusal = "the header is cut short";

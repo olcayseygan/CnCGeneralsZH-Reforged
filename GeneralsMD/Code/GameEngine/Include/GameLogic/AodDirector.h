@@ -254,6 +254,8 @@ public:
 	Int getWave( void ) const { return m_wave; }
 	/// The waves the seats held: every one before the wave under way (the match's verdict, there is no winner)
 	Int getWavesSurvived( void ) const { return m_over != OVER_NOT ? m_survived : m_wave > 1 ? m_wave - 1 : 0; }
+	UnsignedInt getKills( void ) const { return m_kills; }
+	UnsignedInt getLeaks( void ) const { return m_leaks; }
 	Int getLives( void ) const { return m_lives; }
 	Bool isOver( void ) const { return m_over != OVER_NOT; }
 	Int getLaneCount( void ) const { return (Int)m_paths.size(); }

@@ -33680,8 +33680,13 @@ TEST(modfactions_armor_answers_another_mods_weapon_by_its_own_rules)
 	// inside one game the armour's own word stands
 	CHECK_EQ( modBuilding.adjustDamageBetweenMods( DAMAGE_PARTICLE_BEAM, 10.0f, CONTRA, CONTRA ), 0.0f );
 	CHECK_EQ( building.adjustDamageBetweenMods( DAMAGE_MICROWAVE, 10.0f, RETAIL, RETAIL ), 0.0f );
-	// and a hit an armour lets through at all is left as it is
-	CHECK_NEAR( building.adjustDamageBetweenMods( DAMAGE_PARTICLE_BEAM, 10.0f, CONTRA, RETAIL ), 20.0f, 0.001f );
+	// a type the mod uses as a tool, which nothing of its own feels, is nothing to the game's own armour either
+	CHECK_EQ( building.adjustDamageBetweenMods( DAMAGE_PARTICLE_BEAM, 10.0f, CONTRA, RETAIL ), 0.0f );
+	CHECK_EQ( tank.adjustDamageBetweenMods( DAMAGE_PARTICLE_BEAM, 10.0f, CONTRA, RETAIL ), 0.0f );
+	// one that hurts part of the mod's own is a weapon, and a hit an armour lets through is left as it is
+	CHECK_NEAR( building.adjustDamageBetweenMods( DAMAGE_POISON, 10.0f, CONTRA, RETAIL ), 0.1f, 0.001f );
+	CHECK_NEAR( tank.adjustDamageBetweenMods( DAMAGE_EXPLOSION, 10.0f, CONTRA, RETAIL ), 10.0f, 0.001f );
+	CHECK_NEAR( tank.adjustDamageBetweenMods( DAMAGE_UNRESISTABLE, 10.0f, CONTRA, RETAIL ), 10.0f, 0.001f );
 
 	CHECK_EQ( Armor::getModOfName( "M2~Tank" ), 1 );
 	CHECK_EQ( Armor::getModOfName( "M1A1Tank" ), -1 );

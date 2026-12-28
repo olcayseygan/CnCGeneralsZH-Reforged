@@ -280,14 +280,16 @@ void W3DCliffWallBuffer::update(WorldHeightMap *map, const std::vector<UnsignedB
 		lightingChanged();
 	}
 	if (m_anyStale) {
-		const CliffWalls::Heights samples = { heights.data(), map->getXExtent(), map->getYExtent(), true };
 		const UnsignedInt start = Clock_Milliseconds();
+		const CliffWalls::Heights samples = { heights.data(), map->getXExtent(), map->getYExtent(), true };
+		// an edit far off that opens a way up to a ledge leaves its rocks until the map is grown again
+		const std::vector<UnsignedByte> ledge = CliffWalls::ledges(samples);
 		Int turns = first ? (Int)m_chunks.size() : GROWN_A_FRAME;
 		size_t passed = 0;
 		for (; passed < m_chunks.size() && turns > 0; passed++) {
 			const size_t index = (m_growNext + passed)%m_chunks.size();
 			if (m_chunks[index].stale) {
-				growChunk(index, map, samples);
+				growChunk(index, map, samples, ledge);
 				turns--;
 			}
 		}
@@ -317,14 +319,14 @@ void W3DCliffWallBuffer::update(WorldHeightMap *map, const std::vector<UnsignedB
 	m_lightNext += passed;
 }
 
-void W3DCliffWallBuffer::growChunk(size_t index, WorldHeightMap *map, const CliffWalls::Heights &heights)
+void W3DCliffWallBuffer::growChunk(size_t index, WorldHeightMap *map, const CliffWalls::Heights &heights, const std::vector<UnsignedByte> &ledge)
 {
 	Chunk &chunk = m_chunks[index];
 	chunk.release();
 	chunk.stale = FALSE;
 	const Int cellX = (Int)index%m_chunksAcross*CHUNK_CELLS;
 	const Int cellY = (Int)index/m_chunksAcross*CHUNK_CELLS;
-	CliffWalls::Mesh mesh = CliffWalls::grown(heights, ROCK_LOOKS[m_rock].stone, cellX, cellY,
+	CliffWalls::Mesh mesh = CliffWalls::grown(heights, ROCK_LOOKS[m_rock].stone, ledge, cellX, cellY,
 		min(cellX + CHUNK_CELLS, heights.width - 1) - 1, min(cellY + CHUNK_CELLS, heights.height - 1) - 1);
 	if (mesh.full)
 		DEBUG_LOG(("CLIFFBUDGET full at %d indices, rocks of cells %d,%d on left out\n", (Int)mesh.indices.size(), cellX, cellY));

@@ -72,7 +72,8 @@ namespace CliffWalls
 	enum Field
 	{
 		FIELD_BOLD = 3, FIELD_BACKING = 5, FIELD_LAYERS = 7, FIELD_TORN_FINE = 9, FIELD_LAYER_SWAY = 11,
-		FIELD_TORN_BROAD = 13, FIELD_RIM_CROWD = 17, FIELD_FOOT_CROWD = 19, FIELD_WORN = 21, FIELD_CRAG = 23
+		FIELD_TORN_BROAD = 13, FIELD_RIM_CROWD = 17, FIELD_FOOT_CROWD = 19, FIELD_WORN = 21, FIELD_CRAG = 23,
+		FIELD_STREWN = 25
 	};
 
 	/// A place or a direction on the map.
@@ -661,6 +662,24 @@ namespace CliffWalls
 					addRubble(*node, rolls);
 		}
 
+		/// Here and there a rock on a cell of a ledge, with smaller ones beside it.
+		void strew(int cellX, int cellY)
+		{
+			const int MOST_BESIDE = 3;
+			Rolls rolls({ FIELD_STREWN, cellX, cellY });
+			if (!rolls.happens(0.45f * noise(FIELD_STREWN, cellX / 2.5f, cellY / 2.5f)))
+				return;
+			const int beside = (int)rolls.between(0.0f, MOST_BESIDE + 1.0f);
+			for (int i = 0; i <= beside; ++i)
+			{
+				const float size = i == 0 ? rolls.between(1.6f, 4.0f) : rolls.between(0.6f, 1.6f);
+				const float x = (cellX + rolls.between(0.0f, 1.0f)) * CELL, y = (cellY + rolls.between(0.0f, 1.0f)) * CELL;
+				const bool broken = i == 0 && rolls.happens(0.3f);
+				const Solid solid = broken ? slab(rolls, size) : boulder(rolls, size);
+				addFallen(rolls, solid, size, x, y, rolls.between(0.05f, 0.35f));
+			}
+		}
+
 		/** Sets a solid down.  out is the way its y looks; foot and top the heights its tones run
 			between; rim how much of the sunlit tone a face that looks up takes. */
 		void place(const Solid &solid, const Point &at, const Flat &out, float foot, float top, float tint, float rim)
@@ -928,7 +947,7 @@ namespace CliffWalls
 				const float crowd = noise(FIELD_FOOT_CROWD, spot.x / 26.0f, spot.y / 26.0f);
 				const float heap = clamped(3.0f * wornAt(spot) - 1.4f, 0.0f, 1.0f);
 				const float high = (std::min)(1.0f, (spot.top - spot.foot) / 25.0f);
-				if (!rolls.happens((std::max)(0.8f * crowd * crowd, heap) * high))
+				if (!rolls.happens((std::max)(1.2f * crowd * crowd, heap) * high))
 					continue;
 				const bool broken = rolls.happens(0.16f * heap * high);
 				float size = broken ? rolls.between(3.5f, 6.5f) : rolls.between(0.6f, 1.7f);
@@ -961,9 +980,65 @@ namespace CliffWalls
 		}
 	};
 
-	/** The walls of cells x0..x1 by y0..y1, inclusive.  The line is traced REACH cells farther out, so
-		cells grown together or chunk by chunk come out the same. */
-	inline Mesh grown(const Heights &h, const Stone &stone, int x0, int y0, int x1, int y1)
+	/** A byte for every sample, 1 when loose rock may lie in the cell it begins: level ground more than a cell
+		from any that units reach.  The pathfinder shuts the cells a cut runs through and those round them, and
+		what it leaves open in a patch too small for a base is a ledge or a summit nothing drives up to. */
+	inline std::vector<unsigned char> ledges(const Heights &h)
+	{
+		const size_t BIGGEST_LEDGE = 200;		// Canyon Fodder's largest summit has 137 cells, the ground round it 232000
+		enum { OPEN, SHUT, CUT, SMALL, REACHED };
+		const int across = h.width - 1, up = h.height - 1;
+		std::vector<unsigned char> ground((size_t)h.width * h.height, OPEN), free(ground.size(), 0);
+		const auto roundCell = [&](int cell, const auto &visit)
+		{
+			const int cellX = cell % h.width, cellY = cell / h.width;
+			for (int y = (std::max)(cellY - 1, 0); y <= (std::min)(cellY + 1, up - 1); ++y)
+				for (int x = (std::max)(cellX - 1, 0); x <= (std::min)(cellX + 1, across - 1); ++x)
+					visit(y * h.width + x);
+		};
+		for (int y = 0; y < up; ++y)
+			for (int x = 0; x < across; ++x)
+			{
+				const int corners[4] = { h.at(x, y), h.at(x + 1, y), h.at(x, y + 1), h.at(x + 1, y + 1) };
+				if (!isCut(*std::min_element(corners, corners + 4), *std::max_element(corners, corners + 4)))
+					continue;
+				roundCell(y * h.width + x, [&](int cell) { ground[cell] = (std::max)(ground[cell], (unsigned char)SHUT); });
+				ground[y * h.width + x] = CUT;
+			}
+		std::vector<int> patch;
+		for (int y = 0; y < up; ++y)
+			for (int x = 0; x < across; ++x)
+			{
+				if (ground[y * h.width + x] != OPEN)
+					continue;
+				patch.assign(1, y * h.width + x);
+				ground[patch[0]] = SMALL;
+				for (size_t next = 0; next < patch.size(); ++next)
+					roundCell(patch[next], [&](int cell)
+					{
+						if (ground[cell] != OPEN)
+							return;
+						ground[cell] = SMALL;
+						patch.push_back(cell);
+					});
+				if (patch.size() > BIGGEST_LEDGE)
+					for (int cell : patch)
+						ground[cell] = REACHED;
+			}
+		for (int y = 0; y < up; ++y)
+			for (int x = 0; x < across; ++x)
+			{
+				const int here = y * h.width + x;
+				bool reached = false;
+				roundCell(here, [&](int cell) { reached = reached || ground[cell] == REACHED; });
+				free[here] = ground[here] != CUT && !reached;
+			}
+		return free;
+	}
+
+	/** The walls of cells x0..x1 by y0..y1, inclusive, and the loose rock on their ledges.  The line is traced
+		REACH cells farther out, so cells grown together or chunk by chunk come out the same. */
+	inline Mesh grown(const Heights &h, const Stone &stone, const std::vector<unsigned char> &ledge, int x0, int y0, int x1, int y1)
 	{
 		const Line line = traced(h, (std::max)(x0 - REACH, 0), (std::max)(y0 - REACH, 0),
 			(std::min)(x1 + REACH, h.width - 2), (std::min)(y1 + REACH, h.height - 2));
@@ -972,6 +1047,10 @@ namespace CliffWalls
 		for (const Piece &piece : line.pieces)
 			if (piece.cellX >= x0 && piece.cellX <= x1 && piece.cellY >= y0 && piece.cellY <= y1)
 				grower.grow(piece);
+		for (int y = y0; y <= (std::min)(y1, h.height - 2); ++y)
+			for (int x = x0; x <= (std::min)(x1, h.width - 2); ++x)
+				if (ledge[(size_t)y * h.width + x])
+					grower.strew(x, y);
 		return mesh;
 	}
 }

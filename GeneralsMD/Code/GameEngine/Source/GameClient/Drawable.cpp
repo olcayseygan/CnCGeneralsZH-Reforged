@@ -1520,6 +1520,42 @@ static void showDamageNumber( Drawable *draw, const Object *obj, UnsignedInt now
 }
 
 //-------------------------------------------------------------------------------------------------
+/** Whether this is the unit's frame to splash, on a map with the wadeDepth key: twice a wall second,
+	* counted from its ID, so a crowd's splashes spread over the frames. */
+//-------------------------------------------------------------------------------------------------
+static Bool isWadingSplashDue( const Object *obj, UnsignedInt now )
+{
+	const UnsignedInt SPLASH_FRAMES = LOGICFRAMES_PER_SECOND / 2;
+	return TheTerrainLogic->getWadeDepth() > 0.0f && ( now + obj->getID() ) % SPLASH_FRAMES == 0;
+}
+
+//-------------------------------------------------------------------------------------------------
+/** A unit walking through the shallows throws a little water up, the Water Splashes option's own spray,
+	* foam and ring.  Client only, as showDamageNumber is; it makes particle systems, so isUpdateItsOwn
+	* keeps a drawable whose frame it is off the walk's jobs. */
+//-------------------------------------------------------------------------------------------------
+static void splashWhileWading( Drawable *draw, const Object *obj, UnsignedInt now )
+{
+	if( LogicThread::t_isLogicThread || LogicThread::t_isLogicWorker || TheGlobalData->m_headless )
+		return;
+	if( !isWadingSplashDue( obj, now ) )
+		return;
+	Thing::CachePeek clientReadsLeaveNoCache;		// isAboveTerrain fills logic's altitude cache, on this machine alone
+	if( obj->getLayer() != LAYER_GROUND || obj->isAboveTerrain() || obj->isEffectivelyDead() )
+		return;
+	const PhysicsBehavior *physics = obj->getPhysics();
+	const Real SLOWEST_SPLASH = 0.1f;		// a unit nudged aside by its neighbours makes none
+	if( physics == NULL || physics->getVelocityMagnitude() < SLOWEST_SPLASH )
+		return;
+	// a splash would give away a stealthed unit
+	if( draw->isDrawableEffectivelyHidden() || draw->getFullyObscuredByShroud() )
+		return;
+	const Real SPLASH_SHARE_OF_RADIUS = 0.35f;
+	const Real LEAST_SPLASH = 3.0f;			// W3DGameClient::splashInWater draws no ring under this
+	TheGameClient->splashInWater( obj->getPosition(), max( LEAST_SPLASH, SPLASH_SHARE_OF_RADIUS * obj->getGeometryInfo().getBoundingCircleRadius() ) );
+}
+
+//-------------------------------------------------------------------------------------------------
 //-------------------------------------------------------------------------------------------------
 Drawable::~Drawable()
 {
@@ -2280,7 +2316,8 @@ Bool Drawable::isUpdateItsOwn( void ) const
 		&& m_flashCount <= 0
 		&& m_prevTintStatus == m_tintStatus		// a change may make the envelope
 		// ponytail: both options are off by default; with either on, every drawable goes the slow way
-		&& !TheGlobalData->m_hitFlash && !TheGlobalData->m_damageNumbers;
+		&& !TheGlobalData->m_hitFlash && !TheGlobalData->m_damageNumbers
+		&& ( getObject() == NULL || !isWadingSplashDue( getObject(), TheGameLogic->getFrame() ) );
 }
 
 //-------------------------------------------------------------------------------------------------
@@ -2459,6 +2496,9 @@ void Drawable::updateDrawable( void )
 	// Damage Numbers: the body's health drop, read in the same place, and the figure on the floating text line
 	if( TheGlobalData->m_damageNumbers && obj )
 		showDamageNumber( this, obj, now );
+
+	if( obj )
+		splashWhileWading( this, obj, now );
 
 	if (m_selectionFlashEnvelope)
 		m_selectionFlashEnvelope->update(); // selection flashing

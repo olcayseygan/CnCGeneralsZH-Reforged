@@ -554,6 +554,10 @@ static void checkSampleBuildLocation( const Coord3D *samplePoint, void *userData
 		}
 	}
 
+	// the shallows of a map with the wadeDepth key are clear cells: units cross them, nothing is built there
+	if( TheTerrainLogic->getWadeDepth() > 0.0f && TheTerrainLogic->isUnderwater( samplePoint->x, samplePoint->y ) )
+		sampleData->terrainRestricted = TRUE;
+
 	//
 	// record the highest and lowest Z points from all the samples and do not allow
 	// building when the difference between them is too great

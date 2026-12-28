@@ -12603,10 +12603,10 @@ Bool AIPlayer::flankRoute( const Coord3D *from, Waypoint *way, std::vector<Coord
 	#undef FLANK_CELL
 	if( start == goal )
 		return FALSE;
-	// Dijkstra over the grid, eight ways; a cell under water is no way
+	// Dijkstra over the grid, eight ways; a cell under water too deep to wade is no way
 	std::vector<Real> best( cells, -1.0f );
 	std::vector<Int> cameFrom( cells, -1 );
-	// isUnderwater a cell, asked once: the search asked it from each of up to eight neighbours
+	// isTooDeepToWade a cell, asked once: the search asked it from each of up to eight neighbours
 	enum { WATER_UNASKED, WATER_DRY, WATER_WET };
 	std::vector<UnsignedByte> water( cells, WATER_UNASKED );
 	std::vector<FlankOpen> open;
@@ -12639,7 +12639,7 @@ Bool AIPlayer::flankRoute( const Coord3D *from, Waypoint *way, std::vector<Coord
 				{
 					Real x, y;
 					m_influence.cellCenter( nc, nr, &x, &y );
-					water[ next ] = TheTerrainLogic->isUnderwater( x, y ) ? WATER_WET : WATER_DRY;
+					water[ next ] = TheTerrainLogic->isTooDeepToWade( x, y ) ? WATER_WET : WATER_DRY;
 				}
 				if( water[ next ] == WATER_WET )
 					continue;

@@ -6874,12 +6874,12 @@ void Pathfinder::classifyMapCell( Int i, Int j , PathfindCell *cell)
 	}
 
 	//
-	// If any corners are underwater, this is a water cell
+	// If any corners are underwater, deeper than the map lets units wade, this is a water cell
 	//
-	if (TheTerrainLogic->isUnderwater( topLeftCorner.x, topLeftCorner.y ) ) type = PathfindCell::CELL_WATER;
-	if (TheTerrainLogic->isUnderwater( topLeftCorner.x, bottomRightCorner.y) ) type = PathfindCell::CELL_WATER;
-	if (TheTerrainLogic->isUnderwater( bottomRightCorner.x, bottomRightCorner.y ) ) type = PathfindCell::CELL_WATER;
-	if (TheTerrainLogic->isUnderwater( bottomRightCorner.x, topLeftCorner.y ) ) type = PathfindCell::CELL_WATER;
+	if (TheTerrainLogic->isTooDeepToWade( topLeftCorner.x, topLeftCorner.y ) ) type = PathfindCell::CELL_WATER;
+	if (TheTerrainLogic->isTooDeepToWade( topLeftCorner.x, bottomRightCorner.y) ) type = PathfindCell::CELL_WATER;
+	if (TheTerrainLogic->isTooDeepToWade( bottomRightCorner.x, bottomRightCorner.y ) ) type = PathfindCell::CELL_WATER;
+	if (TheTerrainLogic->isTooDeepToWade( bottomRightCorner.x, topLeftCorner.y ) ) type = PathfindCell::CELL_WATER;
 
 	if (hasObstacle) {
 		type =  PathfindCell::CELL_OBSTACLE;

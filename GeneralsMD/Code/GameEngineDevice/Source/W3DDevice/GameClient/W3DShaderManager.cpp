@@ -3940,6 +3940,10 @@ void W3DShaderManager::startRenderToTexture(Bool sceneStandIn)
 		else	//normal clear that overwrites everything.
 			DX8Wrapper::Clear(true, false, Vector3( 0.0f, 0.0f, 0.0f ), TheWaterTransparency->m_minWaterOpacity);
 	}
+	else if (m_currentFilter == FT_VIEW_BW_FILTER)
+	{	// a match's opening looks past the map's edge, where nothing covers the last frame
+		DX8Wrapper::Clear(true, false, Vector3( 0.0f, 0.0f, 0.0f ), 0.0f);
+	}
 }
 
 // W3DShaderManager::startRenderToTexture =======================================================

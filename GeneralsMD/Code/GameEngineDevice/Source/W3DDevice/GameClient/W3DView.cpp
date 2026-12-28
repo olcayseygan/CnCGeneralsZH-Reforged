@@ -1240,7 +1240,7 @@ void W3DView::aimCamera(CameraTransformSource source)
 		const Real distance = fit.getHalfWidth() / tan(isometricFov * 0.5f);
 		const Real depthSpread = fit.getDepthSpread();
 		cameraTransform.Make_Identity();
-		cameraTransform.Look_At(target - fit.getSight() * distance, target, 0);
+		cameraTransform.Look_At(target - fit.getSight() * distance, target, m_openingRoll);
 		m_3DCamera->Set_View_Plane(isometricFov, -1);
 		m_3DCamera->Set_Clip_Planes(distance - depthSpread - depthMargin, distance + depthSpread + depthMargin);
 	}

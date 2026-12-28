@@ -6509,3 +6509,5 @@ TEST(water_wave_sum_shared_source_matches_the_production_evaluators)
 		}
 	}
 }
+
+#include "WaterProjectedForkTest.h"

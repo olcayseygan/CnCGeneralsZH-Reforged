@@ -9,9 +9,10 @@ public:
     explicit Cache(size_t maxVertices=262144,size_t maxEntries=32)
         : maxVertices_(maxVertices),maxEntries_(maxEntries) {}
 
+    template<class Run=WaterParallel::Serial>
     bool Build(const WaterProjectedMesh::Point corners[4], const WaterProjectedMesh::Projection &projection,
         WaterProjectedMesh::Resolution resolution, WaterProjectedMesh::Mesh &out, size_t vertexBudget = 60000,
-        const std::vector<WaterProjectedMesh::BoundaryKnot> &knots = {}, bool *reused = nullptr) {
+        const std::vector<WaterProjectedMesh::BoundaryKnot> &knots = {}, bool *reused = nullptr, const Run &run = Run()) {
         if (reused) *reused=false;
         for (const Entry &entry : entries_) {
             if (!entry.Matches(corners, projection, resolution, vertexBudget, knots))
@@ -23,7 +24,7 @@ public:
         }
         // Preserve Build's result, including a partially built mesh on failure. A failed or
         // oversized request must not evict useful entries or masquerade as an earlier success.
-        const bool built = WaterProjectedMesh::Build(corners, projection, resolution, out, vertexBudget, knots);
+        const bool built = WaterProjectedMesh::Build(corners, projection, resolution, out, vertexBudget, knots, true, run);
         if (!built)
             return false;
         if (!maxEntries_ || out.vertices.size()>maxVertices_) return true;

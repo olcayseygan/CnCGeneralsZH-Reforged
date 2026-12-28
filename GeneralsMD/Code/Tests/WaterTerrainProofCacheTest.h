@@ -24,6 +24,15 @@ inline Mesh Triangle(Point a = {1.25, 1.25}, Point b = {6.25, 1.25}, Point c = {
     return mesh;
 }
 
+inline bool HasWet(WaterTerrainCulling::WetNodeCache::Query &query, int firstX, int lastX, int firstY, int lastY,
+    bool &wet) {
+    if (!query.InRange(firstX, lastX, firstY, lastY))
+        return false;
+    query.Ready();
+    query.Count(1);
+    return query.Read(firstX, lastX, firstY, lastY, wet);
+}
+
 inline void Compare(const Mesh &input, const uint8_t *heights, int width, int height, int border,
     double spacing, double scale, double level, double vertical, double horizontal,
     WaterTerrainCulling::WetNodeCache *cache, bool clip = false) {
@@ -363,7 +372,7 @@ inline void RectangleQueries() {
                         for (int x = x0; x <= x1; ++x)
                             expected = expected || heights[y * width + x] * scale <= ceiling;
                     bool wet = !expected;
-                    CHECK(query.HasWet(x0, x1, y0, y1, wet));
+                    CHECK(HasWet(query, x0, x1, y0, y1, wet));
                     CHECK(wet == expected);
                 }
             }
@@ -375,7 +384,7 @@ inline void RectangleQueries() {
     for (std::array<int, 4> bounds :{std::array<int, 4>{{-1, 2, 0, 1}}, {{0, width, 0, 1}},
         {{0, 1, -1, 1}}, {{0, 1, 0, height}}, {{2, 1, 0, 1}}, {{0, 1, 2, 1}}}) {
         bool wet = true;
-        CHECK(!query.HasWet(bounds[0], bounds[1], bounds[2], bounds[3], wet));
+        CHECK(!HasWet(query, bounds[0], bounds[1], bounds[2], bounds[3], wet));
         CHECK(wet);
     }
     CHECK(cache.QueryHits() == hits && cache.BuildCount() == builds);
@@ -401,7 +410,7 @@ inline void RectangleQueries() {
         }
         auto invalidQuery = cache.Prepare(data, w, h, scale, ceiling);
         bool wet = false;
-        CHECK(!invalidQuery.HasWet(0, 1, 0, 1, wet));
+        CHECK(!HasWet(invalidQuery, 0, 1, 0, 1, wet));
         CHECK(!wet);
     }
 }

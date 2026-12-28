@@ -16,6 +16,8 @@ On Linux and on Intel Macs the processor now works out several waves at once, as
 
 On Linux, when the game draws with Vulkan, the graphics card now adds up the waves of rivers and other grid water. Windows and Mac are unchanged.
 
+The mesh of the flat ocean is built again when the camera moves, and that work now runs on several of your processor's cores.
+
 ## An online home with your friends on it
 
 Friends used to sit behind a key in a box of their own, so you had to open it to find out whether anybody was on. They now stand down the left side of the online home, sorted by what you can do about them: requests to answer first, then who is in a match and what it is, who waits in a room you can join with one click, who is free to be invited. Those who are offline fold away under their count. Below them is your party of up to four, with an empty seat to click when you want somebody in it.

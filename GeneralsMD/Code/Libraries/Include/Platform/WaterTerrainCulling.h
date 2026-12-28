@@ -43,7 +43,14 @@ public:
         Entry *entry = nullptr;
         int cutoff = 0;
     public:
-        bool HasWet(int firstX, int lastX, int firstY, int lastY, bool &wet);
+        // Ready builds the table once, on one thread; Read then only reads, so forked
+        // callers can share it, and they report how often they did.
+        void Ready();
+        bool InRange(int firstX, int lastX, int firstY, int lastY) const;
+        bool Read(int firstX, int lastX, int firstY, int lastY, bool &wet) const;
+        void Count(size_t hits) {
+            if (owner) owner->queryHits_ += hits;
+        }
     };
     explicit WetNodeCache(size_t maxEntries = MaxEntries)
         : maxEntries_((std::min)(maxEntries, MaxEntries)) {}
@@ -135,18 +142,26 @@ private:
     std::deque<Entry> entries_;
 };
 
-inline bool WetNodeCache::Query::HasWet(int firstX, int lastX, int firstY, int lastY, bool &wet)
+inline void WetNodeCache::Query::Ready()
 {
-    if (!owner || firstX < 0 || firstY < 0 || lastX < firstX || lastY < firstY ||
-        lastX >= owner->width_ || lastY >= owner->height_)
+    if (owner && entry && entry->prefix.empty())
+        owner->Build(*entry);
+}
+
+inline bool WetNodeCache::Query::InRange(int firstX, int lastX, int firstY, int lastY) const
+{
+    return owner && firstX >= 0 && firstY >= 0 && lastX >= firstX && lastY >= firstY &&
+        lastX < owner->width_ && lastY < owner->height_;
+}
+
+inline bool WetNodeCache::Query::Read(int firstX, int lastX, int firstY, int lastY, bool &wet) const
+{
+    if (!InRange(firstX, lastX, firstY, lastY))
         return false;
-    ++owner->queryHits_;
     if (cutoff < 0 || cutoff == 255) {
         wet = cutoff == 255;
         return true;
     }
-    if (entry->prefix.empty())
-        owner->Build(*entry);
     const size_t stride = size_t(owner->width_) + 1;
     const auto &p = entry->prefix;
     const uint32_t right = p[size_t(lastY + 1) * stride + lastX + 1] - p[size_t(firstY) * stride + lastX + 1];
@@ -269,10 +284,12 @@ inline bool CompactVertices(WaterProjectedMesh::Mesh &mesh)
 // The supplied displacement bounds must include every enabled surface effect.
 // Unknown/outside terrain and queries exceeding the work budget retain the triangle.
 // Invalid inputs leave the entire mesh unchanged. No partial geometry is removed.
+template<class Run=WaterParallel::Serial>
 inline bool CullDryTriangles(
     WaterProjectedMesh::Mesh &mesh, const uint8_t *heights,
     int width, int height, int border, double spacing, double heightScale,
-    double level, double verticalBound, double horizontalBound, WetNodeCache *cache = nullptr)
+    double level, double verticalBound, double horizontalBound, WetNodeCache *cache = nullptr,
+    const Run &run = Run())
 {
     if (!heights || width < 2 || height < 2 || width > 2048 || height > 2048 ||
         border < 0 || border > (width - 2) / 2 || border > (height - 2) / 2 ||
@@ -295,15 +312,16 @@ inline bool CullDryTriangles(
 
     auto proof = cache ? cache->Prepare(heights, width, height, heightScale, ceiling) : WetNodeCache::Query();
 
-    std::vector<uint16_t> indices;
-    indices.reserve(mesh.indices.size());
-    size_t work = 0;
-
-    for (size_t triangle = 0; triangle < mesh.indices.size(); triangle += 3)
+    // The cells under each triangle first, then the budget in triangle order, then the
+    // terrain tests, which are independent.
+    struct Box { int firstX, lastX, firstY, lastY; uint32_t samples; };
+    const size_t triangles = mesh.indices.size() / 3;
+    std::vector<Box> boxes(triangles);
+    run(triangles, 512, [&](size_t triangle)
     {
-        const auto a = mesh.vertices[mesh.indices[triangle]].world;
-        const auto b = mesh.vertices[mesh.indices[triangle + 1]].world;
-        const auto c = mesh.vertices[mesh.indices[triangle + 2]].world;
+        const auto a = mesh.vertices[mesh.indices[triangle * 3]].world;
+        const auto b = mesh.vertices[mesh.indices[triangle * 3 + 1]].world;
+        const auto c = mesh.vertices[mesh.indices[triangle * 3 + 2]].world;
         double minX = (std::min)(a.x, (std::min)(b.x, c.x));
         double maxX = (std::max)(a.x, (std::max)(b.x, c.x));
         double minY = (std::min)(a.y, (std::min)(b.y, c.y));
@@ -318,47 +336,81 @@ inline bool CullDryTriangles(
         minY = (minY - margin) / spacing + border;
         maxY = (maxY + margin) / spacing + border;
 
-        bool dry = false;
+        Box box = {0, 0, 0, 0, 0};
         if (std::isfinite(minX) && std::isfinite(maxX) &&
             std::isfinite(minY) && std::isfinite(maxY) &&
             minX >= 0 && minY >= 0 && maxX <= width - 1 && maxY <= height - 1)
         {
-            const int firstX = int(std::floor(minX));
-            const int lastX = int(std::ceil(maxX));
-            const int firstY = int(std::floor(minY));
-            const int lastY = int(std::ceil(maxY));
-            const size_t samples = size_t(lastX - firstX + 1) * size_t(lastY - firstY + 1);
+            box.firstX = int(std::floor(minX));
+            box.lastX = int(std::ceil(maxX));
+            box.firstY = int(std::floor(minY));
+            box.lastY = int(std::ceil(maxY));
+            const size_t samples = size_t(box.lastX - box.firstX + 1) * size_t(box.lastY - box.firstY + 1);
+            if (samples <= MaxTriangleSamples)
+                box.samples = uint32_t(samples);
+        }
+        boxes[triangle] = box;
+    });
 
-            if (samples <= MaxTriangleSamples && samples <= MaxMeshSamples - work)
+    size_t work = 0;
+    bool query = false;
+    for (Box &box : boxes)
+    {
+        if (!box.samples)
+            continue;
+        if (box.samples > MaxMeshSamples - work)
+        {
+            box.samples = 0;
+            continue;
+        }
+        work += box.samples;
+        // Most ocean triangles encounter wet terrain immediately. Keep
+        // that scalar early exit before lazily building/querying a table.
+        query = query || (cache && heights[size_t(box.firstY) * width + box.firstX] * heightScale > ceiling);
+    }
+    if (query)
+        proof.Ready();
+
+    // A shared counter here would cost more than the tests, so each triangle notes its own query.
+    enum : uint8_t { Dry = 1, Queried = 2 };
+    std::vector<uint8_t> result(triangles, 0);
+    run(triangles, 512, [&](size_t triangle)
+    {
+        const Box &box = boxes[triangle];
+        if (!box.samples)
+            return;
+        bool wet = false;
+        if (cache && heights[size_t(box.firstY) * width + box.firstX] * heightScale <= ceiling)
+            return;
+        if (cache && proof.Read(box.firstX, box.lastX, box.firstY, box.lastY, wet))
+        {
+            result[triangle] = wet ? Queried : Queried | Dry;
+            return;
+        }
+        for (int y = box.firstY; y <= box.lastY; ++y)
+        {
+            for (int x = box.firstX; x <= box.lastX; ++x)
             {
-                work += samples;
-                dry = true;
-                // Most ocean triangles encounter wet terrain immediately. Keep
-                // that scalar early exit before lazily building/querying a table.
-                bool wet = false;
-                if (cache && heights[size_t(firstY) * width + firstX] * heightScale <= ceiling)
-                    dry = false;
-                else if (cache && proof.HasWet(firstX, lastX, firstY, lastY, wet))
-                    dry = !wet;
-                else {
-                    for (int y = firstY; y <= lastY && dry; ++y) {
-                        for (int x = firstX; x <= lastX; ++x) {
-                            if (heights[size_t(y) * width + x] * heightScale <= ceiling) {
-                                dry = false;
-                                break;
-                            }
-                        }
-                    }
-                }
+                if (heights[size_t(y) * width + x] * heightScale <= ceiling)
+                    return;
             }
         }
+        result[triangle] = Dry;
+    });
 
-        if (!dry)
+    std::vector<uint16_t> indices(mesh.indices.size());
+    size_t kept = 0, hits = 0;
+    for (size_t triangle = 0; triangle < triangles; ++triangle)
+    {
+        hits += (result[triangle] & Queried) != 0;
+        if (!(result[triangle] & Dry))
         {
-            indices.insert(
-                indices.end(), mesh.indices.begin() + triangle, mesh.indices.begin() + triangle + 3);
+            for (int corner = 0; corner < 3; ++corner)
+                indices[kept++] = mesh.indices[triangle * 3 + corner];
         }
     }
+    indices.resize(kept);
+    proof.Count(hits);
 
     Install(mesh, indices);
     return true;

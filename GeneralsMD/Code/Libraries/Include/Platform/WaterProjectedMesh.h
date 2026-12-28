@@ -1,5 +1,6 @@
 /* Render-only projected water lattice. No simulation or map data is modified. */
 #pragma once
+#include "Platform/WaterParallel.h"
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
@@ -143,7 +144,8 @@ inline Key PointKey(Point p) {
     Key key; if (p.x==0) p.x=0; if (p.y==0) p.y=0;
     std::memcpy(&key.x,&p.x,8);std::memcpy(&key.y,&p.y,8);return key;
 }
-inline bool Build(const Point corners[4],const Projection &projection,Resolution resolution,Mesh &mesh,size_t budget=60000,const std::vector<BoundaryKnot> &knots={},bool useLatticeCache=true) {
+template<class Run=WaterParallel::Serial>
+inline bool Build(const Point corners[4],const Projection &projection,Resolution resolution,Mesh &mesh,size_t budget=60000,const std::vector<BoundaryKnot> &knots={},bool useLatticeCache=true,const Run &run=Run()) {
     mesh.vertices.clear();mesh.indices.clear();mesh.transitions.clear();mesh.collars.clear();mesh.cells=0;
     if (resolution.columns<2 || resolution.rows<2 || VertexBound(resolution.columns,resolution.rows,knots.size())>budget || budget>65535) return false;
     // Convex water patches (including a repeated final triangle corner) are supported.
@@ -193,18 +195,8 @@ inline bool Build(const Point corners[4],const Projection &projection,Resolution
     // corner uses the same slots; genuinely new boundary intersections retain canonical keys.
     // The switch exists for an exact reference-regression comparison, not runtime quality.
     std::vector<int> lattice(useLatticeCache?size_t(resolution.columns+1)*(resolution.rows+1):0,-1);
-    auto append=[&](Point screen,uint16_t &index,const BoundaryKnot *knot=nullptr,int slot=-1) {
-        const int logicalSlot=slot;
-        if (!useLatticeCache) slot=-1;
-        const Key key=PointKey(screen);
-        const auto found=slot<0?known.find(key):known.end();
-        if ((slot>=0 && lattice[slot]>=0) || found!=known.end()) {
-            index=slot>=0?uint16_t(lattice[slot]):found->second;
-            if (knot) mesh.vertices[index]={knot->world,knot->boundary,knot->edgeParameter,knot->index};
-            return true;
-        }
-        Vertex vertex;vertex.lattice=logicalSlot;if (!projection.Transform(screen,vertex.world,true)) return false;
-        BoundaryCollar collar;
+    auto unproject=[&](Point screen,Vertex &vertex,BoundaryCollar &collar) {
+        if (!projection.Transform(screen,vertex.world,true)) return false;
         for (int edge=0;edge<4;++edge) {
             Point a=corners[edge],b=corners[(edge+1)%4];
             if (a.x>b.x || (a.x==b.x && a.y>b.y)) { const Point swap=a;a=b;b=swap; }
@@ -221,6 +213,70 @@ inline bool Build(const Point corners[4],const Projection &projection,Resolution
                 vertex.world={a.x+dx*vertex.edgeParameter,a.y+dy*vertex.edgeParameter};break;
             }
         }
+        return true;
+    };
+    auto cellBounds=[&](int column,int row,double &left,double &right,double &bottom,double &top) {
+        left=limit*(2.0*column/resolution.columns-1);right=limit*(2.0*(column+1)/resolution.columns-1);
+        bottom=limit*(2.0*row/resolution.rows-1);top=limit*(2.0*(row+1)/resolution.rows-1);
+    };
+    auto classify=[&](int column,int row) {
+        double left,right,bottom,top;cellBounds(column,row,left,right,bottom,top);
+        const Point centre={(left+right)*0.5,(bottom+top)*0.5}; bool inside=true;
+        for (int edge=0;edge<footprint.count;++edge) {
+            const Plane &p=boundary[edge];const double distance=Distance(p,centre);
+            const double extent=std::abs(p.a)*(right-left)*0.5+std::abs(p.b)*(top-bottom)*0.5;
+            if (distance+extent<-1e-14) return uint8_t(0);
+            if (distance-extent<=1e-14) inside=false;
+        }
+        return uint8_t(inside?2:1);
+    };
+    // Cells and the corners of whole cells are independent. Appending them in lattice order
+    // below keeps the vertex and index order of a serial build.
+    struct Node { Vertex vertex; BoundaryCollar collar; bool valid=false; };
+    std::vector<uint8_t> cells(size_t(resolution.columns)*resolution.rows);
+    run(cells.size(),256,[&](size_t i) { cells[i]=classify(int(i%resolution.columns),int(i/resolution.columns)); });
+    // Kept between builds: a fresh table this size costs page faults every frame.
+    static thread_local std::vector<Node> scratch;
+    std::vector<Node> &nodes=scratch;nodes.resize(lattice.size());
+    // Every corner of a whole cell has its vertex ready, so it needs no key.
+    auto appendNode=[&](int slot,uint16_t &index) {
+        if (lattice[slot]>=0) { index=uint16_t(lattice[slot]);return true; }
+        const Node &node=nodes[slot];
+        if (!node.valid || mesh.vertices.size()>=budget) return false;
+        index=uint16_t(mesh.vertices.size());lattice[slot]=index;
+        mesh.vertices.push_back(node.vertex);
+        if (node.vertex.boundary<0 && node.collar.count) {
+            mesh.vertices.back().collar=int(mesh.collars.size());mesh.collars.push_back(node.collar);
+        }
+        return true;
+    };
+    run(nodes.size(),128,[&](size_t n) {
+        Node &node=nodes[n];
+        const int column=int(n%(resolution.columns+1)),row=int(n/(resolution.columns+1));
+        bool used=false;
+        for (int y=(std::max)(0,row-1);y<=(std::min)(row,resolution.rows-1);++y)
+            for (int x=(std::max)(0,column-1);x<=(std::min)(column,resolution.columns-1);++x)
+                used=used || cells[size_t(y)*resolution.columns+x]==2;
+        if (!used) return;
+        node.vertex=Vertex();node.collar.count=0;node.collar.fade=0;
+        const Point screen={limit*(2.0*column/resolution.columns-1),limit*(2.0*row/resolution.rows-1)};
+        node.valid=unproject(screen,node.vertex,node.collar);
+        node.vertex.lattice=int(n);
+        if (node.vertex.boundary<0 && node.collar.count) node.collar.Normalize();
+    });
+    auto append=[&](Point screen,uint16_t &index,const BoundaryKnot *knot=nullptr,int slot=-1) {
+        const int logicalSlot=slot;
+        if (!useLatticeCache) slot=-1;
+        const Key key=PointKey(screen);
+        const auto found=slot<0?known.find(key):known.end();
+        if ((slot>=0 && lattice[slot]>=0) || found!=known.end()) {
+            index=slot>=0?uint16_t(lattice[slot]):found->second;
+            if (knot) mesh.vertices[index]={knot->world,knot->boundary,knot->edgeParameter,knot->index};
+            return true;
+        }
+        Vertex vertex;BoundaryCollar collar;
+        if (!unproject(screen,vertex,collar)) return false;
+        vertex.lattice=logicalSlot;
         if (knot) vertex={knot->world,knot->boundary,knot->edgeParameter,knot->index};
         if (vertex.boundary<0 && collar.count) {
             collar.Normalize();vertex.collar=int(mesh.collars.size());mesh.collars.push_back(collar);
@@ -231,16 +287,18 @@ inline bool Build(const Point corners[4],const Projection &projection,Resolution
         mesh.vertices.push_back(vertex);return true;
     };
     for (int row=0;row<resolution.rows;++row) for (int column=0;column<resolution.columns;++column) {
-        const double left=limit*(2.0*column/resolution.columns-1),right=limit*(2.0*(column+1)/resolution.columns-1);
-        const double bottom=limit*(2.0*row/resolution.rows-1),top=limit*(2.0*(row+1)/resolution.rows-1);
-        const Point centre={(left+right)*0.5,(bottom+top)*0.5}; bool outside=false,inside=true;
-        for (int edge=0;edge<footprint.count;++edge) {
-            const Plane &p=boundary[edge];const double distance=Distance(p,centre);
-            const double extent=std::abs(p.a)*(right-left)*0.5+std::abs(p.b)*(top-bottom)*0.5;
-            if (distance+extent<-1e-14) { outside=true;break; }
-            if (distance-extent<=1e-14) inside=false;
+        const uint8_t state=cells[size_t(row)*resolution.columns+column];
+        if (!state) continue;
+        const bool inside=state==2;
+        double left,right,bottom,top;cellBounds(column,row,left,right,bottom,top);
+        if (inside && useLatticeCache) {
+            const int a=row*(resolution.columns+1)+column;
+            uint16_t indices[4];
+            if (!appendNode(a,indices[0]) || !appendNode(a+1,indices[1]) ||
+                !appendNode(a+resolution.columns+2,indices[2]) || !appendNode(a+resolution.columns+1,indices[3])) return false;
+            mesh.indices.insert(mesh.indices.end(),{indices[0],indices[1],indices[2],indices[0],indices[2],indices[3]});
+            ++mesh.cells;continue;
         }
-        if (outside) continue;
         Polygon cell;
         if (inside) { cell.count=4;cell.points[0]={left,bottom};cell.points[1]={right,bottom};cell.points[2]={right,top};cell.points[3]={left,top}; }
         else {

@@ -5009,6 +5009,14 @@ template<class Body> static void WaterParallelFor(Int count, Int granularity, Bo
 	JobSystem::parallel_for(count, granularity, [](Int index, void *context) { (*static_cast<Body *>(context))(index); }, &body);
 }
 
+struct WaterFork
+{
+	template<class Body> void operator()(size_t count, size_t granularity, const Body &body) const
+	{
+		WaterParallelFor((Int) count, (Int) granularity, [&](Int index) { body(size_t(index)); });
+	}
+};
+
 WaterStaticSampleCache::Sample WaterRenderObjClass::modernStaticFields(const ModernOpticalTexture &ocean, Real x, Real y, Real z) const
 {
 	WaterStaticSampleCache::Sample value;
@@ -5393,7 +5401,7 @@ void WaterRenderObjClass::drawModernWaterPatch(const Vector3 points[4], Bool riv
 		}
 		if (separation > WaterSurfaceModel::MaxDisplacement*2 && projection.Prepare() &&
 			m_modernRenderCaches.topology.Build(polygon,projection,{m_modernProjectedColumns,m_modernProjectedRows},
-				projectedMesh,m_modernProjectedBudget,boundaryKnots)) {
+				projectedMesh,m_modernProjectedBudget,boundaryKnots,NULL,WaterFork())) {
 			projected = TRUE;
 			vertexCount = (Int) projectedMesh.vertices.size();
 			fftSeam.Prepare(polygon, projection, {m_modernProjectedColumns, m_modernProjectedRows});
@@ -5467,7 +5475,7 @@ void WaterRenderObjClass::drawModernWaterPatch(const Vector3 points[4], Bool riv
 						mesh, m_modernHeights.data(), m_modernHeightWidth, m_modernHeightHeight,
 						m_modernHeightBorder, MAP_XY_FACTOR, MAP_HEIGHT_SCALE, points[0].Z,
 						WaterSurfaceModel::MaxDisplacement + 0.01f,
-						WaterFftGeometry::MaxHorizontalDisplacement + 0.01f, &m_modernRenderCaches.terrain);
+						WaterFftGeometry::MaxHorizontalDisplacement + 0.01f, &m_modernRenderCaches.terrain, WaterFork());
 				}
 
 				if (waveCageAvailable)
@@ -5488,7 +5496,7 @@ void WaterRenderObjClass::drawModernWaterPatch(const Vector3 points[4], Bool riv
 
 					// Split only supported interior triangles at the rest waterline. The helper
 					// retains authored seams and leaves the original mesh intact if its budget fails.
-					WaterWaveCageMesh::ClipRestWaterline(mesh, depth, supported);
+					WaterWaveCageMesh::ClipRestWaterline(mesh, depth, supported, 65535, WaterFork());
 				}
 
 				// Waterline clipping also leaves unreferenced dry vertices behind.

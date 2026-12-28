@@ -2,6 +2,7 @@
 #pragma once
 #include "Platform/WaterProjectedMesh.h"
 #include <array>
+#include <atomic>
 #include <unordered_map>
 
 namespace WaterWaveCageMesh {
@@ -15,19 +16,24 @@ constexpr unsigned WaterlineIterations=16;
 // A chain that reaches an authored seam can therefore remain untessellated.
 // Failure is atomic. This clips sign-changing triangle edges, not sub-triangle
 // islands or multiple terrain crossings with equal-sign edge endpoints.
-template<class DepthSampler,class EligibleSampler>
+// Both samplers are called from several threads when run forks.
+template<class DepthSampler,class EligibleSampler,class Run=WaterParallel::Serial>
 inline bool ClipRestWaterline(WaterProjectedMesh::Mesh&mesh,DepthSampler depthSampler,
-                             EligibleSampler eligibleSampler,size_t maxVertices=65535){
+                             EligibleSampler eligibleSampler,size_t maxVertices=65535,const Run&run=Run()){
     using namespace WaterProjectedMesh;
     if(maxVertices>65535||mesh.vertices.size()>maxVertices||mesh.indices.size()%3)return false;
     const size_t triangleCount=mesh.indices.size()/3;
     std::vector<double> depths(mesh.vertices.size());std::vector<uint8_t> eligibleVertex(mesh.vertices.size());
-    for(size_t i=0;i<mesh.vertices.size();++i){
+    std::atomic<bool> finite{true};
+    run(mesh.vertices.size(),256,[&](size_t i){
+        if(!finite.load(std::memory_order_relaxed))return;
         const auto&v=mesh.vertices[i];
-        if(!std::isfinite(v.world.x)||!std::isfinite(v.world.y))return false;
-        depths[i]=depthSampler(v.world);if(!std::isfinite(depths[i]))return false;
+        if(!std::isfinite(v.world.x)||!std::isfinite(v.world.y)){finite.store(false,std::memory_order_relaxed);return;}
+        depths[i]=depthSampler(v.world);
+        if(!std::isfinite(depths[i])){finite.store(false,std::memory_order_relaxed);return;}
         eligibleVertex[i]=v.boundary<0&&v.collar<0&&v.transition<0&&eligibleSampler(v.world);
-    }
+    });
+    if(!finite.load())return false;
     struct Edge {size_t owner[2]={0,0};unsigned count=0;int vertex=-1;};
     std::unordered_map<uint32_t,Edge> edges;
     constexpr uint32_t None=0xffffffffu;
@@ -35,19 +41,26 @@ inline bool ClipRestWaterline(WaterProjectedMesh::Mesh&mesh,DepthSampler depthSa
     std::vector<uint8_t> eligible(triangleCount,1);std::vector<size_t> queue;
     size_t affectedTriangles=0;
     const auto key=[](uint16_t a,uint16_t b){return (uint32_t((std::min)(a,b))<<16)|uint32_t((std::max)(a,b));};
-    for(size_t t=0;t<triangleCount;++t){
-        bool negative=false;
+    enum:uint8_t{Negative=1,Crossing=2,Invalid=4};
+    std::vector<uint8_t> traits(triangleCount,0);
+    run(triangleCount,512,[&](size_t t){
         for(int corner=0;corner<3;++corner){
             const uint16_t a=mesh.indices[t*3+corner],b=mesh.indices[t*3+(corner+1)%3];
-            if(a>=mesh.vertices.size()||b>=mesh.vertices.size()||a==b)return false;
+            if(a>=mesh.vertices.size()||b>=mesh.vertices.size()||a==b){traits[t]|=Invalid;return;}
             eligible[t]=eligible[t]&&eligibleVertex[a];
-            negative=negative||depths[a]<0;
-            if((depths[a]<0&&depths[b]>0)||(depths[b]<0&&depths[a]>0)){
-                const auto k=key(a,b);crossings[t][corner]=k;auto&e=edges[k];
-                if(e.count>=2)return false;e.owner[e.count++]=t;
-            }
+            if(depths[a]<0)traits[t]|=Negative;
+            if((depths[a]<0&&depths[b]>0)||(depths[b]<0&&depths[a]>0)){crossings[t][corner]=key(a,b);traits[t]|=Crossing;}
         }
-        if(eligible[t]&&negative)++affectedTriangles;
+    });
+    // Only triangles the waterline crosses share state, so the edge map stays serial.
+    for(size_t t=0;t<triangleCount;++t){
+        if(traits[t]&Invalid)return false;
+        if(eligible[t]&&(traits[t]&Negative))++affectedTriangles;
+        if(!(traits[t]&Crossing))continue;
+        for(auto k:crossings[t])if(k!=None){
+            auto&e=edges[k];
+            if(e.count>=2)return false;e.owner[e.count++]=t;
+        }
         if(!eligible[t])queue.push_back(t);
     }
     for(size_t head=0;head<queue.size();++head){
@@ -94,11 +107,13 @@ inline bool ClipRestWaterline(WaterProjectedMesh::Mesh&mesh,DepthSampler depthSa
         if(std::abs((pb.x-pa.x)*(pc.y-pa.y)-(pb.y-pa.y)*(pc.x-pa.x))<1e-16)return;
         indices.insert(indices.end(),{a,b,c});
     };
+    // Untouched triangles go across in runs, most of the mesh is one.
+    size_t copied=0;
+    const auto copyUpTo=[&](size_t t){indices.insert(indices.end(),mesh.indices.begin()+copied*3,mesh.indices.begin()+t*3);};
     for(size_t t=0;t<triangleCount;++t){
+        if(!eligible[t]||!(traits[t]&Negative))continue;
+        copyUpTo(t);copied=t+1;
         const uint16_t a=mesh.indices[t*3],b=mesh.indices[t*3+1],c=mesh.indices[t*3+2];
-        if(!eligible[t]||(depths[a]>=0&&depths[b]>=0&&depths[c]>=0)){
-            indices.insert(indices.end(),{a,b,c});continue;
-        }
         if(depths[a]<0&&depths[b]<0&&depths[c]<0)continue;
         uint16_t polygon[6];unsigned count=0;uint16_t previous=c;
         for(uint16_t current:{a,b,c}){
@@ -109,6 +124,7 @@ inline bool ClipRestWaterline(WaterProjectedMesh::Mesh&mesh,DepthSampler depthSa
         }
         for(unsigned i=1;i+1<count;++i)triangle(polygon[0],polygon[i],polygon[i+1]);
     }
+    copyUpTo(triangleCount);
     mesh.vertices.insert(mesh.vertices.end(),added.begin(),added.end());mesh.indices.swap(indices);return true;
 }
 }

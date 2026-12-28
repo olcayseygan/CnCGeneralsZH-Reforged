@@ -4296,6 +4296,7 @@ Tests/WaterBowShoulderTest.h
 Tests/WaterHullContactFoamTest.h
 Tests/WaterMediumDepthTest.h
 Tests/WaterPreparedViewTest.h
+Tests/WaterProjectedForkTest.h
 Tests/WaterProjectedSampleCacheTest.h
 Tests/WaterShoreHistoryReference.h
 Tests/WaterShorePreparedTest.h

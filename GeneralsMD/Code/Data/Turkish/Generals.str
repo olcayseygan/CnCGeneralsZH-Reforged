@@ -18939,6 +18939,14 @@ GUI:ScoreHighlights
 "Öne çıkanlar"
 END
 
+GUI:MvpUnits
+"İmha edilen birlik"
+END
+
+GUI:StepDrop
+"Ödül"
+END
+
 GUI:ScoreHighlightDestroyed
 "En çok yok eden"
 END

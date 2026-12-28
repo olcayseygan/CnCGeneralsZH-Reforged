@@ -33,6 +33,7 @@
 #include "GameClient/GameWindow.h"
 #include "GameClient/GameWindowManager.h"
 #include "GameClient/Image.h"
+#include "GameClient/OnlineHome.h"
 #include "GameClient/ScoreScreenVerdict.h"
 #include "GameClient/UIStyle.h"
 
@@ -94,6 +95,7 @@ static std::vector< DisplayString * > s_letters;
 static const Image *s_photograph = NULL;
 static const VerdictColors *s_colors = &WON_COLORS;
 static Bool s_started = FALSE;
+static Bool s_isHeld = FALSE;									///< it stands until it is closed
 static UnsignedInt s_startedAt = 0;						///< timeGetTime
 
 VerdictMoment ScoreScreenVerdict_at( Real seconds )
@@ -246,7 +248,8 @@ static Real secondsShown( void )
 
 static void drawOpening( GameWindow *, WinInstanceData * )
 {
-	const VerdictMoment now = ScoreScreenVerdict_at( s_started ? secondsShown() : 0.0f );
+	const Real seconds = s_started ? secondsShown() : 0.0f;
+	const VerdictMoment now = ScoreScreenVerdict_at( s_isHeld ? min( seconds, LEAVES_FROM ) : seconds );
 	const Int alpha = REAL_TO_INT( 255 * now.shown );
 	IRegion2D screen;
 	screen.lo.x = screen.lo.y = 0;
@@ -258,6 +261,23 @@ static void drawOpening( GameWindow *, WinInstanceData * )
 	drawFrame( now.frame, alpha );
 	drawWord( now.word, REAL_TO_INT( alpha * now.word ) );
 	TheDisplay->drawFillRect( 0, 0, screen.hi.x, screen.hi.y, inked( s_colors->line, REAL_TO_INT( FLASH_ALPHA * now.flash * now.shown ) ) );
+}
+
+void ScoreScreenVerdict_drawWord( Real shown )
+{
+	const Int alpha = REAL_TO_INT( 255 * shown );
+	drawFrame( 1.0f, alpha );
+	drawWord( 1.0f, alpha );
+}
+
+void ScoreScreenVerdict_hold( void )
+{
+	s_isHeld = s_pane != NULL;
+}
+
+Bool ScoreScreenVerdict_isOver( void )
+{
+	return s_pane == NULL || ( s_started && secondsShown() >= LEAVES_FROM );
 }
 
 Bool ScoreScreenVerdict_skip( void )
@@ -297,7 +317,13 @@ void ScoreScreenVerdict_open( GameWindow *screen, const UnicodeString &word, Boo
 	s_started = FALSE;
 
 	const Int pixels = UIStyle::menuTextPixels( LETTER_SIZE, TheDisplay->getWidth(), TheDisplay->getHeight() );
-	GameFont *font = UIStyle::menuFont( min( LETTER_SIZE, LETTER_SIZE * LARGEST_LETTER / pixels ), TRUE );
+	const Int largest = min( LETTER_SIZE, LETTER_SIZE * LARGEST_LETTER / pixels );
+	GameFont *font = UIStyle::menuFont( largest, TRUE );
+	// "SURVIVED 23:12" is longer than a victory
+	const Int width = homeWidth( word, font ) + REAL_TO_INT( font->height * SPACING ) * word.getLength();
+	const Int room = UIStyle::boardX( BAND_RIGHT ) - UIStyle::boardX( BAND_LEFT );
+	if( width > room )
+		font = UIStyle::menuFont( largest * room / width, TRUE );
 	// Arabic letters join, so the word stays whole
 	if( ArabicText::needsPreparing( word.str() ) )
 		addLetters( word, font );
@@ -323,7 +349,7 @@ Bool ScoreScreenVerdict_update( void )
 		s_started = TRUE;
 		s_startedAt = timeGetTime();
 	}
-	else if( ScoreScreenVerdict_at( secondsShown() ).shown <= 0.0f )
+	else if( !s_isHeld && ScoreScreenVerdict_at( secondsShown() ).shown <= 0.0f )
 		ScoreScreenVerdict_close();
 	return s_pane != NULL;
 }
@@ -333,6 +359,7 @@ void ScoreScreenVerdict_close( void )
 	if( s_pane )
 		TheWindowManager->winDestroy( s_pane );
 	s_pane = NULL;
+	s_isHeld = FALSE;
 	for( size_t each = 0; each < s_letters.size(); each++ )
 		TheDisplayStringManager->freeDisplayString( s_letters[ each ] );
 	s_letters.clear();

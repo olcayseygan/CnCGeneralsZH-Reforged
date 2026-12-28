@@ -240,23 +240,15 @@ void onlineWearSkin( Int id )
 		OnlineSaveSkins( TankSkin_wearing( TankSkin_localLoadout(), unit, TankSkin_slot( id ), id ) );
 }
 
-/// the skin this match opened, else the next one with the levels to it; -1 for a pass without any
-struct StripSkin
-{
-	Int id;
-	Bool isNew;
-	Int toGo;
-};
-
 /// between two seasons a match fills the profile's level alone, and the pass figures of its answer are all 0
 static Bool fedPass( const OnlineXp &xp )
 {
 	return xp.season > 0;
 }
 
-static StripSkin stripSkin( const OnlineXp &xp )
+OnlineMatchSkin onlineMatchSkin( const OnlineXp &xp )
 {
-	StripSkin skin = { -1, !xp.skins.empty(), 0 };
+	OnlineMatchSkin skin = { -1, !xp.skins.empty(), 0 };
 	if (!fedPass( xp ))
 		return skin;
 	if (skin.isNew)
@@ -274,7 +266,7 @@ static StripSkin stripSkin( const OnlineXp &xp )
 	return skin;
 }
 
-static void drawStripSkin( const OnlineBoard &board, const StripSkin &skin, Real left, Real right, Real foot )
+static void drawStripSkin( const OnlineBoard &board, const OnlineMatchSkin &skin, Real left, Real right, Real foot )
 {
 	enum { PAD = 14, PICTURE = 150, WORDS_ROOM = 116, HEAD = 20, UNIT = 52, NAME = 80, TO_GO = 104, KEY_WIDE = 108, KEY_UP = 50, KEY_TALL = 34 };
 	const OnlinePassSkin *known = onlinePassSkin( skin.id );
@@ -297,7 +289,7 @@ static void drawStripSkin( const OnlineBoard &board, const StripSkin &skin, Real
 		homeEdge( picture, TankSkin_frame( skin.id ) );
 }
 
-static void drawWholeStrip( const OnlineBoard &board, const OnlineXp &xp, const LevelGain &profile, const LevelGain &pass, const StripSkin &skin,
+static void drawWholeStrip( const OnlineBoard &board, const OnlineXp &xp, const LevelGain &profile, const LevelGain &pass, const OnlineMatchSkin &skin,
 	Real right, Real foot )
 {
 	enum { PAD = 14, LEFT = 16, PARTS_END = 252, FIRST_RULE = 270, BADGE = 320, BAR_LEFT = 366, BAR_RIGHT = 640, SECOND_RULE = 658, SKIN_LEFT = 676,
@@ -335,7 +327,7 @@ static void drawWholeStrip( const OnlineBoard &board, const OnlineXp &xp, const 
 }
 
 /// the total and the skin on a line over the keys, or over the levels where the strip is tall enough for two lines
-static void drawLowStrip( const OnlineBoard &board, const OnlineXp &xp, const LevelGain &profile, const LevelGain &pass, const StripSkin &skin,
+static void drawLowStrip( const OnlineBoard &board, const OnlineXp &xp, const LevelGain &profile, const LevelGain &pass, const OnlineMatchSkin &skin,
 	Real right, Real foot )
 {
 	enum { PAD = 16, TWO_LINES = 70, TOTAL_WIDE = 130, SKIN_WIDE = 236, BADGE_ROOM = 54, BADGE_HALF = 20, GAP = 20, PLATE_WIDE = 40, PLATE_TALL = 32 };
@@ -368,7 +360,7 @@ void onlineXpStrip( GameWindow *pane )
 	OnlineGetXp( xp );
 	const LevelGain profile = { "GUI:OnlineProfileLevel", xp.levelBefore, xp.intoBefore, xp.level, xp.into, xp.need };
 	const LevelGain pass = { "GUI:OnlineTabPass", xp.passBefore, xp.passIntoBefore, xp.pass, xp.passInto, xp.passNeed };
-	const StripSkin skin = stripSkin( xp );
+	const OnlineMatchSkin skin = onlineMatchSkin( xp );
 	const Real right = homeUnits( board.sight.hi.x - board.sight.lo.x ), foot = homeUnits( board.sight.hi.y - board.sight.lo.y );
 	homeFill( board.sight, UIStyle::withAlpha( BLACK, GROUND ) );
 	homeEdge( board.sight, UIStyle::FRAME );

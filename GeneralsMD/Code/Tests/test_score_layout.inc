@@ -63,11 +63,20 @@ TEST(end_screen_summary_rows_match_the_design_table)
 		CHECK_EQ( plan.rows[ 0 ], plan.rows[ 1 ] );
 	}
 	// a free for all's first half of the places on the left
-	const EndScreen::SummaryPlan ffa = endPlan( std::vector< Int >( 5, 1 ) );
-	CHECK_EQ( ffa.rows[ 0 ], 3 );
-	CHECK_EQ( ffa.rows[ 1 ], 2 );
-	CHECK_EQ( ffa.wing[ 2 ], 0 );
-	CHECK_EQ( ffa.wing[ 3 ], 1 );
+	const EndScreen::SummaryPlan ffa = endPlan( std::vector< Int >( 9, 1 ) );
+	CHECK_EQ( ffa.rows[ 0 ], 5 );
+	CHECK_EQ( ffa.rows[ 1 ], 4 );
+	CHECK_EQ( ffa.wing[ 4 ], 0 );
+	CHECK_EQ( ffa.wing[ 5 ], 1 );
+	// up to eight players, alone or in three teams and more, stand in one wing across the page
+	for( Int size = 1; size <= 2; size++ )
+	{
+		const EndScreen::SummaryPlan few = endPlan( std::vector< Int >( 4, size ) );
+		CHECK( few.single );
+		CHECK_EQ( few.rows[ 0 ], 4 * size );
+		CHECK_EQ( few.rows[ 1 ], 0 );
+		CHECK_EQ( few.rowHeight, EndScreen::ONE_WING_ROW_MAX );
+	}
 	// one team alone (an Apocalypse run) takes the whole width as cards
 	const EndScreen::SummaryPlan alone = endPlan( std::vector< Int >( 1, 4 ) );
 	CHECK( alone.single );
@@ -119,7 +128,7 @@ TEST(end_screen_every_split_fits_over_the_foot)
 			if( plan.kind == EndScreen::ROWS_CARD )
 				CHECK( plan.rowHeight >= 150 );
 			else
-				CHECK( plan.rowHeight >= 24 && plan.rowHeight <= EndScreen::LINE_ROW_MAX );
+				CHECK( plan.rowHeight >= 24 && plan.rowHeight <= ( plan.single ? EndScreen::ONE_WING_ROW_MAX : EndScreen::LINE_ROW_MAX ) );
 			// the wings stay in standings order: once a team goes right, no later one comes back left
 			for( size_t t = 1; t < plan.wing.size(); t++ )
 				CHECK( plan.wing[ t ] >= plan.wing[ t - 1 ] );

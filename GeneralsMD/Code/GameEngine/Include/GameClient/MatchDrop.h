@@ -34,6 +34,7 @@
 
 #include "Lib/BaseType.h"
 #include "Common/AsciiString.h"
+#include "GameClient/ScreenFilm.h"
 #include "GameClient/TankSkin.h"
 
 class GameWindow;
@@ -58,19 +59,16 @@ struct MatchDropMoment
 Real MatchDrop_burst( TankSkinRarity grade );
 MatchDropMoment MatchDrop_at( TankSkinRarity grade, Real seconds );
 
-struct MatchDropCue
-{
-	Real at;
-	AsciiString event;
-};
 /// the opening's sounds in their order
-std::vector<MatchDropCue> MatchDrop_cues( TankSkinRarity grade );
+std::vector<ScreenCue> MatchDrop_cues( TankSkinRarity grade );
 /// those of an army bringing the crate: its vehicle, and its crew's words.  None for a base side without a film
-std::vector<MatchDropCue> MatchDrop_arrivalCues( const AsciiString &side );
+std::vector<ScreenCue> MatchDrop_arrivalCues( const AsciiString &side );
 
 /// over the end screen, for skin `id` and an army's base side.  FALSE, with nothing opened, for an id the table lacks
 Bool MatchDrop_open( GameWindow *screen, Int id, const AsciiString &side );
 void MatchDrop_update( void );
+/// the card has come to rest, its keys beside it
+Bool MatchDrop_isResting( void );
 /// Escape: on to the burst, and out once the keys stand there.  FALSE when nothing is open
 Bool MatchDrop_skip( void );
 void MatchDrop_close( void );

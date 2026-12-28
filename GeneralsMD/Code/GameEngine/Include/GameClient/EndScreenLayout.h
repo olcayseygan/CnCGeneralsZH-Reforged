@@ -61,6 +61,12 @@ namespace EndScreen
 	const Int SHARE_BOTTOM = 135;
 	const Int CONTENT_TOP = 146;
 
+	// the Summary as a step: its panel between the steps' bar and their key, and how far it stands under its place here
+	const Int STEP_PANEL_TOP = 100;
+	const Int STEP_PANEL_BOTTOM = 952;
+	const Int STEP_LOWERS_HEADER = 58;
+	const Int STEP_LOWERS_CONTENT = 32;
+
 	// the two wings of the Summary and the build order at more than sixteen
 	const Int WING_LEFT_X0 = 60;
 	const Int WING_LEFT_X1 = 932;
@@ -89,6 +95,9 @@ namespace EndScreen
 	const Int WING_HEAD = 46;					///< several teams or a free for all: PLACES a-b and the heads
 	const Int TOTALS = 36;						///< two teams of more than one: the TOTAL line
 	const Int LINE_ROW_MAX = 45;
+	const Int ONE_WING_MOST = 8;			///< up to eight players of three teams and more stand in one wing across the page
+	const Int ONE_WING_ROW_MAX = 60;
+	const Int ONE_WING_SCORE_LEFT = 760;	///< ... with their score this far from its left
 	const Int BAND = 34;							///< a team's band over its line rows
 	const Int BAND_TIGHT = 28;				///< when the lines would fall under LINE_ROW_TIGHT
 	const Int LINE_ROW_TIGHT = 32;
@@ -187,8 +196,9 @@ namespace EndScreen
 	/** The Summary for teams of these sizes in standings order.  A row is whatever the content area
 		* divided by the rows gives, line rows capped at LINE_ROW_MAX: nothing is left to a grid.  Two
 		* teams stand one a wing; several teams are cut into the wings where the taller wing comes out
-		* shortest, standings order kept; a free for all puts the first half of the places on the left. */
-	inline SummaryPlan summaryPlan( const std::vector< Int > &teamSizes, Bool freeForAll )
+		* shortest, standings order kept; a free for all puts the first half of the places on the left.
+		* Both keep to one wing while ONE_WING_MOST holds. */
+	inline SummaryPlan summaryPlan( const std::vector< Int > &teamSizes, Bool freeForAll, Bool lowFoot = FALSE )
 	{
 		SummaryPlan plan;
 		plan.kind = ROWS_LINE;
@@ -209,17 +219,21 @@ namespace EndScreen
 		for( Int t = 0; t < teams; t++ )
 			biggest = max( biggest, teamSizes[ t ] );
 
+		const Int players = std::accumulate( teamSizes.begin(), teamSizes.end(), 0 );
+		const Bool isOneWing = teams > 2 && players <= ONE_WING_MOST;
+		const Int lineRowMax = isOneWing ? ONE_WING_ROW_MAX : LINE_ROW_MAX;
 		if( freeForAll )
 		{
 			plan.kind = ROWS_PLACES;
-			const Int left = ( teams + 1 ) / 2;
+			plan.single = isOneWing;
+			const Int left = isOneWing ? teams : ( teams + 1 ) / 2;
 			for( Int t = 0; t < teams; t++ )
 			{
 				plan.wing[ t ] = t < left ? 0 : 1;
 				plan.rows[ plan.wing[ t ] ] += teamSizes[ t ];
 			}
 			const Int room = footTop( plan.foot ) - CONTENT_TOP - plan.head;
-			plan.rowHeight = min( LINE_ROW_MAX, room / max( max( plan.rows[ 0 ], plan.rows[ 1 ] ), 1 ) );
+			plan.rowHeight = min( lineRowMax, room / max( max( plan.rows[ 0 ], plan.rows[ 1 ] ), 1 ) );
 			return plan;
 		}
 
@@ -227,7 +241,7 @@ namespace EndScreen
 		{
 			plan.single = teams == 1;
 			plan.kind = biggest <= CARD_ROWS_MOST ? ROWS_CARD : ROWS_LINE;
-			plan.foot = biggest <= WIDE_FOOT_MOST ? FOOT_WIDE : FOOT_LINE;
+			plan.foot = biggest <= WIDE_FOOT_MOST && !lowFoot ? FOOT_WIDE : FOOT_LINE;
 			plan.head = TEAM_HEAD;
 			plan.totals = biggest > 1;
 			for( Int t = 0; t < teams; t++ )
@@ -262,9 +276,10 @@ namespace EndScreen
 				cut = k;
 			}
 		}
+		plan.single = isOneWing;
 		for( Int t = 0; t < teams; t++ )
 		{
-			plan.wing[ t ] = t < cut ? 0 : 1;
+			plan.wing[ t ] = isOneWing || t < cut ? 0 : 1;
 			plan.rows[ plan.wing[ t ] ] += teamSizes[ t ];
 			if( bandedHasBand( teamSizes[ t ] ) )
 				plan.bands[ plan.wing[ t ] ]++;
@@ -273,7 +288,7 @@ namespace EndScreen
 		plan.bandHeight = BAND;
 		for( Int pass = 0; pass < 2; pass++ )
 		{
-			plan.rowHeight = LINE_ROW_MAX;
+			plan.rowHeight = lineRowMax;
 			for( Int w = 0; w < 2; w++ )
 			{
 				if( plan.rows[ w ] > 0 )

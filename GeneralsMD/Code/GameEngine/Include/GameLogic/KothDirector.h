@@ -117,6 +117,8 @@ public:
 
 	/// a player's team: the lowest index among the seats allied with him both ways, himself included; -1 for no seat
 	Int teamOf( Int playerIndex ) const;
+	/// the points a player scored while he held the hill
+	Int playerScore( Int playerIndex ) const { return m_score[ playerIndex ]; }
 	/// the points a team has, every member's summed (teamOf's index)
 	Int teamScore( Int team ) const;
 	/// the teams playing, in player order, their indices into `teams`; how many

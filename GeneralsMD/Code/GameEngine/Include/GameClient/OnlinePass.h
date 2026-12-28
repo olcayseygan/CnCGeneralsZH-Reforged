@@ -32,6 +32,7 @@
 
 class GameWindow;
 struct OnlinePass;
+struct OnlineXp;
 
 struct OnlinePassSkin
 {
@@ -59,6 +60,15 @@ void onlineXpBar( const IRegion2D &at, Int into, Int need );
 /// FALSE, and nothing drawn, until the server has said how the pass stands
 enum { ONLINE_PASS_STRIP_TALL = 100 };
 Bool onlinePassStrip( GameWindow *pane, const IRegion2D &at );
+
+/// the skin a match opened, else the next one with the levels to it; -1 for a pass without any
+struct OnlineMatchSkin
+{
+	Int id;
+	Bool isNew;
+	Int toGo;
+};
+OnlineMatchSkin onlineMatchSkin( const OnlineXp &xp );
 
 /// what a match brought, on the end screen: the XP and what for, the two levels it filled and the skin it opened, a line
 /// of them where the pane is low

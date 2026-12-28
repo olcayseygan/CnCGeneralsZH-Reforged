@@ -25557,6 +25557,122 @@ GUI:UnitSlotEngine
 "المحرك"
 END
 
+GUI:UnitSlotSteam
+"البخار"
+END
+
+GUI:UnitSlotFire
+"النار"
+END
+
+GUI:UnitBuildings
+"المباني"
+END
+
+SKIN:EngineBlackFlame
+"اللهب الأسود"
+END
+
+SKIN:EngineIon
+"الأيون"
+END
+
+SKIN:EngineNorthernLights
+"الشفق القطبي"
+END
+
+SKIN:EffectMagma
+"الصهارة"
+END
+
+SKIN:EffectSunLance
+"رمح الشمس"
+END
+
+GUI:MvpUnits
+"الوحدات المدمرة"
+END
+
+GUI:EndResult
+"النتيجة"
+END
+
+GUI:EndYouHeldOut
+"لقد صمدتم"
+END
+
+GUI:EndYouHeldOutAlone
+"لقد صمدت"
+END
+
+GUI:EndTimeHeld
+"مدة الصمود"
+END
+
+GUI:EndZombiesKilled
+"الزومبي المقتولون"
+END
+
+GUI:EndBloodMoons
+"أقمار الدم"
+END
+
+GUI:EndUnitsLeaked
+"العابرون"
+END
+
+GUI:EndFortressDamage
+"أضرار البرج والقلعة"
+END
+
+GUI:EndTopKiller
+"الوحدة الأشد فتكا"
+END
+
+GUI:StepDrop
+"الغنيمة"
+END
+
+GUI:BuildOrderMinutes
+"دقيقة بدقيقة"
+END
+
+GUI:BuildOrderTogether
+"الجميع معا"
+END
+
+GUI:BuildOrderUnits
+"وحدات"
+END
+
+GUI:BuildOrderBuildings
+"مبان"
+END
+
+GUI:BuildOrderUpgrades
+"ترقيات"
+END
+
+GUI:BuildOrderSupply
+"مركز الإمداد"
+END
+
+GUI:BuildOrderFactory
+"مصنع الحرب"
+END
+
+GUI:BuildOrderAirfield
+"المطار"
+END
+
+GUI:BuildOrderTech
+"مبنى التقنية"
+END
+
+GUI:BuildOrderSuperweapon
+"السلاح الخارق"
+END
+
 GUI:OnlineSectionProfile
 "الملف"
 END

@@ -26577,6 +26577,122 @@ GUI:UnitSlotEngine
 "ДВИГУН"
 END
 
+GUI:UnitSlotSteam
+"ПАРА"
+END
+
+GUI:UnitSlotFire
+"ВОГОНЬ"
+END
+
+GUI:UnitBuildings
+"Будівлі"
+END
+
+SKIN:EngineBlackFlame
+"Чорне полум'я"
+END
+
+SKIN:EngineIon
+"Іон"
+END
+
+SKIN:EngineNorthernLights
+"Півн. сяйво"
+END
+
+SKIN:EffectMagma
+"Магма"
+END
+
+SKIN:EffectSunLance
+"Спис сонця"
+END
+
+GUI:MvpUnits
+"Знищено юнітів"
+END
+
+GUI:EndResult
+"Підсумок"
+END
+
+GUI:EndYouHeldOut
+"Ви вистояли"
+END
+
+GUI:EndYouHeldOutAlone
+"Ви вистояли"
+END
+
+GUI:EndTimeHeld
+"Протрималися"
+END
+
+GUI:EndZombiesKilled
+"Убито зомбі"
+END
+
+GUI:EndBloodMoons
+"Криваві місяці"
+END
+
+GUI:EndUnitsLeaked
+"Прорвалося"
+END
+
+GUI:EndFortressDamage
+"Шкода вежі та фортеці"
+END
+
+GUI:EndTopKiller
+"Найсмертоносніший юніт"
+END
+
+GUI:StepDrop
+"Трофей"
+END
+
+GUI:BuildOrderMinutes
+"Хвилина за хвилиною"
+END
+
+GUI:BuildOrderTogether
+"Усі разом"
+END
+
+GUI:BuildOrderUnits
+"юніти"
+END
+
+GUI:BuildOrderBuildings
+"будівлі"
+END
+
+GUI:BuildOrderUpgrades
+"покращення"
+END
+
+GUI:BuildOrderSupply
+"Центр постачання"
+END
+
+GUI:BuildOrderFactory
+"Військовий завод"
+END
+
+GUI:BuildOrderAirfield
+"Аеродром"
+END
+
+GUI:BuildOrderTech
+"Тех. будівля"
+END
+
+GUI:BuildOrderSuperweapon
+"Суперзброя"
+END
+
 GUI:OnlineSectionProfile
 "Профіль"
 END

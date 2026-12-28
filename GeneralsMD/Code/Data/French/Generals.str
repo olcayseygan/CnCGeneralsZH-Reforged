@@ -26593,6 +26593,122 @@ GUI:UnitSlotEngine
 "RÉACTEURS"
 END
 
+GUI:UnitSlotSteam
+"VAPEUR"
+END
+
+GUI:UnitSlotFire
+"FEU"
+END
+
+GUI:UnitBuildings
+"Bâtiments"
+END
+
+SKIN:EngineBlackFlame
+"Flamme noire"
+END
+
+SKIN:EngineIon
+"Ion"
+END
+
+SKIN:EngineNorthernLights
+"Aurore boréale"
+END
+
+SKIN:EffectMagma
+"Magma"
+END
+
+SKIN:EffectSunLance
+"Lance solaire"
+END
+
+GUI:MvpUnits
+"Unités détruites"
+END
+
+GUI:EndResult
+"Résultat"
+END
+
+GUI:EndYouHeldOut
+"Vous avez tenu bon"
+END
+
+GUI:EndYouHeldOutAlone
+"Vous avez tenu bon"
+END
+
+GUI:EndTimeHeld
+"Temps tenu"
+END
+
+GUI:EndZombiesKilled
+"Zombies tués"
+END
+
+GUI:EndBloodMoons
+"Lunes de sang"
+END
+
+GUI:EndUnitsLeaked
+"Passés"
+END
+
+GUI:EndFortressDamage
+"Dégâts à la tour et à la forteresse"
+END
+
+GUI:EndTopKiller
+"Unité la plus meurtrière"
+END
+
+GUI:StepDrop
+"Butin"
+END
+
+GUI:BuildOrderMinutes
+"Minute par minute"
+END
+
+GUI:BuildOrderTogether
+"Tous ensemble"
+END
+
+GUI:BuildOrderUnits
+"unités"
+END
+
+GUI:BuildOrderBuildings
+"bâtiments"
+END
+
+GUI:BuildOrderUpgrades
+"améliorations"
+END
+
+GUI:BuildOrderSupply
+"Centre de ravitaillement"
+END
+
+GUI:BuildOrderFactory
+"Usine d'armement"
+END
+
+GUI:BuildOrderAirfield
+"Aérodrome"
+END
+
+GUI:BuildOrderTech
+"Bâtiment technologique"
+END
+
+GUI:BuildOrderSuperweapon
+"Superarme"
+END
+
 GUI:OnlineSectionProfile
 "Profil"
 END

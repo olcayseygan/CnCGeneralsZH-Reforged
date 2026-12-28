@@ -12,7 +12,7 @@ found and fixed, EA's own, not port damage.**
 
 Start the game and the world lies on a table in front of you, dark. It fills in tile by tile from Ankara outwards while the game loads, its cities light up, and nine bases of the USA, China and the GLA come down on it. The bar under it is honest: it remembers how long every part took on your PC last time, so it doesn't rush to 90 and sit there.
 
-When it's full, two steel doors slam shut over the table, the emblem comes together on them with ZERO HOUR REFORGED under it, and they open on the main menu. Any key or click takes you straight there. A blue still and more than a minute of movies used to stand here. If you miss them, `IntroMovies = yes` in Options.ini brings them back, and with Skip Intro ticked you get the table without the doors.
+When it's full, two steel doors slam shut over the table, the emblem comes together on them with ZERO HOUR REFORGED under it, and they open on the main menu. Any key or click takes you straight there. A blue still and more than a minute of movies used to stand here. If you miss them, `IntroMovies = yes` in Options.ini brings them back, and with Skip Intro ticked you get the table without the doors. And should the menu's moving map ever get damaged on your disk, the game says so and opens the menu without it.
 
 ## A new bar over the menus, and a page for every unit
 

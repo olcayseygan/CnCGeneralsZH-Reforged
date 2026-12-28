@@ -36062,6 +36062,47 @@ TEST(skin_night_glows_read_their_bone_colour_size_and_offset)
 	TankSkin_clearTable();
 }
 
+/* ModelSwap: a skin may bring a model of its own for one the unit draws, by name and case ignored; it needs no
+	 sheet beside it, and half a pair refuses the block. */
+TEST(skin_model_swap_names_the_model_drawn_in_its_place)
+{
+	CHECK( bootOnce() );
+	TankSkin_clearTable();
+	writeFile( TEST_INI,
+		"Skin 49\n  Unit = Ranger\n  Model = AIRNGR_SKN AIRNGR_F_SKN\n  ModelSwap = AIRNGR_SKN SK0005_SKN\nEnd\n" );
+	CHECK( loadIni( TEST_INI ) );
+	CHECK_STR( TankSkin_replacementModel( 49, "airngr_skn" ), "SK0005_SKN" );
+	CHECK( TankSkin_replacementModel( 49, "AIRNGR_F_SKN" ) == NULL );
+	CHECK( TankSkin_replacementModel( 50, "AIRNGR_SKN" ) == NULL );
+	writeFile( TEST_INI, "Skin 50\n  Unit = Ranger\n  Model = AIRNGR_SKN\n  ModelSwap = AIRNGR_SKN\nEnd\n" );
+	CHECK( !loadIni( TEST_INI ) );
+	TankSkin_clearTable();
+}
+
+/* Spin and Swing: the drill's bone is a quarter round after a second at 90 degrees a second and stays inside one
+	 turn however long the match; the ball is at its reach a quarter of the way through and back in the middle at the half. */
+TEST(skin_bones_spin_round_and_swing_to_and_fro)
+{
+	CHECK( bootOnce() );
+	TankSkin_clearTable();
+	writeFile( TEST_INI,
+		"Skin 50\n  Unit = Dozer\n  Model = AVCONSTDOZ_A\n  ModelSwap = AVCONSTDOZ_A SK0050\n"
+		"  Spin = SPIN01 90\n  Swing = SWING01 10 4\nEnd\n" );
+	CHECK( loadIni( TEST_INI ) );
+	const std::vector<TankSkinMotion> &motions = TankSkin_motions( 50 );
+	CHECK_EQ( (Int)motions.size(), 2 );
+	CHECK_STR( motions[0].bone.str(), "SPIN01" );
+	CHECK( fabsf( TankSkin_motionAngle( motions[0], 1000 ) - PI / 2.0f ) < 0.001f );
+	CHECK( fabsf( TankSkin_motionAngle( motions[0], 4001000 ) - PI / 2.0f ) < 0.001f );
+	CHECK( fabsf( TankSkin_motionAngle( motions[1], 1000 ) - PI / 18.0f ) < 0.001f );
+	CHECK( fabsf( TankSkin_motionAngle( motions[1], 2000 ) ) < 0.001f );
+	CHECK( fabsf( TankSkin_motionAngle( motions[1], 3000 ) + PI / 18.0f ) < 0.001f );
+	CHECK( TankSkin_motions( 51 ).empty() );
+	writeFile( TEST_INI, "Skin 51\n  Unit = Dozer\n  Model = AVCONSTDOZ_A\n  ModelSwap = AVCONSTDOZ_A SK0053\n  Swing = SWING01 10 0\nEnd\n" );
+	CHECK( !loadIni( TEST_INI ) );
+	TankSkin_clearTable();
+}
+
 /* Classic Graphics shuts every Reforged archive, HD Textures off the base art and Detailed Models off the
 	 model batches.  ReforgedSkins.big holds only the online skins' sheets, a Classic and a Reforged copy
 	 each, and no model, so every combination mounts it: the Classic gold would never load otherwise.

@@ -46,6 +46,10 @@ SkinLoadout TankSkin_wearing( SkinLoadout loadout, const AsciiString &unit, Tank
 	* out another way. */
 const char *TankSkin_replacementSheet( Int id, const char *sheet, const char *modelName = NULL );
 
+/** The model skin `id` draws in place of `modelName` (ModelSwap, case ignored), NULL for none.  It moves on the
+	* same skeleton and has the same parts; the unit's bones are always read off its own model. */
+const char *TankSkin_replacementModel( Int id, const char *modelName );
+
 /// ",K1.2.3" for a loadout, nothing for an empty one; the dots keep it short for the LAN packet
 AsciiString TankSkin_slotField( SkinLoadout loadout );
 /// back from "K1.2.3"; NULL, empty, anything else and ids past TANK_SKIN_MAX_ID read as nothing
@@ -118,6 +122,18 @@ struct TankSkinTrail
 };
 /// skin `id`'s trails, none for an id the table lacks
 const std::vector<TankSkinTrail> &TankSkin_trails( Int id );
+/** A bone of a skin's own model that turns by itself around its x axis: round and round (Spin), or to and fro
+	* (Swing).  Only the picture moves, on the drawing's clock. */
+struct TankSkinMotion
+{
+	AsciiString bone;
+	Real reach;													///< how far a swing goes to each side in radians, 0 for a spin
+	Real rate;													///< a spin's turn, or a swing's phase, in radians a second
+};
+/// skin `id`'s moving bones, none for an id the table lacks
+const std::vector<TankSkinMotion> &TankSkin_motions( Int id );
+/// how far that bone is turned at that time, in radians
+Real TankSkin_motionAngle( const TankSkinMotion &motion, UnsignedInt milliseconds );
 /// the model's parts skin `id` hides, its own painted flame (Hide)
 const std::vector<AsciiString> &TankSkin_hiddenParts( Int id );
 /// the particle system skin `id` lights in the place of that one (Particle), NULL for none

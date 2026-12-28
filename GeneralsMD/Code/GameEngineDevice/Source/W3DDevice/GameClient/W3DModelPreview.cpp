@@ -1051,6 +1051,13 @@ void turnTurrets(const PreviewModel &model, Int seed, Real seconds, float rest, 
 	}
 }
 
+/// the bones the worn skin's model turns by itself, where they are at seconds
+void turnSkinBones(const PreviewModel &model, Real seconds)
+{
+	for (size_t p = 0; p < model.parts.size(); ++p)
+		W3DAssetManager::moveSkinBones(model.parts[p], model.skin, (UnsignedInt)(seconds * MSEC_PER_SECOND));
+}
+
 /// a model's looping animations where a match's pace has them at seconds: WW3D's own clock stands still while a map
 /// loads.  Each seed is elsewhere in the loop, or two of a kind side by side would move as one
 void runLoops(const PreviewModel &model, Int seed, Real seconds)
@@ -1479,6 +1486,7 @@ Bool W3DDisplay::drawShowcase( Int stage, std::vector< ShowcaseUnit > &units, co
 		const Int seed = stage * LOAD_SHOWCASE_MOST + (Int)i;
 		turnTurrets( s.units[i].model, seed * MAX_TURRETS, seconds, 0.0f, 1.0f );
 		runLoops( s.units[i].model, seed, seconds );
+		turnSkinBones( s.units[i].model, seconds );
 	}
 
 	s_show.scene->casters.push_back( s_show.ground );
@@ -2258,6 +2266,7 @@ void poseStageUnit(UnitStage &s, const Matrix3D &place, double travelled, float 
 	runGear(s, travelled);
 	placeModel(s.unit, place);
 	turnTurrets(s.unit, 0, seconds, STAGE_TURRET_REST + aside, reach);
+	turnSkinBones(s.unit, seconds);
 	if (s.riderBone > 0)
 	{
 		placeModel(s.rider, s.unit.parts[s.riderPart]->Get_Bone_Transform(s.riderBone));

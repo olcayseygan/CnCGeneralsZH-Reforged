@@ -2658,8 +2658,10 @@ void W3DModelDraw::doDrawModule(const Matrix3D* transformMtx)
 		updateRagdoll();
 
 	handleClientTurretPositioning();
+	if (m_renderObject)
+		W3DAssetManager::moveSkinBones(m_renderObject, m_skin, WW3D::Get_Sync_Time());
 	recalcBonesForClientParticleSystems();
-  
+
   const W3DModelDrawModuleData *modData = getW3DModelDrawModuleData();
   if ( modData->m_particlesAttachedToAnimatedBones )
     updateBonesForClientParticleSystems();// LORENZEN ADDED THIS
@@ -4419,8 +4421,9 @@ void W3DModelDraw::setModelState(const ModelConditionInfo* newState)
 		//BONEPOS_DUMPREAL(draw->getScale());
 
 		// inside a tick never the live model, as getPristineBonePositionsForConditionState asks: the render
-		// may be posing it beside the tick, and its captured turret bones would go into the shared cache
-		newState->validateStuff(TheGameLogic->isInGameLogicUpdate() ? NULL : m_renderObject, draw->getScale(),
+		// may be posing it beside the tick, and its captured turret bones would go into the shared cache; nor
+		// a skin's model, which one player wears and the cache keeps for all
+		newState->validateStuff((TheGameLogic->isInGameLogicUpdate() || m_skin != 0) ? NULL : m_renderObject, draw->getScale(),
 			getW3DModelDrawModuleData()->m_extraPublicBones);
 		// ensure that any muzzle flashes from the *new* state, start out hidden...
 //		hideAllMuzzleFlashes(newState, m_renderObject);//moved to above
@@ -4563,7 +4566,7 @@ void W3DModelDraw::setModelState(const ModelConditionInfo* newState)
 		//BONEPOS_DUMPREAL(getDrawable()->getScale());
 
 		// nor while a ragdoll holds its bones: captured bones in the shared cache would reach logic
-		newState->validateStuff((TheGameLogic->isInGameLogicUpdate() || m_ragdoll) ? NULL : m_renderObject, getDrawable()->getScale(),
+		newState->validateStuff((TheGameLogic->isInGameLogicUpdate() || m_ragdoll || m_skin != 0) ? NULL : m_renderObject, getDrawable()->getScale(),
 			getW3DModelDrawModuleData()->m_extraPublicBones);	// the live model only outside a tick, as above
 		rebuildWeaponRecoilInfo(newState);
 

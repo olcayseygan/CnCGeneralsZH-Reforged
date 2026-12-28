@@ -25,7 +25,7 @@ namespace
 		std::vector<AsciiString> models;	///< the models it is drawn on, empty for all of the skin's
 	};
 
-	struct ParticleSwap
+	struct NameSwap
 	{
 		AsciiString from, to;
 	};
@@ -50,8 +50,10 @@ namespace
 		std::vector<AsciiString> models;		///< the models it dresses, damaged states included; a fire's may be empty, for every building
 		std::vector<SheetSwap> sheets;
 		std::vector<TankSkinGlow> glows;		///< what it lights at night
-		std::vector<ParticleSwap> particles;
+		std::vector<NameSwap> modelSwaps;	///< a model of its own in the place of one of the unit's
+		std::vector<NameSwap> particles;
 		std::vector<TankSkinTrail> trails;
+		std::vector<TankSkinMotion> motions;
 		std::vector<AsciiString> hidden;		///< the model's own parts it puts out
 		std::vector<AsciiString> buttons;	///< the command buttons of the ability it dresses, the menus' own first
 		std::vector<AsciiString> weapons;	///< the weapons whose shots and hits burn in its tint
@@ -59,7 +61,7 @@ namespace
 		RGBColor core;										///< what an upgraded flame burns inside the tint
 		std::vector<AsciiString> upgraded;	///< the systems and stream sheets of that flame
 
-		Bool changesSomething() const { return !( sheets.empty() && glows.empty() && particles.empty() && trails.empty() ); }
+		Bool changesSomething() const { return !( sheets.empty() && modelSwaps.empty() && glows.empty() && particles.empty() && trails.empty() ); }
 		Bool hasTint() const { return tint.red + tint.green + tint.blue > 0.0f; }
 	};
 
@@ -82,14 +84,23 @@ namespace
 		( (std::vector<SheetSwap> *)store )->push_back( swap );
 	}
 
+	/// ModelSwap = <model> <drawn in its place>
+	void parseModelSwap( INI *ini, void * /*instance*/, void *store, const void * /*userData*/ )
+	{
+		NameSwap swap;
+		swap.from = ini->getNextToken();
+		swap.to = ini->getNextToken();
+		( (std::vector<NameSwap> *)store )->push_back( swap );
+	}
+
 	/// Particle = <system> [lit in its place]: the system itself in the skin's Tint when it names no other
 	void parseParticleSwap( INI *ini, void * /*instance*/, void *store, const void * /*userData*/ )
 	{
-		ParticleSwap swap;
+		NameSwap swap;
 		swap.from = ini->getNextToken();
 		const char *inItsPlace = ini->getNextTokenOrNull();
 		swap.to = inItsPlace ? AsciiString( inItsPlace ) : swap.from;
-		( (std::vector<ParticleSwap> *)store )->push_back( swap );
+		( (std::vector<NameSwap> *)store )->push_back( swap );
 	}
 
 	/// Trail = <bone> <system>
@@ -99,6 +110,32 @@ namespace
 		trail.bone = ini->getNextToken();
 		trail.particles = ini->getNextToken();
 		( (std::vector<TankSkinTrail> *)store )->push_back( trail );
+	}
+
+	/// Spin = <bone> <degrees a second>
+	void parseSpin( INI *ini, void *instance, void *store, const void *userData )
+	{
+		TankSkinMotion spin;
+		spin.bone = ini->getNextToken();
+		spin.reach = 0.0f;
+		INI::parseAngleReal( ini, instance, &spin.rate, userData );
+		( (std::vector<TankSkinMotion> *)store )->push_back( spin );
+	}
+
+	/// Swing = <bone> <degrees to each side> <seconds there and back>
+	void parseSwing( INI *ini, void *instance, void *store, const void *userData )
+	{
+		TankSkinMotion swing;
+		swing.bone = ini->getNextToken();
+		INI::parseAngleReal( ini, instance, &swing.reach, userData );
+		const Real seconds = INI::scanReal( ini->getNextToken() );
+		if( swing.reach <= 0.0f || seconds <= 0.0f )
+		{
+			DEBUG_LOG(( "Swing of bone %s goes %g radians in %g seconds, wanted both above 0\n", swing.bone.str(), swing.reach, seconds ));
+			throw INI_INVALID_DATA;
+		}
+		swing.rate = 2.0f * PI / seconds;
+		( (std::vector<TankSkinMotion> *)store )->push_back( swing );
 	}
 
 	/// Core = <colour> <system or stream sheet> ...
@@ -158,9 +195,12 @@ namespace
 		{ "PassLevel",	INI::parseInt,											NULL, offsetof( SkinDef, passLevel ) },
 		{ "Model",		INI::parseAsciiStringVectorAppend,	NULL, offsetof( SkinDef, models ) },
 		{ "Texture",	parseSheetSwap,											NULL, offsetof( SkinDef, sheets ) },
+		{ "ModelSwap",	parseModelSwap,											NULL, offsetof( SkinDef, modelSwaps ) },
 		{ "NightGlow",	parseNightGlow,											NULL, offsetof( SkinDef, glows ) },
 		{ "Particle",	parseParticleSwap,									NULL, offsetof( SkinDef, particles ) },
 		{ "Trail",		parseTrail,													NULL, offsetof( SkinDef, trails ) },
+		{ "Spin",			parseSpin,													NULL, offsetof( SkinDef, motions ) },
+		{ "Swing",		parseSwing,													NULL, offsetof( SkinDef, motions ) },
 		{ "Hide",			INI::parseAsciiStringVectorAppend,	NULL, offsetof( SkinDef, hidden ) },
 		{ "Button",		INI::parseAsciiStringVectorAppend,	NULL, offsetof( SkinDef, buttons ) },
 		{ "Weapon",		INI::parseAsciiStringVectorAppend,	NULL, offsetof( SkinDef, weapons ) },
@@ -330,6 +370,20 @@ const std::vector<TankSkinTrail> &TankSkin_trails( Int id )
 	static const std::vector<TankSkinTrail> NONE;
 	const SkinDef *skin = findSkin( id );
 	return skin ? skin->trails : NONE;
+}
+
+const std::vector<TankSkinMotion> &TankSkin_motions( Int id )
+{
+	static const std::vector<TankSkinMotion> NONE;
+	const SkinDef *skin = findSkin( id );
+	return skin ? skin->motions : NONE;
+}
+
+Real TankSkin_motionAngle( const TankSkinMotion &motion, UnsignedInt milliseconds )
+{
+	const double SECONDS_PER_MILLISECOND = 0.001;
+	const double phase = fmod( motion.rate * ( milliseconds * SECONDS_PER_MILLISECOND ), 2.0 * PI );
+	return (Real)( motion.reach > 0.0f ? motion.reach * sin( phase ) : phase );
 }
 
 const std::vector<AsciiString> &TankSkin_hiddenParts( Int id )
@@ -503,6 +557,15 @@ const char *TankSkin_replacementSheet( Int id, const char *sheet, const char *mo
 			return swap.to.str();
 	}
 	return onAnyModel;
+}
+
+const char *TankSkin_replacementModel( Int id, const char *modelName )
+{
+	const SkinDef *skin = findSkin( id );
+	for( size_t i = 0; skin && i < skin->modelSwaps.size(); ++i )
+		if( skin->modelSwaps[i].from.compareNoCase( modelName ) == 0 )
+			return skin->modelSwaps[i].to.str();
+	return NULL;
 }
 
 AsciiString TankSkin_slotField( SkinLoadout loadout )

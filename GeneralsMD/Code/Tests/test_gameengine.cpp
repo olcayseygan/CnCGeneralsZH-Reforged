@@ -15737,6 +15737,21 @@ TEST(direct_strike_bot_plan_follows_the_rating_and_looks_for_room_from_the_middl
 	CHECK( !DirectStrikeBot_wantsTier( easy, DIRECTSTRIKE_TRACK_TECH, 2, 11 ) );
 	CHECK( DirectStrikeBot_wantsTier( easy, DIRECTSTRIKE_TRACK_TECH, 2, 12 ) );
 	CHECK( !DirectStrikeBot_wantsTier( easy, DIRECTSTRIKE_TRACK_TECH, 3, 100 ) );
+
+	// one turn for a rank or an upgrade in every second tick, at every pace of deciding; Easy has none
+	const DirectStrikeBotPlan *const buyers[] = { &easy, &medium, &hard, &between, &brutal, &past };
+	for( Int b = 0; b < (Int)( sizeof( buyers ) / sizeof( buyers[ 0 ] ) ); ++b )
+		for( UnsignedInt tick = 1; tick < 20; ++tick )
+		{
+			const UnsignedInt tickFrame = DIRECTSTRIKE_FIRST_TICK_FRAMES + ( tick - 1 ) * DIRECTSTRIKE_TICK_FRAMES;
+			Int turns = 0;
+			// the frame a tick is turned on is decided on before it, so its first decision comes after
+			for( UnsignedInt now = tickFrame + 1; now <= tickFrame + DIRECTSTRIKE_TICK_FRAMES; ++now )
+				if( now % buyers[ b ]->stepFrames == 0 && DirectStrikeBot_isExtrasTurn( *buyers[ b ], tick, tickFrame, now ) )
+					++turns;
+			const Bool due = buyers[ b ] != &easy && tick % 2 == 0 && (Real)tick >= buyers[ b ]->extrasTick;
+			CHECK_EQ( turns, due ? 1 : 0 );
+		}
 	CHECK( !DirectStrikeBot_wantsTier( medium, DIRECTSTRIKE_TRACK_TECH, 2, 3 ) );
 	CHECK( DirectStrikeBot_wantsTier( medium, DIRECTSTRIKE_TRACK_TECH, 2, 4 ) );
 	CHECK( !DirectStrikeBot_wantsTier( brutal, DIRECTSTRIKE_TRACK_INCOME, 5, 100 ) );

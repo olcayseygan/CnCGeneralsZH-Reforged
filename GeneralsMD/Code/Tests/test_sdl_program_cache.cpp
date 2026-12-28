@@ -37,6 +37,7 @@
 #include "engineshader.h"
 #include "Platform/EngineShaderName.h"
 #include "Platform/WaterPerformanceSettings.h"
+#include "Platform/WaterGridWave.h"
 
 #include <SDL3/SDL.h>
 
@@ -295,6 +296,12 @@ int main()
     }
     CHECK(cache.Programs_Built()==builtProviders);
     printf("sdl_program_cache_selfcheck: ordinary/clean water vertex and pixel providers remain distinct and are reused\n");
+
+	waterVertex.FVF = WaterGridWave::Format;
+	const SdlProgram &gridVS = cache.Water_Grid_Vertex_Program(waterVertex);
+	CHECK(gridVS.Shader && gridVS.SamplerSlots == 0 && gridVS.UniformBuffers == 2);
+	const unsigned builtGrid = cache.Programs_Built();
+	CHECK(&cache.Water_Grid_Vertex_Program(waterVertex) == &gridVS && cache.Programs_Built() == builtGrid);
 
 	check_shore_program_canonical_cache(cache);
 

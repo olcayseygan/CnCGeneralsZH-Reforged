@@ -50,6 +50,7 @@
 #include "Platform/RenderParticles.h"
 #include "Platform/D3D9Posix.h"
 #include "Platform/WaterShoreOverlay.h"
+#include "Platform/WaterGridWave.h"
 #include "Platform/WaterCleanPrecompute.h"
 #include "Platform/WaterHullVisualLayout.h"
 #include <memory>
@@ -426,6 +427,11 @@ public:
 
 	bool Clean_Water_Bind(const WaterCleanPrecompute::Atlas *atlas);
 	void Clean_Water_Clear();
+	bool Grid_Waves_Available() const;
+	void Grid_Wave(const WaterGridWave::Parameters *parameters);
+	bool Grid_Wave_Ready();
+	void Cpu_Water_Patch(bool active) { CpuPatchActive = active; }
+	void Refuse_Next_Grid_Wave_For_Test() { GridWaveRefusalForTest = true; }
 
 protected:
 	struct SunCapture;
@@ -497,6 +503,7 @@ protected:
 		unsigned int StartIndex;
 		const void *UserVertices;		///< DrawPrimitiveUP's
 		unsigned int UserStride;
+		bool Probe;						///< makes the programs and pipeline, then stops
 	};
 	/// Records a fixed-function draw on the GPU: the state resolved, the GPU copies brought up to date, and
 	/// what can still change staged.  Headless, nothing.
@@ -546,6 +553,11 @@ protected:
 	PosixDirect3D9 *Adapter;			///< held, as D3D9's device holds its IDirect3D9
 	bool CleanWaterRefused = false; // optional-provider failure latch until map/option invalidation
 	bool CleanWaterActive=false;
+	bool GridWaveActive = false;
+	bool CpuPatchActive = false;
+	bool GridWaveRefusalForTest = false;
+	WaterGridWave::Parameters GridWave = {};
+	WaterGridWave::DrawStats GridWaveStats;
 	float CleanAtlasInfo[4]={},CleanAtlasOrigin[4]={};
 	SdlGpuFrame *Gpu;					///< the SDL3 GPU frame, with a window only
 	SdlProgramCache *Programs;			///< the draw's caches and GPU copies, with the frame

@@ -45,6 +45,7 @@
 #include "Platform/RenderEffects.h"
 #include "../Libraries/Source/WWVegas/WW3D2/ffshader.h"
 #include "Platform/EngineShaderName.h"
+#include "Platform/WaterGridWave.h"
 
 #include <SDL3/SDL.h>
 
@@ -164,6 +165,80 @@ static void check_transformed(PosixDevice9 *device)
 	CHECK_PIXEL(16, 16, GREEN);
 	CHECK_PIXEL(2, 2, BLUE);
 	CHECK_PIXEL(29, 29, BLUE);
+}
+
+// The rest heights cancel the expected wave, so the displaced top edge lands on clip y 0. At 500 clip units
+// a world unit, the two rows either side of it allow the GPU's sum 0.00025 world units.
+static void check_grid_waves(PosixDevice9 *device)
+{
+	CHECK(PosixWaterGridWavesAvailable(device) == (strcmp(SDL_GetGPUDeviceDriver(device->Get_Gpu()->Device()), "vulkan") == 0));
+	D3DMATRIX saved, projection;
+	device->GetTransform(D3DTS_PROJECTION, &saved);
+	memset(&projection, 0, sizeof(projection));
+	projection._21 = 0.005f;
+	projection._32 = 500.0f;
+	projection._43 = 0.5f;
+	projection._44 = 1.0f;
+	device->SetRenderState(D3DRS_CULLMODE, D3DCULL_NONE);
+	for (float river : { 0.0f, 1.0f }) for (float seconds : { 0.0f, 41.7f, 3600.0f }) for (float morph : { 0.0f, 0.37f, 1.0f }) {
+		const WaterGridWave::Parameters parameters = { seconds, 0.8f, morph, river };
+		WaterGridWave::Vertex corners[4];
+		memset(corners, 0, sizeof(corners));
+		for (int i = 0; i < 4; ++i) {
+			WaterGridWave::Vertex &v = corners[i];
+			v.x = 1234.5f;
+			v.y = (i & 1) ? 100.0f : -100.0f;
+			v.diffuse = RED;
+			if (i >= 2) {
+				v.z = -0.02f;
+				continue;
+			}
+			v.damping = 0.9f;
+			v.coarse = 1.0f;
+			v.offshore = river > 0.5f ? 0.0f : 0.4f;
+			v.firstOffshore = river > 0.5f ? 0.0f : 1.0f;
+			v.first[0] = v.x - 3; v.first[1] = v.y - 2; v.first[3] = 0.7f;
+			v.second[0] = v.x + 3; v.second[1] = v.y + 2; v.second[3] = 1.0f;
+			const float height = WaterGridWave::Shade(v, parameters).position.z;
+			v.z = v.first[2] = v.second[2] = -height;
+		}
+		const WaterGridWave::Vertex list[6] = { corners[0], corners[1], corners[2], corners[1], corners[3], corners[2] };
+		begin(device, BLUE);
+		device->SetTransform(D3DTS_PROJECTION, &projection);
+		device->SetFVF(WaterGridWave::Format);
+		PosixWaterGridWave(device, &parameters);
+		CHECK(device->DrawPrimitiveUP(D3DPT_TRIANGLELIST, 2, list, sizeof(list[0])) == D3D_OK);
+		PosixWaterGridWave(device, NULL);
+		read_back(device);
+		for (unsigned x : { 10u, 16u, 22u }) {
+			CHECK_PIXEL(x, 13, BLUE);
+			CHECK_PIXEL(x, 18, RED);
+			CHECK_PIXEL(x, 28, RED);
+		}
+	}
+	device->SetTransform(D3DTS_PROJECTION, &saved);
+	device->SetRenderState(D3DRS_CULLMODE, D3DCULL_CCW);
+}
+
+// The water code asks before its first fill, so a refusal has to be known with nothing drawn.
+static void check_grid_wave_refusal(PosixDevice9 *device)
+{
+	if (!PosixWaterGridWavesAvailable(device)) return;
+	const WaterGridWave::Parameters parameters = { 1.0f, 1.0f, 0.0f, 0.0f };
+	begin(device, BLUE);
+	device->SetFVF(WaterGridWave::Format);
+	PosixWaterGridWave(device, &parameters);
+	CHECK(PosixWaterGridWaveReady(device));
+	CHECK(PosixWaterGridWavesAvailable(device));
+	const std::map<std::string, unsigned int> refused = device->Draw_Refusals();
+	device->Refuse_Next_Grid_Wave_For_Test();
+	CHECK(!PosixWaterGridWaveReady(device));
+	CHECK(!PosixWaterGridWavesAvailable(device));
+	CHECK(!PosixWaterGridWaveReady(device));
+	CHECK(device->Draw_Refusals() == refused);
+	PosixWaterGridWave(device, NULL);
+	read_back(device);
+	CHECK_PIXEL(16, 16, BLUE);
 }
 
 static IDirect3DTexture9 *make_texture(PosixDevice9 *device, unsigned w, unsigned h, D3DFORMAT format, const void *bytes,
@@ -1576,6 +1651,8 @@ int main()
 	CHECK(RenderEffects::WorldEffectsAvailable(device));
 	check_half_pixel_and_winding(device);
 	check_transformed(device);
+	check_grid_waves(device);
+	check_grid_wave_refusal(device);
 	check_textures(device);
 	check_fans_and_buffers(device);
 	check_min_vertex(device);

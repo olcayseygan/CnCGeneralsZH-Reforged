@@ -72,6 +72,8 @@ public:
 	const SdlProgram &Vertex_Program(const VertexPipelineDescription &description);
 	/// Water-only GPU displacement, retaining the generated transform/fog/shroud path.
 	const SdlProgram &Water_Vertex_Program(const VertexPipelineDescription &description, bool waveHeading = false, bool cleanWater = false);
+	/// The water grid whose waves the vertex shader sums (WaterGridWave.h).
+	const SdlProgram &Water_Grid_Vertex_Program(const VertexPipelineDescription &description);
 	const SdlProgram &Pixel_Program(const CombinerDescription &description);
 	const SdlProgram &Sun_Pixel_Program(const CombinerDescription &description, int engine);
 	const SdlProgram &Shore_Pixel_Program(const CombinerDescription &description);
@@ -110,7 +112,7 @@ private:
 		size_t Entries = 0;
 	};
 	ByBytes VertexByBytes, PixelByBytes, EngineVertexByBytes, EnginePixelByBytes, SunPixelByBytes, WaterVertexByBytes,
-		ShorePixelByBytes;
+		WaterGridVertexByBytes, ShorePixelByBytes;
 
 	SDL_GPUDevice *Device;
 	std::map<std::string, SdlProgram> VertexPrograms;

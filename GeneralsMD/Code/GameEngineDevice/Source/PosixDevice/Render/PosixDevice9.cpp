@@ -196,6 +196,7 @@ PosixDevice9::~PosixDevice9()
 		for (std::map<std::string, unsigned int>::const_iterator it = EngineProgramDraws.begin(); it != EngineProgramDraws.end(); ++it) {
 			fprintf(stderr, "PosixDevice9:   drawn with the engine's %s: %u\n", it->first.c_str(), it->second);
 		}
+		fputs(GridWaveStats.Report().c_str(), stderr);
 		Capture_Report();
 		Timing_Report();
 	}

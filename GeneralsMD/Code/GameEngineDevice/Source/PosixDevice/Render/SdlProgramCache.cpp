@@ -26,6 +26,7 @@
 #include "ffvertex.h"
 #include "sdl3target.h"
 #include "Platform/WaterFftSampling.h"
+#include "Platform/WaterGridWave.h"
 #include "Platform/WaterPerformanceSettings.h"
 #include "Platform/WaterShoreOverlay.h"
 
@@ -243,6 +244,29 @@ const SdlProgram &SdlProgramCache::Water_Vertex_Program(const VertexPipelineDesc
 		&& WaterFftSampling::WrapVertex(hlsl,true,waveHeading,cleanWater) && SDL3_Shader_Retarget(hlsl, true);
 	const SdlProgram &made = Make(VertexPrograms, key, generated, hlsl, true);
 	WaterVertexByBytes.Add(&lookup, sizeof(lookup), &VertexPrograms[key]);
+	return made;
+}
+
+const SdlProgram &SdlProgramCache::Water_Grid_Vertex_Program(const VertexPipelineDescription &description)
+{
+	if (SdlProgram *found = WaterGridVertexByBytes.Find(&description, sizeof(description))) {
+		++found->Uses;
+		return *found;
+	}
+	const std::string key = "water-grid:" + VertexShader_Key(description);
+	std::map<std::string, SdlProgram>::iterator existing = VertexPrograms.find(key);
+	if (existing != VertexPrograms.end()) {
+		++existing->second.Uses;
+		WaterGridVertexByBytes.Add(&description, sizeof(description), &existing->second);
+		return existing->second;
+	}
+	VertexPipelineDescription fixed = description;
+	fixed.FVF = WaterGridWave::FixedFormat;
+	std::string hlsl;
+	const bool generated = VertexShader_Generate(fixed, VERTEX_SHADER_TARGET_D3D11, hlsl)
+		&& WaterGridWave::WrapVertex(hlsl) && SDL3_Shader_Retarget(hlsl, true);
+	const SdlProgram &made = Make(VertexPrograms, key, generated, hlsl, true);
+	WaterGridVertexByBytes.Add(&description, sizeof(description), &VertexPrograms[key]);
 	return made;
 }
 

@@ -104,7 +104,7 @@ struct SdlRecordedDraw
 	int32_t BaseVertex;
 	uint32_t VertexConstants;			///< offsets into the batch's constant bytes (Constants)
 	uint32_t VertexConstantsSize;
-	uint32_t VertexWaterConstants;		///< water-only b1; aliases this draw's immutable pixel constants
+	uint32_t VertexWaterConstants;		///< water-only b1: this draw's immutable pixel constants, or the grid's waves
 	uint32_t VertexWaterConstantsSize;
 	uint32_t PixelConstants;
 	uint32_t PixelConstantsSize;

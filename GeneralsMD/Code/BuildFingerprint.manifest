@@ -3217,6 +3217,7 @@ Libraries/Include/Platform/WaterFoamParticlePolicy.h
 Libraries/Include/Platform/WaterFoamShading.h
 Libraries/Include/Platform/WaterFoamWindow.h
 Libraries/Include/Platform/WaterGridSampleCache.h
+Libraries/Include/Platform/WaterGridWave.h
 Libraries/Include/Platform/WaterHullContact.h
 Libraries/Include/Platform/WaterHullContactFoam.h
 Libraries/Include/Platform/WaterHullModel.h
@@ -3250,6 +3251,7 @@ Libraries/Include/Platform/WaterWaveCage.h
 Libraries/Include/Platform/WaterWaveCageMesh.h
 Libraries/Include/Platform/WaterWaveCageShader.h
 Libraries/Include/Platform/WaterWaveHeading.h
+Libraries/Include/Platform/WaterWaveSumShader.h
 Libraries/Include/rts/debug.h
 Libraries/Include/rts/profile.h
 Libraries/Lib/.gitignore

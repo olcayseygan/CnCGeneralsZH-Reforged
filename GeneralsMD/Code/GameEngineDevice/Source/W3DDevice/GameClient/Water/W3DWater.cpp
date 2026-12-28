@@ -2558,6 +2558,7 @@ void WaterRenderObjClass::ReleaseResources(void)
 	// CPU terrain/source/history survive texture-only resize; the next update compares real geometry.
 
 	REF_PTR_RELEASE(m_indexBuffer);
+	REF_PTR_RELEASE(m_modernWaveVertices);
 
 	REF_PTR_RELEASE(m_pReflectionTexture);
 	m_reflectionTargetRequestSize = 0;
@@ -5179,6 +5180,42 @@ void WaterRenderObjClass::fillModernGridPatch(VertexFormatXYZNDUV2 *grid, const 
 	});
 }
 
+void WaterRenderObjClass::fillModernGridWavePatch(WaterGridWave::Vertex *grid, const ModernGridPatch &patch)
+{
+	const Int cells = m_modernMeshCells, side = cells + 1;
+	WaterGridSampleCache::Entry *entries = claimModernGridSamples(patch);
+	WaterParallelFor(side, 16, [&](Int j) {
+		for (Int i = 0; i <= cells; ++i) {
+			const ModernGridSample sample = modernGridSample(patch, entries, i, j);
+			grid[j * side + i] = {sample.position.x, sample.position.y, sample.position.z, sample.offshore.height, 0, 0,
+				(UnsignedInt) sample.diffuse, sample.u, sample.v, sample.damping, 0, {0, 0, 0, 0}, {0, 0, 0, 0}};
+		}
+	});
+	if (m_modernMeshMorph <= 0.0f) return;
+	WaterParallelFor(side, 16, [&](Int j) {
+		for (Int i = 0; i <= cells; ++i) {
+			if (((i|j) & 1) == 0) continue;
+			const WaterSurfaceModel::CoarsePair pair = WaterSurfaceModel::CoarsePairForVertex(i, j, cells);
+			const WaterGridWave::Vertex &a = grid[pair.first], &b = grid[pair.second];
+			WaterGridWave::Vertex &v = grid[j * side + i];
+			v.coarse = 1.0f;
+			v.firstOffshore = a.offshore;
+			v.secondOffshore = b.offshore;
+			v.first[0] = a.x;
+			v.first[1] = a.y;
+			v.first[2] = a.z;
+			v.first[3] = a.damping;
+			v.second[0] = b.x;
+			v.second[1] = b.y;
+			v.second[2] = b.z;
+			v.second[3] = b.damping;
+			v.u = WaterSurfaceModel::MorphCoordinate(v.u, a.u, b.u, m_modernMeshMorph);
+			v.v = WaterSurfaceModel::MorphCoordinate(v.v, a.v, b.v, m_modernMeshMorph);
+			v.diffuse = WaterSurfaceModel::MorphColour(v.diffuse, a.diffuse, b.diffuse, m_modernMeshMorph);
+		}
+	});
+}
+
 // Render-only geometry keeps a complete analytic CPU fallback. Projected ocean interiors carry
 // optional FFT displacement metadata in the unlit normal channel; every authored edge retains the
 // same canonical analytic samples regardless of whether the GPU ocean field is available.
@@ -5468,8 +5505,47 @@ void WaterRenderObjClass::drawModernWaterPatch(const Vector3 points[4], Bool riv
 	const Bool waveCage = projected && waveCageAvailable;
 	const ModernGridPatch gridPatch = {points, corners, edges, river, riverStart, riverEnd, oceanContext, diffuse,
 		TheTerrainRenderObject ? TheTerrainRenderObject->getShroud() : NULL};
-	DynamicVBAccessClass vertices(BUFFER_TYPE_DYNAMIC_DX8, dynamic_fvf_type, vertexCount);
-	{
+	Bool vertexWaves = WaterGridWave::UsesVertexWaves(projected, river, m_modernCleanEnabled,
+		PosixWaterGridWavesAvailable(DX8Wrapper::_Get_D3D_Device()));
+	Matrix3D transform(1);
+	DX8Wrapper::Set_Transform(D3DTS_WORLD, transform);
+	if (vertexWaves) {
+		if (m_modernWaveVertices && m_modernWaveVertices->Get_Vertex_Count() < vertexCount) REF_PTR_RELEASE(m_modernWaveVertices);
+		if (!m_modernWaveVertices) m_modernWaveVertices = NEW_REF(DX8VertexBufferClass, (WaterGridWave::Format,
+			(UnsignedShort) vertexCount, DX8VertexBufferClass::USAGE_DYNAMIC));
+		DX8Wrapper::Set_Vertex_Buffer(m_modernWaveVertices);
+	}
+	DX8Wrapper::Set_Texture(0, m_riverTexture);
+	if (river) setupJbaWaterShader();
+	else setupFlatWaterShader(TRUE, waveCage);
+	RenderUInt32 cull;
+	DX8Wrapper::_Get_D3D_Device()->GetRenderState(D3DRS_CULLMODE, &cull);
+	DX8Wrapper::Set_DX8_Render_State(D3DRS_CULLMODE, D3DCULL_NONE);
+	if (TheWaterTransparency->m_additiveBlend) DX8Wrapper::Set_DX8_Render_State(D3DRS_SRCBLEND, D3DBLEND_SRCALPHA);
+	const Bool meshDebug = wireframeForDebug;
+	if (meshDebug) DX8Wrapper::Set_DX8_Render_State(D3DRS_FILLMODE, D3DFILL_WIREFRAME);
+	WaterShoreOverlay::Quad shorePatch;
+	shorePatch.level = points[0].Z;
+	Bool planar = TRUE;
+	for (Int i = 0; i < 4; ++i) {
+		shorePatch.xy[i * 2] = points[i].X;
+		shorePatch.xy[i * 2 + 1] = points[i].Y;
+		planar = planar && points[i].Z == points[0].Z;
+	}
+	PosixWaterShorePatch(DX8Wrapper::_Get_D3D_Device(), !river && !meshDebug && planar ? &shorePatch : NULL);
+	const WaterGridWave::Parameters waves = {m_modernWaveTime, m_modernWindGain, m_modernMeshMorph, river ? 1.0f : 0.0f};
+	PosixWaterGridWave(DX8Wrapper::_Get_D3D_Device(), vertexWaves ? &waves : NULL);
+	if (vertexWaves) {
+		DX8Wrapper::Apply_Render_State_Changes();
+		// Asked before the fill, so a refusal costs no draw.
+		vertexWaves = PosixWaterGridWaveReady(DX8Wrapper::_Get_D3D_Device());
+	}
+	DynamicVBAccessClass vertices(BUFFER_TYPE_DYNAMIC_DX8, dynamic_fvf_type, vertexWaves ? 0 : vertexCount);
+	if (vertexWaves) {
+		DX8Wrapper::Set_Vertex_Buffer(NULL);
+		VertexBufferClass::WriteLockClass lock(m_modernWaveVertices, D3DLOCK_DISCARD);
+		fillModernGridWavePatch((WaterGridWave::Vertex *) lock.Get_Vertex_Array(), gridPatch);
+	} else {
 		DynamicVBAccessClass::WriteLockClass lock(&vertices);
 		VertexFormatXYZNDUV2 *grid = lock.Get_Formatted_Vertex_Array();
 		if (projected) {
@@ -5627,27 +5703,9 @@ void WaterRenderObjClass::drawModernWaterPatch(const Vector3 points[4], Bool riv
 		}
 	}
 
-	Matrix3D transform(1);
-	DX8Wrapper::Set_Transform(D3DTS_WORLD, transform);
-	DX8Wrapper::Set_Vertex_Buffer(vertices);
-	DX8Wrapper::Set_Texture(0, m_riverTexture);
-	if (river) setupJbaWaterShader();
-	else setupFlatWaterShader(TRUE, waveCage);
-	RenderUInt32 cull;
-	DX8Wrapper::_Get_D3D_Device()->GetRenderState(D3DRS_CULLMODE, &cull);
-	DX8Wrapper::Set_DX8_Render_State(D3DRS_CULLMODE, D3DCULL_NONE);
-	if (TheWaterTransparency->m_additiveBlend) DX8Wrapper::Set_DX8_Render_State(D3DRS_SRCBLEND, D3DBLEND_SRCALPHA);
-	const Bool meshDebug = wireframeForDebug;
-	if (meshDebug) DX8Wrapper::Set_DX8_Render_State(D3DRS_FILLMODE, D3DFILL_WIREFRAME);
-	WaterShoreOverlay::Quad shorePatch;
-	shorePatch.level = points[0].Z;
-	Bool planar = TRUE;
-	for (Int i = 0; i < 4; ++i) {
-		shorePatch.xy[i * 2] = points[i].X;
-		shorePatch.xy[i * 2 + 1] = points[i].Y;
-		planar = planar && points[i].Z == points[0].Z;
-	}
-	PosixWaterShorePatch(DX8Wrapper::_Get_D3D_Device(), !river && !meshDebug && planar ? &shorePatch : NULL);
+	if (vertexWaves) DX8Wrapper::Set_Vertex_Buffer(m_modernWaveVertices);
+	else DX8Wrapper::Set_Vertex_Buffer(vertices);
+	PosixWaterCpuPatch(DX8Wrapper::_Get_D3D_Device(), !vertexWaves);
 	// Legacy dynamic index buffers store their count in 16 bits. Keep a shared vertex grid and
 	// submit bounded row batches; even a 128-cell ocean patch cannot truncate its index count.
 	if (projected) {
@@ -5683,6 +5741,8 @@ void WaterRenderObjClass::drawModernWaterPatch(const Vector3 points[4], Bool riv
 			DX8Wrapper::Draw_Triangles(0, triangles, 0, vertexCount);
 		}
 	}
+	PosixWaterGridWave(DX8Wrapper::_Get_D3D_Device(), NULL);
+	PosixWaterCpuPatch(DX8Wrapper::_Get_D3D_Device(), false);
 	PosixWaterShorePatch(DX8Wrapper::_Get_D3D_Device(), NULL);
 	if (meshDebug) DX8Wrapper::Set_DX8_Render_State(D3DRS_FILLMODE, D3DFILL_SOLID);
 	// Legacy water particles can be replaced only after this view has submitted the

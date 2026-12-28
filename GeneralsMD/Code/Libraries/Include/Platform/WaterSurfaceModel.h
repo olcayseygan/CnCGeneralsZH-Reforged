@@ -44,6 +44,19 @@
 
 #define WATER_RIVER_CREST (0.13f*2.0f)
 #define WATER_RIVER_SLOPE 0.26f
+#define WATER_OCEAN_CREST 0.16f
+#define WATER_WARP0_KX 0.0241f
+#define WATER_WARP0_KY 0.0157f
+#define WATER_WARP0_OMEGA 0.23f
+#define WATER_WARP0_PHASE 0.4f
+#define WATER_WARP1_KX (-0.0173f)
+#define WATER_WARP1_KY 0.0299f
+#define WATER_WARP1_OMEGA 0.19f
+#define WATER_WARP1_PHASE 2.1f
+#define WATER_WARP_X 5.0f
+#define WATER_WARP_Y 4.0f
+#define WATER_ENVELOPE_BASE 0.86f
+#define WATER_ENVELOPE_DEPTH 0.14f
 
 namespace WaterSurfaceModel {
 // Darwin sinf and the combined sin/cos routine can round differently. Use the
@@ -203,39 +216,39 @@ struct OceanSurface { float height,dx,dy,laplacian; };
 // The height-only evaluator retains the full model's warp and envelope arithmetic.
 struct OceanWarp { float q0,q1,s0,s1,px,py; };
 inline OceanWarp OceanWarpAt(float x,float y,float seconds) {
-    const float q0=x*0.0241f+y*0.0157f-seconds*0.23f+0.4f;
-    const float q1=x*-0.0173f+y*0.0299f-seconds*0.19f+2.1f;
+    const float q0=x*WATER_WARP0_KX+y*WATER_WARP0_KY-seconds*WATER_WARP0_OMEGA+WATER_WARP0_PHASE;
+    const float q1=x*WATER_WARP1_KX+y*WATER_WARP1_KY-seconds*WATER_WARP1_OMEGA+WATER_WARP1_PHASE;
     float s0,c0,s1,c1; OceanSinCos(q0,s0,c0); OceanSinCos(q1,s1,c1);
-    return {q0,q1,s0,s1,x+5.0f*s0,y+4.0f*s1};
+    return {q0,q1,s0,s1,x+WATER_WARP_X*s0,y+WATER_WARP_Y*s1};
 }
-inline float OceanEnvelope(float s0,float s1) { return 0.86f+0.14f*s0*s1; }
+inline float OceanEnvelope(float s0,float s1) { return WATER_ENVELOPE_BASE+WATER_ENVELOPE_DEPTH*s0*s1; }
 template<bool Curvature,bool Slopes=true,bool SwellOnly=false> inline OceanSurface EvaluateOceanInternal(float x,float y,float seconds) {
-    const float q0=x*0.0241f+y*0.0157f-seconds*0.23f+0.4f;
-    const float q1=x*-0.0173f+y*0.0299f-seconds*0.19f+2.1f;
+    const float q0=x*WATER_WARP0_KX+y*WATER_WARP0_KY-seconds*WATER_WARP0_OMEGA+WATER_WARP0_PHASE;
+    const float q1=x*WATER_WARP1_KX+y*WATER_WARP1_KY-seconds*WATER_WARP1_OMEGA+WATER_WARP1_PHASE;
     float s0,c0,s1,c1; OceanSinCos(q0,s0,c0); OceanSinCos(q1,s1,c1);
-    const float px=x+5.0f*s0,py=y+4.0f*s1;
-    const float xx=1.0f+5.0f*c0*0.0241f,xy=5.0f*c0*0.0157f;
-    const float yx=4.0f*c1*-0.0173f,yy=1.0f+4.0f*c1*0.0299f;
-    const float q0Length2=0.0241f*0.0241f+0.0157f*0.0157f;
-    const float q1Length2=0.0173f*0.0173f+0.0299f*0.0299f;
-    const float qDot=0.0241f*-0.0173f+0.0157f*0.0299f;
-    const float lapX=-5.0f*s0*q0Length2,lapY=-4.0f*s1*q1Length2;
+    const float px=x+WATER_WARP_X*s0,py=y+WATER_WARP_Y*s1;
+    const float xx=1.0f+WATER_WARP_X*c0*WATER_WARP0_KX,xy=WATER_WARP_X*c0*WATER_WARP0_KY;
+    const float yx=WATER_WARP_Y*c1*WATER_WARP1_KX,yy=1.0f+WATER_WARP_Y*c1*WATER_WARP1_KY;
+    const float q0Length2=WATER_WARP0_KX*WATER_WARP0_KX+WATER_WARP0_KY*WATER_WARP0_KY;
+    const float q1Length2=WATER_WARP1_KX*WATER_WARP1_KX+WATER_WARP1_KY*WATER_WARP1_KY;
+    const float qDot=WATER_WARP0_KX*WATER_WARP1_KX+WATER_WARP0_KY*WATER_WARP1_KY;
+    const float lapX=-WATER_WARP_X*s0*q0Length2,lapY=-WATER_WARP_Y*s1*q1Length2;
     OceanSurface value={0,0,0,0};
 #define WATER_OCEAN_EVAL(kx,ky,amplitude,omega,phase) if (!SwellOnly || kx*kx+ky*ky<0.18f) { \
     const float p=px*kx+py*ky-seconds*omega+phase; \
     float s,c; OceanSinCos(p,s,c); \
-    value.height+=amplitude*(s+0.16f*s*c); \
+    value.height+=amplitude*(s+WATER_OCEAN_CREST*s*c); \
     if (Slopes || Curvature) { \
-        const float derivative=amplitude*(c+0.16f*(c*c-s*s)); \
+        const float derivative=amplitude*(c+WATER_OCEAN_CREST*(c*c-s*s)); \
         const float phaseX=kx*xx+ky*yx,phaseY=kx*xy+ky*yy; \
         value.dx+=derivative*phaseX; value.dy+=derivative*phaseY; \
         if (Curvature) value.laplacian+=amplitude*(-s-0.64f*s*c)*(phaseX*phaseX+phaseY*phaseY)+derivative*(kx*lapX+ky*lapY); } }
     WATER_OCEAN_MODES(WATER_OCEAN_EVAL)
 #undef WATER_OCEAN_EVAL
-    const float envelope=0.86f+0.14f*s0*s1;
-    const float ex=0.14f*(c0*0.0241f*s1+s0*c1*-0.0173f);
-    const float ey=0.14f*(c0*0.0157f*s1+s0*c1*0.0299f);
-    const float lapEnvelope=0.14f*(-s0*s1*(q0Length2+q1Length2)+2.0f*c0*c1*qDot);
+    const float envelope=WATER_ENVELOPE_BASE+WATER_ENVELOPE_DEPTH*s0*s1;
+    const float ex=WATER_ENVELOPE_DEPTH*(c0*WATER_WARP0_KX*s1+s0*c1*WATER_WARP1_KX);
+    const float ey=WATER_ENVELOPE_DEPTH*(c0*WATER_WARP0_KY*s1+s0*c1*WATER_WARP1_KY);
+    const float lapEnvelope=WATER_ENVELOPE_DEPTH*(-s0*s1*(q0Length2+q1Length2)+2.0f*c0*c1*qDot);
     const float laplacian=Curvature ? value.laplacian*envelope+2.0f*(value.dx*ex+value.dy*ey)+value.height*lapEnvelope : 0.0f;
     return {value.height*envelope,Slopes?value.dx*envelope+value.height*ex:0.0f,
         Slopes?value.dy*envelope+value.height*ey:0.0f,laplacian};
@@ -255,13 +268,13 @@ inline Sample EvaluateOcean(float x,float y,float seconds) {
 inline float EvaluateOceanHeight(float x,float y,float seconds) {
     const OceanWarp warp=OceanWarpAt(x,y,seconds);
 #if WATER_HEIGHT_LANES
-    WATER_SUM_MODE_HEIGHTS(WATER_OCEAN_MODES,warp.px,warp.py,seconds,0.16f)
+    WATER_SUM_MODE_HEIGHTS(WATER_OCEAN_MODES,warp.px,warp.py,seconds,WATER_OCEAN_CREST)
 #else
     float height=0;
 #define WATER_OCEAN_HEIGHT_EVAL(kx,ky,amplitude,omega,phase) { \
     const float p=warp.px*kx+warp.py*ky-seconds*omega+phase; \
     float s,c; OceanSinCos(p,s,c); \
-    height+=amplitude*(s+0.16f*s*c); }
+    height+=amplitude*(s+WATER_OCEAN_CREST*s*c); }
     WATER_OCEAN_MODES(WATER_OCEAN_HEIGHT_EVAL)
 #undef WATER_OCEAN_HEIGHT_EVAL
 #endif

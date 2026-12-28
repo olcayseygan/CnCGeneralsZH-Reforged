@@ -95,6 +95,36 @@ bool PosixWaterCleanBind(IDirect3DDevice9 *device,const WaterCleanPrecompute::At
 void PosixWaterCleanClear(IDirect3DDevice9 *device)
 {if(device)static_cast<PosixDevice9*>(device)->Clean_Water_Clear();}
 
+bool PosixDevice9::Grid_Waves_Available() const
+{
+	const char *driver = Gpu ? SDL_GetGPUDeviceDriver(Gpu->Device()) : NULL;
+	return driver && strcmp(driver, "vulkan") == 0 && !GridWaveStats.Latched();
+}
+bool PosixDevice9::Grid_Wave_Ready()
+{
+	if (!Grid_Waves_Available()) return false;
+	DrawCall call;
+	memset(&call, 0, sizeof(call));
+	call.Type = D3DPT_TRIANGLELIST;
+	call.PrimitiveCount = 1;
+	call.Probe = true;
+	Gpu_Draw(call);
+	return !GridWaveStats.Latched();
+}
+void PosixDevice9::Grid_Wave(const WaterGridWave::Parameters *parameters)
+{
+	GridWaveActive = parameters != NULL;
+	if (parameters) GridWave = *parameters;
+}
+bool PosixWaterGridWavesAvailable(IDirect3DDevice9 *device)
+{return device && static_cast<PosixDevice9*>(device)->Grid_Waves_Available();}
+void PosixWaterGridWave(IDirect3DDevice9 *device,const WaterGridWave::Parameters *parameters)
+{if(device)static_cast<PosixDevice9*>(device)->Grid_Wave(parameters);}
+bool PosixWaterGridWaveReady(IDirect3DDevice9 *device)
+{return device && static_cast<PosixDevice9*>(device)->Grid_Wave_Ready();}
+void PosixWaterCpuPatch(IDirect3DDevice9 *device,bool active)
+{if(device)static_cast<PosixDevice9*>(device)->Cpu_Water_Patch(active);}
+
 //-------------------------------------------------------------------------------------------------
 // D3D9's initial state, from its documentation of each state.  A float state holds its float's bits.
 //-------------------------------------------------------------------------------------------------
@@ -1091,7 +1121,8 @@ RenderResult PosixDevice9::Gpu_Draw(const DrawCall &call)
 		CleanWaterRefused=true;clean_water=false;wave_heading=false;fft_water=false;
 	};
 	if(clean_water && !wave_heading)use_cpu_water();
-	const SdlProgram *fft_vertex = fft_water ? &Programs->Water_Vertex_Program(vertex, wave_heading,clean_water) : NULL;
+	const bool grid_waves = GridWaveActive && vertex_engine == ENGINE_SHADER_NONE && FVF == WaterGridWave::Format;
+	const SdlProgram *fft_vertex = fft_water && !grid_waves ? &Programs->Water_Vertex_Program(vertex, wave_heading,clean_water) : NULL;
 	if (fft_vertex && !fft_vertex->Shader && wave_heading) {
 		if(clean_water)use_cpu_water();else wave_heading=false;
 		fft_vertex=fft_water?&Programs->Water_Vertex_Program(vertex,false):NULL;
@@ -1099,7 +1130,9 @@ RenderResult PosixDevice9::Gpu_Draw(const DrawCall &call)
 	if (fft_vertex && fft_vertex->Shader == NULL) {if(clean_water)use_cpu_water();else fft_water=false;}
 	const SdlProgram *vertex_program = vertex_engine != ENGINE_SHADER_NONE
 		? &Programs->Engine_Vertex_Program(vertex_engine)
+		: grid_waves ? &Programs->Water_Grid_Vertex_Program(vertex)
 		: fft_water ? fft_vertex : &Programs->Vertex_Program(vertex);
+	const SdlProgram *grid_program = grid_waves ? vertex_program : NULL;
 	const SdlProgram *pixel_program = SunActive
 		? &Programs->Sun_Pixel_Program(combiner, pixel_engine)
 		: pixel_engine != ENGINE_SHADER_NONE
@@ -1108,7 +1141,7 @@ RenderResult PosixDevice9::Gpu_Draw(const DrawCall &call)
 	const auto retry_without_heading = [&]() {
 		if(!wave_heading)return false;
 		if(clean_water)use_cpu_water();else wave_heading=false;
-		vertex_program=fft_water?&Programs->Water_Vertex_Program(vertex,false):&Programs->Vertex_Program(vertex);
+		if(!grid_waves)vertex_program=fft_water?&Programs->Water_Vertex_Program(vertex,false):&Programs->Vertex_Program(vertex);
 		pixel_program=&Programs->Engine_Pixel_Program(pixel_engine,combiner.PixelPipeline,false);
 		return vertex_program->Shader && pixel_program->Shader;
 	};
@@ -1196,6 +1229,10 @@ RenderResult PosixDevice9::Gpu_Draw(const DrawCall &call)
 		}
 	}
 	if (vertex_program->Shader == NULL || pixel_program->Shader == NULL) {
+		if (grid_waves && vertex_program->Shader == NULL) {
+			GridWaveStats.Refused(vertex_program->Refusal);
+			if (call.Probe) return D3D_OK;
+		}
 		Refuse_Draw(vertex_program->Shader == NULL ? "a vertex program refused" : "a pixel program refused");
 		return D3D_OK;
 	}
@@ -1208,10 +1245,10 @@ RenderResult PosixDevice9::Gpu_Draw(const DrawCall &call)
 		return D3D_OK;
 	}
 	const bool modern_water_pixel=pixel_engine==ENGINE_SHADER_WATER_TRAPEZOID || pixel_engine==ENGINE_SHADER_WATER_RIVER;
-	if(!Sdl_Draw_Uniform_Buffers_Supported(fft_water,modern_water_pixel,
+	if(!Sdl_Draw_Uniform_Buffers_Supported(fft_water || grid_waves,modern_water_pixel,
 		vertex_program->UniformBuffers,pixel_program->UniformBuffers))
 		if (!retry_without_foam()) retry_without_sun("receiver uniform layout");
-	if(!pixel_program->Shader || !Sdl_Draw_Uniform_Buffers_Supported(fft_water,modern_water_pixel,
+	if(!pixel_program->Shader || !Sdl_Draw_Uniform_Buffers_Supported(fft_water || grid_waves,modern_water_pixel,
 		vertex_program->UniformBuffers,pixel_program->UniformBuffers)) {
 		Refuse_Draw("uniform blocks without an explicit draw binding");
 		return D3D_OK;
@@ -1287,7 +1324,7 @@ RenderResult PosixDevice9::Gpu_Draw(const DrawCall &call)
 	memset(&draw, 0, sizeof(draw));
 	draw.Pipeline = ((sprite_fault&4) && (combiner.SoftParticle||combiner.FireLook)) ||
 		((model_fault & 8) && combiner.DrawEffect && !SunActive) || ((team_fault & 8) && combiner.TeamGlow) ||
-		((foam_fault & 4) && classic_foam) ? nullptr :
+		((foam_fault & 4) && classic_foam) || (grid_waves && GridWaveRefusalForTest) ? nullptr :
 		Pipelines->Pipeline(key, combiner.ShadowReceiving && pixel_engine == ENGINE_SHADER_NONE);
 	if (!draw.Pipeline && retry_without_heading()) {
 		if (Sdl_Pipeline_Key(states, call.Type, vertex_program->Shader, pixel_program->Shader, FVF,
@@ -1332,9 +1369,15 @@ RenderResult PosixDevice9::Gpu_Draw(const DrawCall &call)
 	}
 	phases.Mark("pipeline");
 	if (draw.Pipeline == NULL) {
+		if (grid_waves) {
+			GridWaveRefusalForTest = false;
+			GridWaveStats.Refused(refusal);
+			if (call.Probe) return D3D_OK;
+		}
 		Refuse_Draw("the GPU refused a pipeline");
 		return D3D_OK;
 	}
+	if (call.Probe) return D3D_OK;
 
 	// The vertex and index sources.
 	const bool user = call.UserVertices != NULL;
@@ -1710,6 +1753,10 @@ RenderResult PosixDevice9::Gpu_Draw(const DrawCall &call)
 		draw.VertexConstants = Gpu->Constants(0, &vertex_constants, sizeof(vertex_constants));
 		draw.VertexConstantsSize = sizeof(vertex_constants);
 	}
+	if (grid_waves) {
+		draw.VertexWaterConstants = Gpu->Constants(0, &GridWave, sizeof(GridWave), 1);
+		draw.VertexWaterConstantsSize = sizeof(GridWave);
+	}
 	if (pixel_program->UniformBuffers != 0 &&
 		(pixel_engine == ENGINE_SHADER_WATER_TRAPEZOID || pixel_engine == ENGINE_SHADER_WATER_RIVER)) {
 		SdlWaterPixelConstants water;
@@ -1744,7 +1791,7 @@ RenderResult PosixDevice9::Gpu_Draw(const DrawCall &call)
 			draw.PixelConstants = Gpu->Constants(1, &water, sizeof(water));
 			draw.PixelConstantsSize = sizeof(water);
 		}
-		if (fft_water) {
+		if (fft_water && !grid_waves) {
 			// The generated water vertex program reads precisely the same per-draw hulls and
 			// water time as its pixel program. Alias the recorded bytes so a later object's
 			// constants cannot change already queued displacement or its matching normals.
@@ -1863,6 +1910,8 @@ RenderResult PosixDevice9::Gpu_Draw(const DrawCall &call)
 		}
 	}
 	++DrawsRecorded;
+	if (GridWaveActive && FVF == WaterGridWave::Format) GridWaveStats.Count(vertex_program == grid_program);
+	else if (CpuPatchActive) GridWaveStats.CountCpu();
 	if (vertex_engine != ENGINE_SHADER_NONE || pixel_engine != ENGINE_SHADER_NONE) {
 		++EngineProgramDraws[EngineShader_Name((EngineShaderProgram)(vertex_engine != ENGINE_SHADER_NONE
 			? vertex_engine : pixel_engine))];

@@ -53,6 +53,8 @@
 #include "Common/NameKeyGenerator.h"
 #include "GameLogic/WaterGridMotion.h"
 #include "Platform/WaterFoamParticlePolicy.h"
+#include "Platform/WaterWaveSumShader.h"
+#include "Platform/WaterGridWave.h"
 #include <limits>
 
 #include <string>
@@ -4882,6 +4884,7 @@ TEST(water_bow_shoulder_large_hull_scale_cap_support_and_small_boat_identity)
 #include "../GameEngineDevice/Source/PosixDevice/Render/PosixDevice9.h"
 #include "../GameEngineDevice/Source/PosixDevice/Render/SdlGpuFrame.h"
 #include "../GameEngineDevice/Source/PosixDevice/Render/SdlResourceMirror.h"
+#include "../GameEngineDevice/Source/PosixDevice/Render/SdlPipelineCache.h"
 #include "dx8wrapper.h"
 #include "ww3d.h"
 #include "wwmath.h"
@@ -6248,6 +6251,35 @@ public:
 		fillModernGridPatch(grid.data(), patch);
 		return grid;
 	}
+	void setMorph(Real morph) { m_modernMeshMorph = morph; }
+	void checkShaderVertices(Bool river, Bool flatField = TRUE)
+	{
+		const Int side = m_modernMeshCells + 1;
+		const auto expected = threaded(river, flatField);
+		std::vector<WaterGridWave::Vertex> grid(side * side);
+		m_modernRenderCaches.BeginRender(WaterRenderCaches::Settings());
+		const ModernGridPatch patch = {points, corners, edges, river, 2.0f, 3.5f, river || !flatField ? NULL : &ocean,
+			Int(0x80405060), shroud};
+		fillModernGridWavePatch(grid.data(), patch);
+		const WaterGridWave::Parameters parameters = {m_modernWaveTime, m_modernWindGain, m_modernMeshMorph, river ? 1.0f : 0.0f};
+		Real moved = 0;
+		for (size_t n = 0; n < grid.size(); ++n) {
+			const VertexFormatXYZNDUV2 &v = expected[n];
+			const WaterGridWave::Surface actual = WaterGridWave::Shade(grid[n], parameters);
+			CHECK_NEAR(actual.position.x, v.x, 1e-4);
+			CHECK_NEAR(actual.position.y, v.y, 1e-4);
+			CHECK_NEAR(actual.position.z, v.z, 1e-4);
+			CHECK_NEAR(actual.normal.x, v.nx, 1e-3);
+			CHECK_NEAR(actual.normal.y, v.ny, 1e-3);
+			CHECK_NEAR(actual.normal.z, v.nz, 1e-3);
+			CHECK_NEAR(actual.damping, v.u2, 1e-6);
+			CHECK_NEAR(actual.rest, v.v2, 1e-6);
+			CHECK(grid[n].u == v.u1 && grid[n].v == v.v1);
+			CHECK(grid[n].diffuse == v.diffuse);
+			moved = max(moved, Real(fabs(v.z - v.v2)));
+		}
+		CHECK(moved > 0.1f);
+	}
 	bool matches(Bool river, Bool flatField = TRUE, size_t claimedBefore = 0)
 	{
 		const auto expected = reference(river, flatField), actual = threaded(river, flatField, claimedBefore);
@@ -6372,6 +6404,48 @@ TEST(water_patch_cached_threaded_vertices_match_the_single_threaded_reference)
 	}
 }
 
+TEST(water_grid_wave_vertices_shade_to_the_cpu_fill)
+{
+	WaterPatchScene scene;
+	{
+		FakeShroud shroud;
+		WaterPatchProbe water;
+		water.prepare();
+		water.shroud = &shroud;
+		for (Real morph : {0.0f, 0.37f, 1.0f}) for (Real seconds : {0.0f, 41.7f, 3600.0f}) {
+			water.setMorph(morph);
+			water.setTime(seconds);
+			water.checkShaderVertices(TRUE);
+			water.checkShaderVertices(FALSE);
+			water.checkShaderVertices(FALSE, FALSE);
+		}
+		water.shroud = NULL;
+	}
+}
+
+TEST(water_grid_wave_vertex_layout_matches_its_vertex_format)
+{
+	using WaterGridWave::Vertex;
+	SdlVertexLayout layout;
+	std::string refusal;
+	CHECK(Sdl_Vertex_Layout(WaterGridWave::Format, layout, refusal));
+	const size_t offsets[] = {offsetof(Vertex, x), offsetof(Vertex, offshore), offsetof(Vertex, diffuse), offsetof(Vertex, u),
+		offsetof(Vertex, damping), offsetof(Vertex, first), offsetof(Vertex, second)};
+	const unsigned locations[] = {0, 1, 2, 4, 5, 6, 7};
+	const SDL_GPUVertexElementFormat formats[] = {SDL_GPU_VERTEXELEMENTFORMAT_FLOAT3, SDL_GPU_VERTEXELEMENTFORMAT_FLOAT3,
+		SDL_GPU_VERTEXELEMENTFORMAT_UBYTE4_NORM, SDL_GPU_VERTEXELEMENTFORMAT_FLOAT2, SDL_GPU_VERTEXELEMENTFORMAT_FLOAT2,
+		SDL_GPU_VERTEXELEMENTFORMAT_FLOAT4, SDL_GPU_VERTEXELEMENTFORMAT_FLOAT4};
+	CHECK_EQ(layout.AttributeCount, 7u);
+	for (unsigned i = 0; i < 7 && i < layout.AttributeCount; ++i) {
+		CHECK_EQ(size_t(layout.Offset[i]), offsets[i]);
+		CHECK_EQ(unsigned(layout.Location[i]), locations[i]);
+		CHECK(layout.Format[i] == formats[i]);
+	}
+	CHECK_EQ(size_t(layout.Stride), sizeof(Vertex));
+	CHECK_EQ(size_t(FVFInfoClass(WaterGridWave::Format).Get_FVF_Size()), sizeof(Vertex));
+	CHECK(!PosixWaterGridWavesAvailable(NULL));
+}
+
 TEST(water_patch_river_and_flat_patches_without_a_field_keep_their_own_samples)
 {
 	WaterPatchScene scene;
@@ -6398,3 +6472,40 @@ TEST(water_patch_non_finite_vertices_are_never_taken_from_the_cache)
 	}
 }
 #endif
+
+TEST(water_grid_wave_choice_needs_a_grid_patch_the_cpu_field_does_not_own_and_a_device)
+{
+	using WaterGridWave::UsesVertexWaves;
+	for (int i = 0; i < 16; ++i) {
+		const bool projected = (i & 1) != 0, river = (i & 2) != 0, clean = (i & 4) != 0, device = (i & 8) != 0;
+		CHECK_EQ(UsesVertexWaves(projected, river, clean, device), !projected && (river || !clean) && device);
+	}
+}
+
+TEST(water_wave_sum_shared_source_matches_the_production_evaluators)
+{
+	using namespace WaterSurfaceModel;
+	const float positions[]={-4096.0f,-1000.5f,-137.25f,0.0f,3.25f,911.0f,2750.75f};
+	const float times[]={0.0f,0.75f,123.4f,3600.0f};
+	const float gains[]={1.0f,0.3f};
+	const Sample offshores[]={{0,0,0},{0.35f,0.01f,-0.02f},{0,0.01f,0},{1,0,0},{1,0.004f,0.002f},{1.7f,0,0},{-0.5f,0,0}};
+	// The range reduction can move a warped position by one float step, 0.0005 at 4096.
+	const double heights=3e-5;
+	for (float x : positions) for (float y : positions) for (float t : times) {
+		const Sample river=WaterWaveSum::Evaluate(x,y,t,{0,0,0},1.0f),river0=Evaluate(x,y,t);
+		CHECK_NEAR(river.height,river0.height,1e-5);
+		CHECK_NEAR(river.dx,river0.dx,1e-5);
+		CHECK_NEAR(river.dy,river0.dy,1e-5);
+		const Sample ocean=WaterWaveSum::Evaluate(x,y,t,{1,0,0},1.0f),ocean0=EvaluateOcean(x,y,t);
+		CHECK_NEAR(ocean.height,ocean0.height,heights);
+		CHECK_NEAR(ocean.dx,ocean0.dx,1e-5);
+		CHECK_NEAR(ocean.dy,ocean0.dy,1e-5);
+		for (const Sample &offshore : offshores) for (float gain : gains) {
+			const Sample shared=WaterWaveSum::Evaluate(x,y,t,offshore,gain),full=EvaluateBlended(x,y,t,offshore);
+			CHECK_NEAR(shared.height,full.height*gain,heights);
+			CHECK_NEAR(shared.dx,full.dx*gain,1e-5);
+			CHECK_NEAR(shared.dy,full.dy*gain,1e-5);
+			CHECK_NEAR(shared.height,EvaluateBlendedHeight(x,y,t,offshore)*gain,heights);
+		}
+	}
+}

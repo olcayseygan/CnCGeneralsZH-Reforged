@@ -60,6 +60,7 @@
 #include "Platform/WaterHullModel.h"
 #include "Platform/WaterHullPoseCache.h"
 #include "Platform/WaterRenderCaches.h"
+#include "Platform/WaterGridWave.h"
 #include "Platform/WaterVesselMotion.h"
 #include "dx8fvf.h"
 #include "Platform/WaterFoamHistory.h"
@@ -489,6 +490,8 @@ protected:
 	WaterGridSampleCache::Entry *claimModernGridSamples(const ModernGridPatch &patch);
 	ModernGridSample modernGridSample(const ModernGridPatch &patch, WaterGridSampleCache::Entry *entries, Int i, Int j) const;
 	void fillModernGridPatch(VertexFormatXYZNDUV2 *grid, const ModernGridPatch &patch);
+	void fillModernGridWavePatch(WaterGridWave::Vertex *grid, const ModernGridPatch &patch);
+	DX8VertexBufferClass *m_modernWaveVertices = NULL;
 	WaterStaticSampleCache::Sample modernStaticFields(const ModernOpticalTexture &ocean, Real x, Real y, Real z) const;
 	ModernProjectedSample modernProjectedSample(const WaterSurfaceModel::Point &p, const WaterStaticSampleCache::Sample &fields, Bool waveCage) const;
 	void computeModernProjectedSamples(const WaterProjectedMesh::Mesh &mesh, Real level, const ModernOpticalTexture &ocean, Bool waveCage);

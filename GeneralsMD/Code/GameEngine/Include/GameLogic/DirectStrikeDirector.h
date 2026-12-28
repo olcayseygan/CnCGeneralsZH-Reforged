@@ -92,6 +92,11 @@ enum
 	DIRECTSTRIKE_STREAM_HOLD_SECONDS = 4,		///< game seconds before a continuous stream ability (Fire Wall / Contaminate) releases its weapon lock and resumes marching
 	DIRECTSTRIKE_HERO_COOLDOWN_SECONDS = 30,		///< game seconds a hero's copy waits after any of its buttons before the next
 	DIRECTSTRIKE_HACK_RANGE = 250,							///< how far a Hacker starts his building hack, just past the Watch Tower's 225 (SpecialAbilityUpdate::getStartAbilityRange)
+	DIRECTSTRIKE_WAVE_REACH = 300,						///< copies of a team that have covered within this much of the same ground walk as one; one further back than this is waited for no longer
+	DIRECTSTRIKE_WAVE_LEVEL = 20,							///< within this of the foremost a copy is level with it and hurries no more
+	DIRECTSTRIKE_WAVE_GAP = 80,								///< the foremost slow down once the last of their company is this far behind its place
+	DIRECTSTRIKE_WAVE_WAIT_PERCENT = 50,			///< of the slowest one's speed while they wait: never a halt, so a copy stuck on the way holds nobody for long
+	DIRECTSTRIKE_WAVE_FIGHT_PERCENT = 20,			///< the same while one behind them is in a fight, which they should not walk away from
 	DIRECTSTRIKE_FIELD_CLEAR = 250,						///< a copy fires no button weapon that can hurt its own side closer than this to its team's fortress or tower (a fire wall lands up to 180 out)
 	DIRECTSTRIKE_REVEAL_PRICE = 200,						///< a satellite scan bought from the HUD (DIRECTSTRIKE_ORDER_REVEAL)
 	DIRECTSTRIKE_REVEAL_RADIUS = 300,					///< what it uncovers and where it detects the hidden: EA's SpySatellitePing, 10 game seconds then 5 shrinking
@@ -280,6 +285,19 @@ inline Int DirectStrike_seatOfStart( Int start ) { return start / DIRECTSTRIKE_T
 /** The seat of a team whose wave goes out on the given tick (counted from 0): the occupied seats
 	  take turns in seat order, an empty seat is passed over, so a lone player spawns on every tick.
 	  -1 when nobody sits on that team. */
+/// one wave copy as the pace weighs it (DirectStrike_wavePace)
+struct DirectStrikeMarcher
+{
+	Int team;
+	Real covered;								///< how far up the lane it has come from its own place in its plot
+	Real speed;									///< its own top speed, 0 for one that sets nobody's pace
+	Bool fighting;							///< it has stopped to fight
+};
+/** How fast marchers[ index ] may walk so that its wave stays together.  Copies of its team that have covered
+	  about as much ground (DIRECTSTRIKE_WAVE_REACH) are its company: behind the foremost of them it hurries at
+	  its own speed, level with it it walks at the slowest one's.  With the last too far back it slows down, and more
+	  while any of them behind it is fighting. */
+extern Real DirectStrike_wavePace( const std::vector<DirectStrikeMarcher> &marchers, size_t index );
 extern Int DirectStrike_seatForTick( const Bool occupied[ DIRECTSTRIKE_SEATS ], UnsignedInt tick );
 
 /** Who holds the middle: the team with more live wave copies on the enemy's side of the centre
@@ -491,6 +509,7 @@ private:
 		ObjectID id;
 		UnsignedInt dieFrame;
 		Int owner;											///< the player index it last marched for; a hijacked copy marches again for its taker
+		Real line = 0.0f;								///< how far ahead of its pad's middle it set out, its row in the plot (keepWavesTogether)
 		UnsignedInt pressFrame = 0;			///< the first frame it may press a button again after a capped one (useAbilities), 0 at once
 	};
 	enum { JET_PARKED, JET_OUT, JET_HOME };
@@ -515,11 +534,14 @@ private:
 	void expireCopies( UnsignedInt now );
 	void adoptStrays( UnsignedInt now );
 	void pruneCopies( void );
-	Bool waveDieFrame( ObjectID parent, UnsignedInt *dieFrame ) const;
+	Bool waveDieFrame( ObjectID parent, UnsignedInt *dieFrame, Real *line ) const;
+	Real aheadOfPad( const Object *obj, Int team ) const;
+	void keepWavesTogether( UnsignedInt now );
 	void useAbilities( UnsignedInt now );
 	Bool buttonOn( Int player, const ThingTemplate *tmpl, const CommandButton *button ) const;
 	Bool walkUp( Object *obj, const CommandButton *button, Int team );
 	Bool enteredByAnother( const Object *obj, const Object *target ) const;
+	Bool chargedByAnother( const Object *obj, const Object *target, Int power ) const;
 	void march( Object *obj, Int team );
 	Bool nearOwnBuilding( const Object *obj, Int team ) const;
 	void passOwnBuildings( Object *obj, Int team ) const;

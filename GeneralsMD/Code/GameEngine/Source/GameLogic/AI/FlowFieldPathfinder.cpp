@@ -158,14 +158,14 @@ void FlowFieldEngine::BuildScratch::clear()
 	liftQueue.clear();
 }
 
-void FlowFieldEngine::BuildScratch::reserve(int32_t groundCells)
+void FlowFieldEngine::BuildScratch::reserve(int32_t nodeCount)
 {
 	constexpr size_t kCellsPerBucket = 512;
 	for (auto &b : buckets)
 		b.reserve(kCellsPerBucket);
-	smoothOpen.assign(groundCells, 0);
-	smoothCells.reserve(groundCells);
-	liftQueue.reserve(groundCells);
+	smoothOpen.assign(nodeCount, 0);
+	smoothCells.reserve(nodeCount);
+	liftQueue.reserve(nodeCount);
 }
 
 void FlowFieldEngine::reset()
@@ -629,7 +629,7 @@ void FlowFieldEngine::initFromMap(
 	}
 
 	scratchAllowedClusters_.assign(totalClusters_, 0);
-	refresh_.scratch.reserve(groundCellCount_);
+	refresh_.scratch.reserve(totalNodeCount_);
 	buildFullHpaGraph();
 	ready_ = TRUE;
 	++topologyEpoch_;
@@ -2344,15 +2344,15 @@ uint32_t FlowFieldEngine::layOutCorridor(
 				const BridgeData &b = bridges_[bi];
 				if (!b.destroyed)
 				{
+					const int32_t sameNode = toNodeIndex(cx, cy, b.layer);
 					for (int32_t dir = 0; dir < kCardinalCount; ++dir)
 					{
 						const int32_t bx = cx + kDx[dir];
 						const int32_t by = cy + kDy[dir];
 						const int32_t bNode = toNodeIndex(bx, by, b.layer);
-						if (bNode >= 0)
+						if (bNode >= 0 && sameNode < 0)	// a deck cell cannot step off where the deck goes on
 							relaxNode(bNode, static_cast<uint32_t>(currDist) + kCardinalCost);
 					}
-					const int32_t sameNode = toNodeIndex(cx, cy, b.layer);
 					if (sameNode >= 0)
 						relaxNode(sameNode, static_cast<uint32_t>(currDist) + kCardinalCost);
 				}
@@ -2525,57 +2525,142 @@ void FlowFieldEngine::smoothPotentialField(
 		 "Neighbour" is what buildDirectionsForClusters steps to, the eight with its corner rule: the
 		 four sides alone missed a pocket whose way down was a diagonal past cells the corridor never
 		 reached, and lifting that pocket one step at a time toward kMaxValidCost ran a replay-check
-		 match out of memory. With the same eight every lift is bounded by the Dijkstra chain down to
-		 the goal or a bridge portal, neither of which is smoothed. */
+		 match out of memory. A bridge portal is not averaged but is
+		 lifted, and so is every deck node, over the same links; the goal and ground outside these clusters stay put. */
 	const int32_t neighbourStep[kDirCount] = {
 		kDx[0] + kDy[0] * width_, kDx[1] + kDy[1] * width_, kDx[2] + kDy[2] * width_, kDx[3] + kDy[3] * width_,
 		kDx[4] + kDy[4] * width_, kDx[5] + kDy[5] * width_, kDx[6] + kDy[6] * width_, kDx[7] + kDy[7] * width_ };
 	// all zero between builds: wiping the whole map's worth here was a memset of every ground cell per build
 	std::vector<uint8_t> &smoothOpen = scratch.smoothOpen;
 	std::vector<int32_t> &liftQueue = scratch.liftQueue;
-	if (static_cast<int32_t>(smoothOpen.size()) != groundCellCount_)
-		smoothOpen.assign(groundCellCount_, 0);
+	if (static_cast<int32_t>(smoothOpen.size()) != totalNodeCount_)
+		smoothOpen.assign(totalNodeCount_, 0);
 	liftQueue.clear();
+	size_t liftable = 0;
+	const auto openForLift = [&](int32_t node, int32_t x, int32_t y)
+	{
+		if (node == goalNode || smoothOpen[node] || field.integration[node] == kUnreachableCost
+			|| (node < groundCellCount_ && !allClusters && !clustersToUpdate[clusterIndex(x / kClusterSize, y / kClusterSize)]))
+			return FALSE;
+		smoothOpen[node] = 1;
+		++liftable;
+		return TRUE;
+	};
 	for (size_t i = 0; i < count; ++i)
 	{
 		const int32_t idx = static_cast<int32_t>(smoothCells[i] & 0x0FFFFFFFu);
 		smoothOpen[idx] = 1;
+		++liftable;
 		liftQueue.push_back(idx);
+	}
+	for (const BridgeData &b : bridges_)
+	{
+		for (const int32_t portal : b.groundPortals)
+		{
+			if (portal >= 0 && portal < groundCellCount_ && openForLift(portal, portal % width_, portal / width_))
+				liftQueue.push_back(portal);
+		}
+		if (b.destroyed)
+			continue;
+		for (int32_t local = 0; local < b.width * b.height; ++local)
+		{
+			if (b.passable[local])
+				openForLift(b.nodeBase + local, b.x0 + local % b.width, b.y0 + local / b.width);
+		}
 	}
 	// ponytail: a hard cap on the work in case some other link down is missed; a field past it keeps
 	// its hollows (units circle there) instead of the process running out of memory.
-	const size_t liftBudget = count * kLiftWorkPerCell;
+	const size_t liftBudget = liftable * kLiftWorkPerCell;
 	for (size_t head = 0; head < liftQueue.size(); ++head)
 	{
 		const int32_t idx = liftQueue[head];
-		const int32_t x = idx % width_;
-		const int32_t y = idx / width_;
-		uint8_t reachable = 0;
 		uint32_t lowest = kMaxValidCost;
-		for (int32_t dir = 0; dir < kDirCount; ++dir)
+		int32_t queued[kDirCount + kCardinalCount + 1];
+		int32_t queuedCount = 0;
+		const auto stepsTo = [&](int32_t node)
 		{
-			const int32_t nx = x + kDx[dir];
-			const int32_t ny = y + kDy[dir];
-			if (nx < 0 || nx >= width_ || ny < 0 || ny >= height_)
-				continue;
-			if (dir >= kCardinalCount
-				&& (costRow[idx + kDx[dir]] == kBlockedCost || costRow[idx + kDy[dir] * width_] == kBlockedCost))
-				continue;
-			reachable |= static_cast<uint8_t>(1u << dir);
-			lowest = std::min<uint32_t>(lowest, integ[idx + neighbourStep[dir]]);
+			lowest = std::min<uint32_t>(lowest, integ[node]);
+			queued[queuedCount++] = node;
+		};
+		if (idx < groundCellCount_)
+		{
+			const int32_t x = idx % width_;
+			const int32_t y = idx / width_;
+			for (int32_t dir = 0; dir < kDirCount; ++dir)
+			{
+				const int32_t nx = x + kDx[dir];
+				const int32_t ny = y + kDy[dir];
+				if (nx < 0 || nx >= width_ || ny < 0 || ny >= height_)
+					continue;
+				if (dir >= kCardinalCount
+					&& (costRow[idx + kDx[dir]] == kBlockedCost || costRow[idx + kDy[dir] * width_] == kBlockedCost))
+					continue;
+				stepsTo(idx + neighbourStep[dir]);
+			}
+			const int32_t bi = bridges_.empty() ? -1 : groundBridgePortal_[idx];
+			if (bi >= 0 && !bridges_[bi].destroyed)
+			{
+				const PathfindLayerEnum layer = bridges_[bi].layer;
+				const int32_t sameNode = toNodeIndex(x, y, layer);
+				if (sameNode >= 0)
+					stepsTo(sameNode);
+				for (int32_t dir = 0; dir < kCardinalCount; ++dir)
+				{
+					const int32_t bNode = toNodeIndex(x + kDx[dir], y + kDy[dir], layer);
+					if (bNode >= 0)
+						stepsTo(bNode);
+				}
+			}
+		}
+		else
+		{
+			int32_t gx, gy, bi;
+			PathfindLayerEnum layer;
+			fromNodeIndex(idx, gx, gy, layer, bi);
+			for (int32_t dir = 0; dir < kDirCount; ++dir)
+			{
+				const int32_t nx = gx + kDx[dir];
+				const int32_t ny = gy + kDy[dir];
+				const Bool isDiag = (dir >= kCardinalCount);
+				const int32_t nbNode = toNodeIndex(nx, ny, layer);
+				if (nbNode >= 0)
+				{
+					if (isDiag && (toNodeIndex(gx + kDx[dir], gy, layer) < 0 || toNodeIndex(gx, gy + kDy[dir], layer) < 0))
+						continue;
+					stepsTo(nbNode);
+				}
+				if (!isDiag && inBounds(nx, ny) && groundBridgePortal_[cellIndex(nx, ny)] == bi)
+				{
+					// the portal may step here even when this node does not step back to it
+					if (nbNode < 0 && isGroundPassable(loco, nx, ny))
+						stepsTo(cellIndex(nx, ny));
+					else
+						queued[queuedCount++] = cellIndex(nx, ny);
+				}
+			}
+			if (isGroundPassable(loco, gx, gy) && groundBridgePortal_[cellIndex(gx, gy)] == bi)
+				stepsTo(cellIndex(gx, gy));
 		}
 		if (integ[idx] > lowest || lowest >= kMaxValidCost)
 			continue;
 		integ[idx] = static_cast<uint16_t>(lowest + 1u);
-		for (int32_t dir = 0; dir < kDirCount; ++dir)
+		for (int32_t i = 0; i < queuedCount; ++i)
 		{
-			const int32_t next = idx + neighbourStep[dir];
-			if ((reachable & (1u << dir)) && smoothOpen[next] && liftQueue.size() < liftBudget)
-				liftQueue.push_back(next);
+			if (smoothOpen[queued[i]] && liftQueue.size() < liftBudget)
+				liftQueue.push_back(queued[i]);
 		}
 	}
 	for (size_t i = 0; i < count; ++i)
 		smoothOpen[smoothCells[i] & 0x0FFFFFFFu] = 0;
+	for (const BridgeData &b : bridges_)
+	{
+		for (const int32_t portal : b.groundPortals)
+		{
+			if (portal >= 0 && portal < groundCellCount_)
+				smoothOpen[portal] = 0;
+		}
+		std::fill_n(smoothOpen.begin() + b.nodeBase, b.width * b.height, static_cast<uint8_t>(0));
+	}
 }
 
 void FlowFieldEngine::buildDirectionsForClusters(

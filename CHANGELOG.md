@@ -8,6 +8,10 @@ found and fixed, EA's own, not port damage.**
 
 ---
 
+## Units no longer turn on the spot at the end of a bridge
+
+Players reported it with a video: soldiers sent over a bridge walked to the end of the deck and stood there turning in circles. The game steers a unit by giving every square a distance to the spot you clicked and walking it downhill. At the mouth of a bridge a few squares of the deck took their distance from the ground beside them, at a place where a unit cannot step off, so nothing they could reach was lower and they read as the destination. The square where units do step off could also sit lower than all the ground round it. A soldier who reached either kind stopped and turned: one Ranger made 166 turns in two minutes. On the Kandahar bridge of Golden Oasis a soldier sent across alone never left the far end, in either direction, and of 72 infantry crossing from both banks at once 36 stayed on the deck. Now all 72 arrive, and 42 soldiers, Humvees and Crusaders sent back and forth ten times over each of the map's two bridges arrive every time.
+
 ## An online home with your friends on it
 
 Friends used to sit behind a key in a box of their own, so you had to open it to find out whether anybody was on. They now stand down the left side of the online home, sorted by what you can do about them: requests to answer first, then who is in a match and what it is, who waits in a room you can join with one click, who is free to be invited. Those who are offline fold away under their count. Below them is your party of up to four, with an empty seat to click when you want somebody in it.

@@ -336,11 +336,11 @@ private:
 		std::vector<uint64_t> seamSeeds;	///< a seam expansion's old edge cells, cost in the high half, node in the low
 		std::vector<uint8_t>  seamClusters;	///< per cluster: its directions are laid out again after a seam expansion
 		std::vector<uint32_t> smoothCells;
-		std::vector<uint8_t>  smoothOpen;	///< per ground cell: 1 while it is in this smoothing, else 0
+		std::vector<uint8_t>  smoothOpen;	///< per node: 1 while the lift may raise it, else 0
 		std::vector<int32_t>  liftQueue;
 
 		void clear();
-		void reserve(int32_t groundCells);	///< room for a field of ordinary size, for a job, which may not allocate
+		void reserve(int32_t nodeCount);	///< room for a field of ordinary size, for a job, which may not allocate
 	};
 
 	/** The stale field being laid out again beside the tick (JobSystem::runInBackground), from the ground and

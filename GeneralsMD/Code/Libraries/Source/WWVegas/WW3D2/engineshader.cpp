@@ -1120,8 +1120,16 @@ float4 main(Input input) : SV_Target
     float3 world = worldH.xyz / worldH.w;
     float2 dx = ddx(world.xy), dy = ddy(world.xy);
     float time = WaterParameters.x;
-    float fftWeight=FftParameters.x*saturate(input.Specular.x);
-    // Horizontal chop changes world.xy. Spectral samples must remain on the original surface
+)HLSL";
+    // The mesh hands its waves over to the coarse analytic ones near a patch's edge and in water that never
+    // reaches the map's edge. Their slope is one value a triangle, which lights each one like a flat mirror, so
+    // the clean water is lit by the spectral waves everywhere and only its height follows the mesh.
+    if(cleanMain) hlsl+=R"HLSL(    float fftWeight=FftParameters.x;
+    float fftMeshWeight=FftParameters.x*saturate(input.Specular.x);
+)HLSL";
+    else hlsl+=R"HLSL(    float fftWeight=FftParameters.x*saturate(input.Specular.x);
+)HLSL";
+    hlsl+=R"HLSL(    // Horizontal chop changes world.xy. Spectral samples must remain on the original surface
     // parameters, as the vertex stage used them, rather than swimming along the displaced mesh.
     float2 wavePosition=FftParameters.x>0.5?input.TexCoord2:world.xy;
     float2 parameterDx=ddx(wavePosition),parameterDy=ddy(wavePosition);
@@ -1146,7 +1154,7 @@ float4 main(Input input) : SV_Target
 )HLSL";
     if(cleanMain) hlsl+=R"HLSL(    // Preserve authored edge knots without synthesizing a second wave field.
     // The CPU residual already includes wind, terrain damping and mesh correction.
-    // It contributes only through the unchanged (1-fftWeight) collar below.
+    // It contributes only to the mesh's own height, through fftMeshWeight.
     float2 shoreRippleSlope=0;
     float4 oceanSwell=0;float3 oceanWave=0,legacyWave=0;
     float3 wave=float3(input.Specular.z,fftParameterGradient(input.Specular.z,parameterDx,parameterDy));
@@ -1168,6 +1176,9 @@ float4 main(Input input) : SV_Target
     }
     hlsl+=R"HLSL(    FftSurface spectral=(FftSurface)0;
     )HLSL";
+    // A slope taken from values the mesh carries is one value a triangle too.
+    const std::string freeDampingSlope=cleanMain?"float2(0,0)":"fftParameterGradient(freeDamping,parameterDx,parameterDy)";
+    const std::string offshoreSlope=cleanMain?"float2(0,0)":"fftParameterGradient(fftOffshore,parameterDx,parameterDy)";
     hlsl+=R"HLSL(float3 bowLiftField=0;float3 fftDampingField=float3(0,0,0);float2 fftWeightSlope=0;)HLSL";
     hlsl+=R"HLSL(
     float fftHorizontalWeight=0.0;
@@ -1175,17 +1186,17 @@ float4 main(Input input) : SV_Target
     if(FftParameters.x>0.5) {
         float freeDamping=saturate(input.Specular.y),fftOffshore=saturate(input.Specular.w);
         fftDampingField=vesselApplyHullDamping(wavePosition,baseLevel,
-            float3(freeDamping,fftParameterGradient(freeDamping,parameterDx,parameterDy)),
-            float3(fftOffshore,fftParameterGradient(fftOffshore,parameterDx,parameterDy)));
+            float3(freeDamping,)HLSL"+freeDampingSlope+R"HLSL(),
+            float3(fftOffshore,)HLSL"+offshoreSlope+R"HLSL());
         fftWeightSlope=fftParameterGradient(fftWeight,parameterDx,parameterDy);
         fftHorizontalWeight=fftWeight*fftOffshore;
         fftHorizontalWeightSlope=fftWeightSlope*fftOffshore
-            +fftParameterGradient(fftOffshore,parameterDx,parameterDy)*fftWeight;
+            +)HLSL"+offshoreSlope+R"HLSL(*fftWeight;
         float3 horizontalScale=float3(fftHorizontalWeight*fftDampingField.x,
             fftHorizontalWeightSlope*fftDampingField.x+fftDampingField.yz*fftHorizontalWeight);
         )HLSL";
     hlsl+=R"HLSL(spectral=fftSurface(wavePosition,baseLevel,max(length(parameterDx),length(parameterDy)),horizontalScale);
-        bowLiftField=fftBowLift(spectral.bow,float3(freeDamping,fftParameterGradient(freeDamping,parameterDx,parameterDy)),fftDampingField);)HLSL";
+        bowLiftField=fftBowLift(spectral.bow,float3(freeDamping,)HLSL"+freeDampingSlope+R"HLSL(),fftDampingField);)HLSL";
     hlsl+=R"HLSL(
     }
     float footprint=max(length(dx),length(dy));
@@ -1243,7 +1254,9 @@ float4 main(Input input) : SV_Target
     hlsl+=R"HLSL(    WaveCage cage=waveCage(wavePosition,baseLevel);
     float cageAmount=cage.support*FftParameters.x;
     float2 cageAmountSlope=fftParameterGradient(cageAmount,parameterDx,parameterDy);
-    float3 cageObstacle=float3(saturate(input.Diffuse.r),fftParameterGradient(input.Diffuse.r,parameterDx,parameterDy));
+    float3 cageObstacle=float3(saturate(input.Diffuse.r),)HLSL";
+    hlsl+=cleanMain?"float2(0,0)":"fftParameterGradient(input.Diffuse.r,parameterDx,parameterDy)";
+    hlsl+=R"HLSL();
     if(cageAmount>0.0)
         cageObstacle=vesselApplyHullDamping(wavePosition,baseLevel,cageObstacle,float3(1,0,0));
     WaveCageSurface cagePhysical=waveCageSurface(cage,wavePosition,baseLevel,spectral.displacement,
@@ -1312,7 +1325,9 @@ float4 main(Input input) : SV_Target
         shadedY=lerp(shadedY,shadedCageY,cageAmount)+(shadedCageDelta-shadedOldDelta)*cageAmountSlope.y;
         resolvedNormal=normalize(cross(shadedX,shadedY));
         unresolvedSlopeVariance=spectral.unresolvedSlopeVariance*fftWeight*fftWeight*fftDamping*fftDamping;
-        continuousHeight=baseLevel+lerp(oldHeight,lerp(newHeight,cagePhysical.displacement.z,cageAmount),fftWeight);
+        continuousHeight=baseLevel+lerp(oldHeight,lerp(newHeight,cagePhysical.displacement.z,cageAmount),)HLSL";
+    hlsl+=cleanMain?"fftMeshWeight":"fftWeight";
+    hlsl+=R"HLSL();
         fftCompression=lerp(1.0,spectral.incidentCompression,saturate(input.Specular.w));
     }
     // Reconstruct the same continuous wave between mesh vertices for optical integration. The

@@ -288,6 +288,10 @@ The Watch Tower in Direct Strike has a tank shell beside its Gattling guns. The 
 
 A wave in Direct Strike stays together. After its first fight each unit used to walk on alone at its own speed, so the fast ones reached the next guns first and died there one by one. Now nobody passes the unit in front: the fast walk at the pace of the slowest, the ones left behind catch up, and the front slows down while the others still fight. A unit that is stuck holds nobody. Aircraft fly their own strikes as before.
 
+A jet in Direct Strike no longer drops out of the sky on its way to the target. Everything a wave sends out lives 130 seconds, and a jet whose time ran out in the air died right there. It finishes its strike and flies home first now.
+
+An aircraft with a long belt of ammunition no longer drags a line of ammo marks behind it. The Bf 109 in the World War II mod had sixty of them.
+
 Units in Direct Strike waste fewer of their abilities. A Dragon Tank no longer lays its fire wall against tanks, which take a quarter of the damage, and a Toxin Tractor keeps its slime for soldiers and lighter vehicles. Colonel Burton threw a fifth of his timed charges at Comanches in the air; he goes for the most expensive vehicle on the ground now, and two never charge the same one. Tomahawks, SCUD Launchers, Inferno and Nuke Cannons aim where the blast hits the most instead of at the nearest soldier.
 
 The GLA can buy the Radar Van in Direct Strike, on the second tech level. It was the one side with no unit that sees stealth. The van drives with its wave and stops with it when the shooting starts.

@@ -606,6 +606,17 @@ void ControlBar::getKeyGridRects( KeyGridRects *out ) const
 }
 
 //-------------------------------------------------------------------------------------------------
+Bool ControlBar::holdsKeyGridShelfPoint( Int x, Int y ) const
+{
+	if( !m_keyGridLayout )
+		return FALSE;
+	KeyGridRects kg;
+	getKeyGridRects( &kg );
+	const IRegion2D shelf = moved( kg.shelf, frameTravel( m_contextParent[ CP_MASTER ], m_panelOrigin ) );
+	return x >= shelf.lo.x && x < shelf.hi.x && y >= shelf.lo.y && y < shelf.hi.y;
+}
+
+//-------------------------------------------------------------------------------------------------
 /** layoutPanels' last step under Key Grid, and fitRadarToMap's whole answer: the Classic pass has put
 	* every window where the Reforged bar has it and written that down; this moves the left half onto the
 	* console through placeWindowAt only, so the record stays true and a later Classic pass finds every

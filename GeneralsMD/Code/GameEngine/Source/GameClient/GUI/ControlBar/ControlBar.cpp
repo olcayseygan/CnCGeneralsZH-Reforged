@@ -2962,7 +2962,14 @@ void ControlBar::triggerRadarAttackGlow( void )
 //-------------------------------------------------------------------------------------------------
 Bool ControlBar::holdsRaisedRadarPoint( const GameWindow *window, Int x, Int y )
 {
-	if( !m_radarRaised || window == NULL || window != m_contextParent[ CP_MASTER ] )
+	if( window == NULL || window != m_contextParent[ CP_MASTER ] )
+		return FALSE;
+
+	// Key Grid's keys over the minimap take their clicks with or without a radar
+	if( holdsKeyGridShelfPoint( x, y ) )
+		return TRUE;
+
+	if( !m_radarRaised )
 		return FALSE;
 
 	// no radar, or a hidden one, eats input on the bar (LeftHUDInput); above the bar the world keeps it

@@ -256,6 +256,8 @@ GLA's Light Feet takes 15% off vehicles and infantry on top of the faster legs. 
 
 ## Reported on Discord and GitHub
 
+On Key Grid with a large or tall minimap, the four buttons over it (Options, beacon, worker and chat) took no clicks. They do again, with or without a radar.
+
 Change your name on Home, open Skirmish, and the old name was back, there and on Missions. The name you typed now stays.
 
 ShockWave's hypersonic cruise missile flew over the spot you marked and came down well past it. It dives onto the mark again, and so does any other mod missile built the same way.

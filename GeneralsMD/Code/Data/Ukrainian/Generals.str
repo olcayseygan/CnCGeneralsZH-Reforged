@@ -25205,6 +25205,14 @@ GUI:RoomFindMap
 "Знайти карту"
 END
 
+GUI:ReforgedMaps
+"Reforged"
+END
+
+GUI:RoomNoMaps
+"Карт немає"
+END
+
 GUI:RoomHowMany
 "Скільки місць"
 END

@@ -398,7 +398,7 @@ static AsciiString mapForParty( const AsciiString &preferred )
 	const MapMetaData *map = TheMapCache->findMap( preferred );
 	if (map == NULL || map->m_numPlayers >= coming)
 		return preferred;
-	const std::vector<AsciiString> larger = mapsOffered( TRUE, coming );
+	const std::vector<AsciiString> larger = mapsOffered( MAP_FOLDER_OFFICIAL, coming );
 	return larger.empty() ? preferred : larger.front();
 }
 

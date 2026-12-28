@@ -25913,6 +25913,14 @@ GUI:RoomFindMap
 "جستجوی نقشه"
 END
 
+GUI:ReforgedMaps
+"Reforged"
+END
+
+GUI:RoomNoMaps
+"نقشه‌ای نیست"
+END
+
 GUI:RoomHowMany
 "چند تا"
 END

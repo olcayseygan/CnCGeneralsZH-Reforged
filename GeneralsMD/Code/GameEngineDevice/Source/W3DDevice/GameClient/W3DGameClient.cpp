@@ -161,7 +161,7 @@ void W3DGameClient::addScorch(const Coord3D *pos, Real radius, Scorches type)
 	if (TheTerrainRenderObject)
 	{
 		Vector3 loc(pos->x, pos->y, pos->z);
-		TheTerrainRenderObject->addScorch(loc, radius, type);
+		TheTerrainRenderObject->addScorchOnceSeen(loc, radius, type);
 	}
 }
 

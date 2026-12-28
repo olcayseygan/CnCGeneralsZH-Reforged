@@ -31,6 +31,7 @@
 #include "W3DDevice/GameClient/W3DShaderManager.h"
 #include "W3DDevice/GameClient/W3DShroud.h"
 #include "W3DDevice/GameClient/W3DTreeBuffer.h"
+#include "W3DDevice/GameLogic/W3DGhostObject.h"
 
 #include "Common/FileSystem.h"
 #include "Common/GameCommon.h"
@@ -629,6 +630,14 @@ void W3DGrassBuffer::takeGrid(const W3DGrassBuffer &from)
 	m_anyFoliage = from.m_anyFoliage;
 	m_seenObjectID = from.m_seenObjectID;
 	m_cells = from.m_cells;
+	m_unseenBlasts = from.m_unseenBlasts;
+	// a cell burnt through in the fog is bare when seen, the fire itself does not come along
+	for (const BurningCell &burning : from.m_burning) {
+		if (burning.age >= burning.total) {
+			const ICoord2D cell = { burning.x, burning.y };
+			m_unseenBlasts.push_back(cell);
+		}
+	}
 	m_propChunks = from.m_propChunks;
 	m_bladeStyles = from.m_bladeStyles;
 	m_bladeChunks = from.m_bladeChunks;
@@ -658,6 +667,7 @@ void W3DGrassBuffer::clear(void)
 	m_cells.clear();
 	putOutFires();
 	m_burnState.clear();
+	m_unseenBlasts.clear();
 	m_propChunks.clear();
 	m_bladeStyles.clear();
 	m_bladeChunks.clear();
@@ -1181,9 +1191,45 @@ void W3DGrassBuffer::blast(const Vector3 &at, Real radius)
 	}
 	Grid grid = { &m_cells[0], m_width, m_height, MAP_XY_FACTOR, -m_border * MAP_XY_FACTOR, -m_border * MAP_XY_FACTOR, CELL_BYTES };
 	Range range;
-	if (clearCapsule(grid, at.X, at.Y, at.X, at.Y, radius, &range) > 0) {
+	const Int cleared = clearBlast(grid, at.X, at.Y, radius, [this](Int x, Int y) { return isCellInSight(x, y); },
+		[this](Int x, Int y) {
+			if (burnState(x, y) != CELL_BLOWN_OFF) {	// a nuke's ring asks again every frame
+				burnState(x, y) = CELL_BLOWN_OFF;
+				const ICoord2D cell = { x, y };
+				m_unseenBlasts.push_back(cell);
+			}
+		}, &range);
+	if (cleared > 0) {
 		dirtyCells(range.loX, range.loY, range.hiX, range.hiY);
 	}
+}
+
+/** The ground a blast bared in the fog, bare from when the player sees it: before that it told him of the fight. */
+void W3DGrassBuffer::clearSeenBlasts(void)
+{
+	if (m_cells.empty()) {
+		return;
+	}
+	Grid grid = { &m_cells[0], m_width, m_height, MAP_XY_FACTOR, -m_border * MAP_XY_FACTOR, -m_border * MAP_XY_FACTOR, CELL_BYTES };
+	settleSites(m_unseenBlasts, [this](const ICoord2D &cell) {
+		return isCellInSight(cell.x, cell.y) ? SITE_KNOWN : SITE_UNSEEN;
+	}, [this, &grid](const ICoord2D &cell) {
+		if (clearCell(grid, cell.x, cell.y))
+			dirtyCells(cell.x, cell.y, cell.x, cell.y);
+	});
+}
+
+Bool W3DGrassBuffer::isCellInSight(Int x, Int y) const
+{
+	return BaseHeightMapRenderObjClass::isInSight((x - m_border + 0.5f) * MAP_XY_FACTOR, (y - m_border + 0.5f) * MAP_XY_FACTOR);
+}
+
+UnsignedByte &W3DGrassBuffer::burnState(Int x, Int y)
+{
+	if (m_burnState.size() != (size_t)m_width * m_height) {
+		m_burnState.assign((size_t)m_width * m_height, 0);
+	}
+	return m_burnState[(size_t)y * m_width + x];
 }
 
 void W3DGrassBuffer::ignite(const Vector3 &at, Real radius)
@@ -1211,18 +1257,14 @@ void W3DGrassBuffer::igniteCell(Int x, Int y, Int generation)
 	if (x < 0 || y < 0 || x >= m_width || y >= m_height) {
 		return;
 	}
-	const size_t ndx = (size_t)y * m_width + x;
-	const UnsignedByte *cell = &m_cells[ndx * CELL_BYTES];
+	const UnsignedByte *cell = &m_cells[((size_t)y * m_width + x) * CELL_BYTES];
 	if (cell[BYTE_GRASS] == 0 && cell[BYTE_TWIGS] == 0) {
 		return;	// bare, rock or burnt already
 	}
-	if (m_burnState.size() != (size_t)m_width * m_height) {
-		m_burnState.assign((size_t)m_width * m_height, 0);
-	}
-	if (m_burnState[ndx] != 0) {
+	if (burnState(x, y) != 0) {
 		return;
 	}
-	m_burnState[ndx] = 1;
+	burnState(x, y) = CELL_CAUGHT;
 	BurningCell burning;
 	burning.x = x;
 	burning.y = y;
@@ -1233,7 +1275,27 @@ void W3DGrassBuffer::igniteCell(Int x, Int y, Int generation)
 	burning.smokeSystem = INVALID_PARTICLE_SYSTEM_ID;
 	burning.generation = generation;
 	burning.tried = 0;
-	if (m_burning.size() < MAX_GRASS_FLAMES && TheTerrainLogic) {
+	burning.shown = FALSE;	// stepBurning lights it, where the player sees it
+	burning.over = FALSE;
+	m_burning.push_back(burning);
+}
+
+void W3DGrassBuffer::showFire(BurningCell &burning, Bool shown)
+{
+	burning.shown = shown;
+	if (!shown) {
+		--m_cellsShown;
+		for (UnsignedInt *system : { &burning.fireSystem, &burning.smokeSystem }) {
+			if (*system != INVALID_PARTICLE_SYSTEM_ID) {
+				TheParticleSystemManager->destroyParticleSystemByID((ParticleSystemID)*system);
+			}
+			*system = INVALID_PARTICLE_SYSTEM_ID;
+		}
+		return;
+	}
+	const Int x = burning.x, y = burning.y;
+	const UnsignedByte *cell = &m_cells[((size_t)y * m_width + x) * CELL_BYTES];
+	if (m_cellsShown++ < MAX_GRASS_FLAMES && TheTerrainLogic) {
 		Coord3D where;
 		where.x = (x - m_border + 0.1f + 0.8f * grassFireUnit(x, y, 2)) * MAP_XY_FACTOR;
 		where.y = (y - m_border + 0.1f + 0.8f * grassFireUnit(x, y, 3)) * MAP_XY_FACTOR;
@@ -1247,7 +1309,6 @@ void W3DGrassBuffer::igniteCell(Int x, Int y, Int generation)
 			burning.smokeSystem = startGrassSystem(GRASS_SMOKE_SYSTEM, where, 0.4f + 0.4f * grassFireUnit(x, y, 7));
 		}
 	}
-	m_burning.push_back(burning);
 }
 
 void W3DGrassBuffer::stepBurning(W3DTreeBuffer *trees)
@@ -1274,6 +1335,13 @@ void W3DGrassBuffer::stepBurning(W3DTreeBuffer *trees)
 		const UnsignedInt before = burning.age;
 		burning.age = logicNow - burning.start;
 		const Real total = (Real)burning.total;
+		// In the fog it burns, spreads and burns through unseen: no flames there, and the ground stays as
+		// the player last saw it until he sees it again.
+		const Bool inSight = isCellInSight(burning.x, burning.y);
+		const Bool show = inSight && burning.age < burning.total;
+		if (show != burning.shown) {
+			showFire(burning, show);
+		}
 		for (Int n = 0; n < 8; ++n) {
 			if (burning.tried & (1 << n)) {
 				continue;
@@ -1296,7 +1364,8 @@ void W3DGrassBuffer::stepBurning(W3DTreeBuffer *trees)
 			const Vector3 middle((burning.x - m_border + 0.5f) * MAP_XY_FACTOR, (burning.y - m_border + 0.5f) * MAP_XY_FACTOR, 0.0f);
 			trees->igniteTrees(middle, 0.5f * MAP_XY_FACTOR, GRASS_TREE_GENERATION);
 		}
-		if (burning.age >= burning.total) {
+		if (burning.age >= burning.total && inSight) {
+			burning.over = TRUE;
 			UnsignedByte *cell = &m_cells[((size_t)burning.y * m_width + burning.x) * CELL_BYTES];
 			const UnsignedInt keep = grassFireHash(burning.x, burning.y, 9) % (GRASS_LEFT_MOST + 1);
 			// any grass left grows the forest floor's shrubs and ferns back, so most cells keep none
@@ -1314,18 +1383,12 @@ void W3DGrassBuffer::stepBurning(W3DTreeBuffer *trees)
 					(0.6f + 0.7f * grassFireUnit(burning.x, burning.y, 13)) * MAP_XY_FACTOR,
 					grassFireHash(burning.x, burning.y, 14) % GroundMarks::BURN_KINDS);
 			}
-			if (burning.fireSystem != INVALID_PARTICLE_SYSTEM_ID) {
-				TheParticleSystemManager->destroyParticleSystemByID((ParticleSystemID)burning.fireSystem);
-			}
-			if (burning.smokeSystem != INVALID_PARTICLE_SYSTEM_ID) {
-				TheParticleSystemManager->destroyParticleSystemByID((ParticleSystemID)burning.smokeSystem);
-			}
 		}
 		m_burning[i] = burning;
 	}
 	size_t kept = 0;
 	for (size_t i = 0; i < m_burning.size(); ++i) {
-		if (m_burning[i].age < m_burning[i].total) {
+		if (!m_burning[i].over) {
 			m_burning[kept++] = m_burning[i];
 		}
 	}
@@ -1343,11 +1406,20 @@ void W3DGrassBuffer::putOutFires(void)
 		}
 	}
 	m_burning.clear();
+	m_cellsShown = 0;
 }
 
 void W3DGrassBuffer::clearStructures(void)
 {
 	clearStructuresFrom(INVALID_ID);
+	// grass coming up through a building in the fog would tell the player that it is no more
+	if (TheGhostObjectManager) {
+		static_cast<W3DGhostObjectManager *>(TheGhostObjectManager)->forEachGoneStructure([this](const GhostObject &ghost) {
+			const GeometryInfo geom(ghost.getGeometryType(), ghost.getGeometrySmall(), 0.0f, ghost.getGeometryMajorRadius(),
+				ghost.getGeometryMinorRadius());
+			clearFootprint(ghost.getParentPosition(), geom, ghost.getParentAngle());
+		});
+	}
 }
 
 /** BuildAssistant tells the terrain of a player's placement, and nothing tells it of a structure a
@@ -1368,7 +1440,7 @@ void W3DGrassBuffer::clearStructuresFrom(ObjectID first)
 	}
 	for (Object *obj = TheGameLogic->getFirstObject(); obj; obj = obj->getNextObject()) {
 		if (obj->getID() >= first && obj->isKindOf(KINDOF_STRUCTURE)) {
-			clearFootprint(obj->getPosition(), obj->getGeometryInfo(), obj->getOrientation());
+			m_terrain->clearOnceKnown(obj, FALSE);
 		}
 	}
 	m_seenObjectID = TheGameLogic->getObjectIDCounter();

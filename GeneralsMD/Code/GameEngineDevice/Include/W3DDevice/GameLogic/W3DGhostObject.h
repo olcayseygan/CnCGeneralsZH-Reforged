@@ -62,6 +62,7 @@ protected:
 	virtual void loadPostProcess( void );
 	void removeParentObject(void);
 	void restoreParentObject(void);	///< restore the original non-ghosted object to scene.
+	Bool isOfStructure(void) const;	///< the parent's kind, asked of its template: the parent may be gone
 	void addToScene(int playerIndex);
 	void removeFromScene(int playerIndex);
 	void release(void);			///< used by manager to return object to free store.
@@ -69,6 +70,7 @@ protected:
 	void freeAllSnapShots(void);				///< used to free all snapshots from all players.
 	void freeSnapShotNow(int playerIndex);	///< freeSnapShot's body, never queued: the manager's own teardown
 	W3DRenderObjectSnapshot *m_parentSnapshots[MAX_PLAYER_COUNT];
+	const ThingTemplate *m_parentTemplate = NULL;	///< the parent's, which outlives it: the picture's shadow is made from it
 	DrawableInfo	m_drawableInfo;
 
 	///@todo this list should really be part of the device independent base class (CBD 12-3-2002)
@@ -89,6 +91,15 @@ public:
 	virtual void updateOrphanedObjects(int *playerIndexList, int numNonLocalPlayers);
 	virtual void releasePartitionData(void);
 	virtual void restorePartitionData(void);
+
+	/// the structures that are gone and still stand in the local player's fog
+	template <typename Visit>
+	void forEachGoneStructure(Visit visit) const
+	{
+		for (const W3DGhostObject *ghost = m_usedModules; ghost; ghost = ghost->m_nextSystem)
+			if (ghost->m_parentObject == NULL && ghost->hasSnapShot(m_localPlayer) && ghost->isOfStructure())
+				visit(*ghost);
+	}
 
 protected:
 	virtual void crc( Xfer *xfer );

@@ -2739,7 +2739,7 @@ Bool FractureRenderObjClass::castsShadow( void )
 		return FALSE;
 	if( m_drawable == NULL && Is_Hidden() )
 		return FALSE;		// an orphan casts while it lies in sight (walkRuin)
-	// a building in the fog keeps its shadow under its ghost, by the model's own rule
+	// by the model's own rule: in the fog the ghost's picture casts a building's shadow, not this
 	return m_modelDraw == NULL || !m_modelDraw->isShadowHiddenByShroud();
 }
 

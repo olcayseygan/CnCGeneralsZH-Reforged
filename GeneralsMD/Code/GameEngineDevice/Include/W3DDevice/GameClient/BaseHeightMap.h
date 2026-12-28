@@ -42,6 +42,7 @@
 #include "Lib/BaseType.h"
 #include "GameLogic/TerrainHeightSampling.h"
 #include "Common/GameType.h"
+#include "Common/Geometry.h"
 #include "Common/LogicThread.h"
 #include "WorldHeightMap.h"
 #include "W3DDevice/GameClient/GroundMarks.h"
@@ -202,6 +203,9 @@ public:
 	/// (HeightMapRenderObjClass::prepareSunPerPixel).
 	void doTheLight(VERTEX_FORMAT *vb, Vector3*light, Vector3*normal, RefRenderObjListIterator *pLightsIterator, UnsignedByte alpha, Bool sunPerPixel = FALSE);
 	void addScorch(Vector3 location, Real radius, Scorches type);
+	void addScorchOnceSeen(const Vector3 &location, Real radius, Scorches type);	///< at once where the player sees, else when he comes to look
+	/// Does the player whose fog is drawn see the ground there?  FXList::doFXPos plays its effects by the same rule.
+	static Bool isInSight(Real x, Real y);
 	/// The Battle Marks option: a burn that fades, on the ring's fixed cap.  Nothing without the option.
 	void addGroundMark(const Vector3 &location, Real radius, Int type);
 	/// The same option's crater under a big blast: nothing where one already is (GroundMarks::Craters).
@@ -246,6 +250,9 @@ public:
 		const GeometryInfo& geom,
 		Real angle
 	);
+	/// The grass under a structure is to go, and its trees and props too when somebody built it: as soon as
+	/// the player at this machine knows of it (clearKnownSites).
+	void clearOnceKnown(const Object *structure, Bool built);
 
 	/// Add a bib at location.  
 	void addTerrainBib(Vector3 corners[4], ObjectID id, Bool highlight);
@@ -497,6 +504,21 @@ protected:
 	TextureClass *m_stageThreeTexture;	///<light/noise map texture
 	AsciiString m_macroTextureName; ///< Name for stage 3 texture.
 	TextureClass *m_destAlphaTexture;	///< Texture holding destination alpha LUT for water depth.
+
+	/// The ground under a structure the player at this machine does not know of.  It stays as it was, since a
+	/// bare patch in the fog showed where an enemy was building.
+	struct UnseenSite
+	{
+		Coord3D pos;
+		GeometryInfo geom;
+		Real angle;
+		ObjectID structure;	///< INVALID_ID for a placement, until clearKnownSites finds what was put there
+		Bool built;					///< its trees and props go too; a structure the map or a script placed keeps them
+	};
+	std::vector<UnseenSite> m_unseenSites;
+	void clearKnownSites(void);	///< at stepTrees, outside the logic window
+	struct UnseenScorch { Vector3 location; Real radius; Scorches type; };
+	std::vector<UnseenScorch> m_unseenScorches;	///< burnt into the fog, on the ground once the place is seen
 
 	W3DTreeBuffer *m_treeBuffer; ///< Class for drawing trees and other alpha objects.
 	W3DGrassBuffer *m_grassBuffer; ///< The GroundFoliage option's grass, drawn after the trees.

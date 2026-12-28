@@ -78,6 +78,7 @@
 #include "Common/NameKeyGenerator.h"
 #include "Common/ModuleFactory.h"
 #include "Common/Debug.h"
+#include "Common/StartupProgress.h"
 #include "Common/StackDump.h"		// the recent throws' stacks, when an exception ends the game
 #include "Common/GameState.h"
 #include "Common/GameStateMap.h"
@@ -129,6 +130,7 @@
 #include "GameClient/Keyboard.h"
 #include "GameClient/Shell.h"
 #include "GameClient/GameText.h"
+#include "GameClient/OpeningDoors.h"
 #include "GameClient/ParticleSys.h"
 #include "GameClient/Water.h"
 #include "GameClient/TerrainRoads.h"
@@ -243,6 +245,7 @@ void initSubsystem(SUBSYSTEM*& sysref, AsciiString name, SUBSYSTEM* sys, Xfer *p
 	sysref = sys;
 	TheSubsystemList->initSubsystem(sys, path1, path2, dirpath, pXfer, name);
 	startupHeapCheck( "after", name );
+	++StartupProgress::steps;
 }
 
 //-------------------------------------------------------------------------------------------------
@@ -1240,6 +1243,14 @@ void GameEngine_startNetGame( void )
 	startAutoNetGame();
 }
 
+/// "IntroMovies = yes" in Options.ini: EA's logo and the reel after it, as the game opened in 2003
+static Bool wantsIntroMovies( void )
+{
+	OptionPreferences saved;
+	const OptionPreferences::const_iterator wanted = saved.find( "IntroMovies" );
+	return wanted != saved.end() && wanted->second.compareNoCase( "yes" ) == 0;
+}
+
 /** -----------------------------------------------------------------------------------------------
  * Initialize the game engine by initializing the GameLogic and GameClient.
  */
@@ -1963,6 +1974,13 @@ void GameEngine::init( int argc, char *argv[] )
 		DEBUG_LOG(("GameEngine::init - Skip Intro: no EA logo, no sizzle\n"));
 	}
 
+	const Bool opensOnDoors = TheGlobalData->m_playIntro && !TheGlobalData->m_headless && !wantsIntroMovies();
+	if (opensOnDoors)
+	{
+		TheWritableGlobalData->m_playIntro = FALSE;
+		TheWritableGlobalData->m_playSizzle = FALSE;
+	}
+
 	if(!TheGlobalData->m_playIntro)
 		TheWritableGlobalData->m_afterIntro = TRUE;
 
@@ -1974,6 +1992,10 @@ void GameEngine::init( int argc, char *argv[] )
 	HideControlBar();
 
 	startupHeapCheck( "after", AsciiString( "resetAll" ) );
+	StartupProgress::stage = opensOnDoors ? StartupProgress::LOADED : StartupProgress::COVERED;
+	if (opensOnDoors)
+		OpeningDoors_begin();
+
 #if defined(_WIN32)
 	if ( !s_startupHeapBroken )
 		DEBUG_LOG(( "HEAPCHECK: the process heap was whole at all %d checks of startup\n", s_startupHeapChecks ));

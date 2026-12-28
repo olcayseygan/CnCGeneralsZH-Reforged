@@ -92,6 +92,7 @@
 #include "GameClient/MatchBoard.h"
 #include "GameClient/ModMissions.h"
 #include "GameClient/Mouse.h"
+#include "GameClient/OpeningDoors.h"
 #include "GameClient/Shell.h"
 #include "GameClient/VideoPlayer.h"
 #include "GameClient/WindowLayout.h"
@@ -255,6 +256,7 @@ void LoadScreen::update( Int percent )
 	if( TheGameConsole )
 		TheGameConsole->readLoadScreenKeys();
 	LatchRestore<Bool> drawing( s_loadDrawing, TRUE );
+	OpeningDoors_update();
 	TheWindowManager->update();
 	TheDisplay->update();
 	// redraw all views, update the GUI

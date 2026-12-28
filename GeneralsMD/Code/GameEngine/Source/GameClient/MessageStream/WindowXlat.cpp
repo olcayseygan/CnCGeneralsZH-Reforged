@@ -62,6 +62,7 @@
 #include "GameClient/HudCall.h"
 #include "GameClient/InGameUI.h"
 #include "GameClient/KeyDefs.h"
+#include "GameClient/OpeningDoors.h"
 
 #ifdef _INTERNAL
 // for occasional debugging...
@@ -160,6 +161,28 @@ static GameWindowMessage rawMouseToWindowMessage( const GameMessage *msg )
 
 }  // end rawMouseToWindowMessage
 
+/// a click, or any key that is not held for another
+static Bool isOpeningPress( const GameMessage *msg )
+{
+	switch( msg->getType() )
+	{
+		case GameMessage::MSG_RAW_MOUSE_LEFT_BUTTON_DOWN:
+		case GameMessage::MSG_RAW_MOUSE_LEFT_DOUBLE_CLICK:
+		case GameMessage::MSG_RAW_MOUSE_RIGHT_BUTTON_DOWN:
+			return TRUE;
+		case GameMessage::MSG_RAW_KEY_DOWN:
+			switch( msg->getArgument( 0 )->integer )
+			{
+				case KEY_LSHIFT: case KEY_RSHIFT: case KEY_LCTRL: case KEY_RCTRL: case KEY_LALT: case KEY_RALT: case KEY_TAB: case KEY_SYSREQ:
+					return FALSE;
+				default:
+					return TRUE;
+			}
+		default:
+			return FALSE;
+	}
+}
+
 ///////////////////////////////////////////////////////////////////////////////
 // PUBLIC FUNCTIONS ///////////////////////////////////////////////////////////
 ///////////////////////////////////////////////////////////////////////////////
@@ -207,6 +230,9 @@ GameMessageDisposition WindowTranslator::translateGameMessage(const GameMessage 
 		}
 		return DESTROY_MESSAGE;
 	}
+
+	if( isOpeningPress( msg ) && OpeningDoors_takePress() )
+		return DESTROY_MESSAGE;
 
 	// Alt and a press on a piece of the HUD tells the allies what it shows, and does nothing else
 	const Bool isLeftPress = msg->getType() == GameMessage::MSG_RAW_MOUSE_LEFT_BUTTON_DOWN

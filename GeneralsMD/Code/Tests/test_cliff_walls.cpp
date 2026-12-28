@@ -159,6 +159,35 @@ TEST(placing_a_rock_does_not_turn_it_inside_out)
 		CHECK(vertex.normal.x * vertex.at.x + vertex.normal.y * vertex.at.y + vertex.normal.z * vertex.at.z > 0.0f);
 }
 
+// The pathfinder calls a cell whose corners differ by a wall a cliff, and shuts the cells round it too.
+TEST(no_rock_lies_where_a_unit_can_stand)
+{
+	const std::vector<unsigned char> data = plateauMap();
+	const Heights h = heightsOf(data);
+	auto isCliff = [&h](int x, int y) {
+		const int corners[4] = { h.at(x, y), h.at(x + 1, y), h.at(x, y + 1), h.at(x + 1, y + 1) };
+		return isCut(*std::min_element(corners, corners + 4), *std::max_element(corners, corners + 4));
+	};
+	int spilt = 0;
+	float deepest = 0.0f;
+	for (const RockVertex &vertex : grown(h, SANDSTONE, 0, 0, SIZE - 2, SIZE - 2).rocks)
+	{
+		const int cellX = (int)floor(vertex.at.x / CELL), cellY = (int)floor(vertex.at.y / CELL);
+		bool shut = false;
+		for (int y = (std::max)(cellY - 1, 0); y <= (std::min)(cellY + 1, SIZE - 2); ++y)
+			for (int x = (std::max)(cellX - 1, 0); x <= (std::min)(cellX + 1, SIZE - 2); ++x)
+				shut = shut || isCliff(x, y);
+		if (shut)
+			continue;
+		++spilt;
+		const float inX = vertex.at.x - cellX * CELL, inY = vertex.at.y - cellY * CELL;
+		deepest = (std::max)(deepest, (std::min)((std::min)(inX, CELL - inX), (std::min)(inY, CELL - inY)));
+	}
+	if (spilt)
+		printf("  %d rock vertices on open ground, up to %.2f past its edge\n", spilt, deepest);
+	CHECK_EQ(spilt, 0);
+}
+
 TEST(a_lid_faces_the_sky_and_lies_on_the_plateau)
 {
 	const std::vector<unsigned char> data = plateauMap();

@@ -61,6 +61,9 @@ namespace CliffWalls
 	const float LID_BACK = 6.5f;
 	const float LID_RISE = 0.05f;			///< over the plateau it lies on, or the two fight for the depth
 	const float ROOT = 3.0f;				///< how far the rocks go on under the ground
+	const float MOST_FRONT = 8.5f;			///< how far a block may stand out of the line
+	const float MOST_DEBRIS = 13.5f;		///< fallen rock ends here, short of the ground a unit can stand on
+	const float TALLEST_BLOCK = 45.0f;		///< a splinter or a shoulder on a mountain's side is no longer than on a plateau's
 	const float LOOKS_DOWN = -0.6f;			///< a face whose normal points lower than this is never seen from the sky
 	const float SHEET_SIZE = 64.0f;			///< world units a repeat of the rock texture
 	const float FULL_TURN = 6.2831853f;
@@ -69,7 +72,7 @@ namespace CliffWalls
 	enum Field
 	{
 		FIELD_BOLD = 3, FIELD_BACKING = 5, FIELD_LAYERS = 7, FIELD_TORN_FINE = 9, FIELD_LAYER_SWAY = 11,
-		FIELD_TORN_BROAD = 13, FIELD_RIM_CROWD = 17, FIELD_FOOT_CROWD = 19, FIELD_WORN = 21
+		FIELD_TORN_BROAD = 13, FIELD_RIM_CROWD = 17, FIELD_FOOT_CROWD = 19, FIELD_WORN = 21, FIELD_CRAG = 23
 	};
 
 	/// A place or a direction on the map.
@@ -80,7 +83,7 @@ namespace CliffWalls
 	/// What a wall is made of: three tones from the foot's to the rim's.
 	struct Stone { Tone deep, face, rim; };
 
-	const Stone SANDSTONE = { { 0.50f, 0.27f, 0.15f }, { 0.80f, 0.47f, 0.27f }, { 0.98f, 0.74f, 0.45f } };
+	const Stone SANDSTONE = { { 0.62f, 0.27f, 0.11f }, { 1.00f, 0.46f, 0.17f }, { 1.00f, 0.62f, 0.27f } };
 	const Stone GRANITE = { { 0.30f, 0.30f, 0.33f }, { 0.52f, 0.52f, 0.55f }, { 0.78f, 0.78f, 0.80f } };
 	const Stone LIMESTONE = { { 0.27f, 0.24f, 0.17f }, { 0.50f, 0.44f, 0.32f }, { 0.68f, 0.64f, 0.46f } };
 
@@ -521,6 +524,35 @@ namespace CliffWalls
 		return faces;
 	}
 
+	/// A block that broke off and came to lie tipped over, about size long each way from its middle.
+	inline Solid slab(Rolls &rolls, float size)
+	{
+		const int CHIPS = 6;
+		const float CORNER = 3.0f;		// how far out a box's corner lies when every half side counts one
+		const float wide = size * rolls.between(0.8f, 1.0f);
+		const float deep = size * rolls.between(0.45f, 0.75f);
+		const float tall = size * rolls.between(0.3f, 0.5f);
+		const float heel = rolls.between(-0.55f, 0.55f), pitch = rolls.between(-0.45f, 0.45f);
+		Solid faces = box({ -1.0f, -1.0f, -1.0f }, { 1.0f, 1.0f, 1.0f });
+		for (int i = 0; i < CHIPS; ++i)
+		{
+			const Point corner = { rolls.happens(0.5f) ? 1.0f : -1.0f, rolls.happens(0.5f) ? 1.0f : -1.0f, rolls.happens(0.5f) ? 1.0f : -1.0f };
+			const Point normal = { corner.x * rolls.between(0.4f, 1.6f), corner.y * rolls.between(0.4f, 1.6f), corner.z * rolls.between(0.3f, 1.2f) };
+			const float whole = std::fabs(normal.x) + std::fabs(normal.y) + std::fabs(normal.z);
+			chip(faces, normal, whole * rolls.between(1.9f, 2.7f) / CORNER);
+		}
+		for (Face &face : faces)
+			for (Point &point : face)
+			{
+				const Point flat = { point.x * wide, point.y * deep, point.z * tall };
+				const float up = flat.y * std::sin(pitch) + flat.z * std::cos(pitch);
+				point.x = flat.x * std::cos(heel) - up * std::sin(heel);
+				point.y = flat.y * std::cos(pitch) - flat.z * std::sin(pitch);
+				point.z = flat.x * std::sin(heel) + up * std::cos(heel);
+			}
+		return faces;
+	}
+
 	// The wall --------------------------------------------------------------------------------------
 
 	inline Tone tinted(const Tone &tone, float by)
@@ -722,13 +754,14 @@ namespace CliffWalls
 		void addLid(const Piece &piece)
 		{
 			const int STEPS = 4, ROWS = 3;
+			const float LEAST_TURF = 3.6f;		// of it is left where it is torn back farthest
 			Point before[ROWS] = {};
 			for (int i = 0; i <= STEPS; ++i)
 			{
 				const Spot spot = spotAt(piece, i / (float)STEPS);
-				const float torn = noise(FIELD_TORN_FINE, spot.x / 4.5f, spot.y / 4.5f) * 3.0f
-					+ noise(FIELD_TORN_BROAD, spot.x / 17.0f, spot.y / 17.0f) * 5.5f - 3.4f;
-				const float reach = (std::min)(torn, (spot.top - spot.foot) * 0.2f);
+				const float torn = noise(FIELD_TORN_FINE, spot.x / 4.5f, spot.y / 4.5f) * 4.0f
+					+ noise(FIELD_TORN_BROAD, spot.x / 13.0f, spot.y / 13.0f) * 8.0f - 5.5f;
+				const float reach = clamped(torn, LEAST_TURF - LID_BACK, (spot.top - spot.foot) * 0.2f);
 				const float backX = spot.x - spot.out.x * LID_BACK, backY = spot.y - spot.out.y * LID_BACK;
 				const Point here[ROWS] = {
 					{ backX, backY, plateau(backX, backY, spot.top) + LID_RISE },
@@ -745,6 +778,9 @@ namespace CliffWalls
 			}
 		}
 
+		/// How far the rim has come down here, 0 to 1; what fell lies at the foot of the same place.
+		static float wornAt(const Spot &spot) { return noise(FIELD_WORN, spot.x / 17.0f, spot.y / 17.0f); }
+
 		/// One stack of blocks from the foot to the rim, parted where the rock's layers are.
 		void addColumn(const Piece &piece, Rolls &rolls, float share)
 		{
@@ -759,10 +795,11 @@ namespace CliffWalls
 			if (buttress)
 				width += rolls.between(3.0f, 6.0f);
 			width = 4.0f + width * tall;
-			const float front = 0.9f + (6.5f * bold * bold + rolls.between(-1.1f, 1.8f) + (buttress ? 1.6f : 0.0f)) * tall;
-			const float worn = noise(FIELD_WORN, spot.x / 12.0f, spot.y / 12.0f);
-			const float rise = rolls.between(-1.2f, 2.6f);
-			const float head = spot.top + (rise - 5.0f * (std::max)(0.0f, worn - 0.5f) * rolls.between(0.4f, 2.0f)) * tall;
+			const float front = (std::min)(MOST_FRONT, 0.9f + (8.0f * bold * bold + rolls.between(-1.4f, 2.6f) + (buttress ? 1.6f : 0.0f)) * tall);
+			// crags that look over the plateau, blocks the turf hides, and gaps where the rim has come down
+			const float crag = noise(FIELD_CRAG, spot.x / 15.0f, spot.y / 15.0f);
+			const float rise = blended(-3.5f, 6.5f, clamped(1.7f * crag - 0.35f, 0.0f, 1.0f)) + rolls.between(-1.6f, 1.6f);
+			const float head = spot.top + (rise - 7.0f * (std::max)(0.0f, wornAt(spot) - 0.5f) * rolls.between(0.4f, 2.0f)) * tall;
 			const float tint = rolls.between(0.84f, 1.1f);
 
 			std::vector<float> edges(1, spot.foot - ROOT);
@@ -786,12 +823,12 @@ namespace CliffWalls
 				const float slide = rolls.between(-5.0f, 5.0f);
 				const float splinterWidth = rolls.between(2.4f, 4.6f);
 				const float splinterFront = front + rolls.between(0.3f, 1.7f);
-				const float high = spot.foot + drop * rolls.between(0.5f, 1.02f);
+				const float high = spot.foot + (std::min)(TALLEST_BLOCK, drop * rolls.between(0.5f, 1.02f));
 				addBlock(rolls, spot, slide, 0.25f, splinterWidth, splinterFront, spot.foot - ROOT, high, tint * rolls.between(0.9f, 1.1f), 0.7f);
 			}
 			if (rolls.happens(0.42f))		// a lower shoulder in front of it
 			{
-				const float high = spot.foot + drop * rolls.between(0.15f, 0.62f);
+				const float high = spot.foot + (std::min)(TALLEST_BLOCK, drop * rolls.between(0.15f, 0.62f));
 				const float slide = rolls.between(-4.0f, 4.0f);
 				const float shoulderWidth = rolls.between(5.0f, 8.5f);
 				const float shoulderFront = front + rolls.between(1.0f, 2.8f);
@@ -806,14 +843,13 @@ namespace CliffWalls
 			place(solid, at, swung(spot.out, rolls.between(-mostSwing, mostSwing)), spot.foot, spot.top, tint, rim);
 		}
 
-		/// sunk is how much of its size the boulder's middle stands over the ground.
-		void addBoulder(Rolls &rolls, float size, float x, float y, float ground, float sunk, float foot, float top, float rim)
+		/// Sets a loose rock down, turned any way; sunk is how much of its size its middle stands over the ground.
+		void addLoose(Rolls &rolls, const Solid &solid, float size, float x, float y, float ground, float sunk, float foot, float top)
 		{
 			const float turn = rolls.between(0.0f, FULL_TURN);
 			const Flat out = { std::cos(turn), std::sin(turn) };
 			const Point at = { x, y, ground + size * sunk };
-			const Solid solid = boulder(rolls, size);
-			place(solid, at, out, foot, top, rolls.between(0.84f, 1.1f), rim);
+			place(solid, at, out, foot, top, rolls.between(0.84f, 1.1f), 0.65f);
 		}
 
 		void addRimStones(const Piece &piece, Rolls &rolls)
@@ -822,29 +858,38 @@ namespace CliffWalls
 			{
 				const Spot spot = spotAt(piece, rolls.between(0.0f, 1.0f));
 				const float crowd = noise(FIELD_RIM_CROWD, spot.x / 19.0f, spot.y / 19.0f);
-				if (spot.top - spot.foot < 5.0f || !rolls.happens(1.5f * crowd * crowd))
+				const float drop = spot.top - spot.foot;
+				if (drop < 5.0f || !rolls.happens(1.5f * crowd * crowd))
 					continue;
-				float size = rolls.between(1.2f, 2.6f);
-				size += 4.0f * crowd * crowd * rolls.between(0.0f, 1.0f);
-				const float off = rolls.between(-2.6f, 1.6f);
-				addBoulder(rolls, size, spot.x + spot.out.x * off, spot.y + spot.out.y * off, spot.top, rolls.between(0.05f, 0.3f),
-					spot.top - 5.0f * size, spot.top + size, 0.65f);
+				const bool broken = drop > 16.0f && rolls.happens(0.3f);
+				const float size = broken ? rolls.between(3.0f, 6.0f) : rolls.between(1.0f, 2.4f) + 4.0f * crowd * crowd * rolls.between(0.0f, 1.0f);
+				const float off = rolls.between(-3.0f, 2.4f);
+				const Solid solid = broken ? slab(rolls, size) : boulder(rolls, size);
+				addLoose(rolls, solid, size, spot.x + spot.out.x * off, spot.y + spot.out.y * off, spot.top, rolls.between(0.05f, 0.3f),
+					spot.top - 5.0f * size, spot.top + size);
 			}
 		}
 
+		/// Loose stones all along the wall, and a heap with a slab or two in it where the rim has come down.
 		void addFootStones(const Piece &piece, Rolls &rolls)
 		{
-			for (int i = 0; i < 4; ++i)
+			const float WIDEST = 1.35f;		// a boulder's half length for its size
+			for (int i = 0; i < 7; ++i)
 			{
 				const Spot spot = spotAt(piece, rolls.between(0.0f, 1.0f));
 				const float crowd = noise(FIELD_FOOT_CROWD, spot.x / 26.0f, spot.y / 26.0f);
-				if (!rolls.happens(1.3f * crowd * crowd * (std::min)(1.0f, (spot.top - spot.foot) / 25.0f)))
+				const float heap = clamped(3.0f * wornAt(spot) - 1.4f, 0.0f, 1.0f);
+				const float high = (std::min)(1.0f, (spot.top - spot.foot) / 25.0f);
+				if (!rolls.happens((std::max)(0.8f * crowd * crowd, heap) * high))
 					continue;
-				float size = rolls.between(0.6f, 1.7f);
-				if (rolls.happens(0.35f))
+				const bool broken = rolls.happens(0.16f * heap * high);
+				float size = broken ? rolls.between(3.5f, 6.5f) : rolls.between(0.6f, 1.7f);
+				if (!broken && rolls.happens(0.35f))
 					size += rolls.between(0.8f, 2.8f);
-				const float off = 4.5f + size * 0.5f + rolls.between(0.0f, 5.5f) * (1.2f - (std::min)(size, 3.0f) / 3.4f);
-				addFallen(rolls, size, spot.x + spot.out.x * off, spot.y + spot.out.y * off, rolls.between(0.05f, 0.3f));
+				const float strewn = 4.5f + size * 0.5f + rolls.between(0.0f, 5.5f) * (1.2f - (std::min)(size, 3.0f) / 3.4f);
+				const float off = (std::min)(strewn, MOST_DEBRIS - WIDEST * size);
+				const Solid solid = broken ? slab(rolls, size) : boulder(rolls, size);
+				addFallen(rolls, solid, size, spot.x + spot.out.x * off, spot.y + spot.out.y * off, rolls.between(0.05f, 0.3f));
 			}
 		}
 
@@ -856,14 +901,15 @@ namespace CliffWalls
 				const float size = rolls.between(1.4f, 4.2f);
 				const float away = rolls.between(0.0f, 6.5f);
 				const float turn = rolls.between(0.0f, FULL_TURN);
-				addFallen(rolls, size, node.at.x + away * std::cos(turn), node.at.y + away * std::sin(turn), rolls.between(0.2f, 0.6f));
+				const Solid solid = boulder(rolls, size);
+				addFallen(rolls, solid, size, node.at.x + away * std::cos(turn), node.at.y + away * std::sin(turn), rolls.between(0.2f, 0.6f));
 			}
 		}
 
-		void addFallen(Rolls &rolls, float size, float x, float y, float sunk)
+		void addFallen(Rolls &rolls, const Solid &solid, float size, float x, float y, float sunk)
 		{
 			const float ground = lowGround(x, y);
-			addBoulder(rolls, size, x, y, ground, sunk, ground - size, ground + 3.0f * size, 0.65f);
+			addLoose(rolls, solid, size, x, y, ground, sunk, ground - size, ground + 3.0f * size);
 		}
 	};
 

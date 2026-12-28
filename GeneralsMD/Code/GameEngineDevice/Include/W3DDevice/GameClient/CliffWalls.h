@@ -760,7 +760,7 @@ namespace CliffWalls
 		}
 
 		/** The plateau as it is drawn under the lid's back edge.  Where a cut runs through that cell too, what the
-			corners say that stand up on the plateau, or its rim's height top when none does. */
+			corners say that lie on the plateau and not over or under a cut, or its rim's height top when none does. */
 		float plateau(float x, float y, float top) const
 		{
 			const int cellX = (int)std::floor(x / CELL), cellY = (int)std::floor(y / CELL);
@@ -775,7 +775,7 @@ namespace CliffWalls
 				const float weight[4] = { (1.0f - shareX) * (1.0f - shareY), shareX * (1.0f - shareY), shareX * shareY, (1.0f - shareX) * shareY };
 				float sum = 0.0f, weights = 0.0f;
 				for (int k = 0; k < 4; ++k)
-					if (c[k] * HEIGHT_STEP > top - TerrainSubdivide::STEEP_END * HEIGHT_STEP)
+					if (std::fabs(c[k] * HEIGHT_STEP - top) < TerrainSubdivide::STEEP_END * HEIGHT_STEP)
 					{
 						sum += weight[k] * c[k] * HEIGHT_STEP;
 						weights += weight[k];

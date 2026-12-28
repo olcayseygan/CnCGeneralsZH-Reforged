@@ -157,28 +157,30 @@ Bool findPlateau(const CliffWalls::Heights &heights, Int cellX, Int cellY, Int &
 }
 
 /** How high a corner of the rock or of the turf over it may stand: its own height, or just under the deck of a
-bridge that crosses the wall there.  Rocks keep down within beside of the deck too: one half under it and half
-past its end would come up through the planks. */
-Real loweredUnderBridge(Real x, Real y, Real z, Real beside)
+bridge that crosses the wall there.  Rocks keep down for pastEnd beyond the deck's ends too: one half under it
+and half past its end would come up through the planks. */
+Real loweredUnderBridge(Real x, Real y, Real z, Real pastEnd)
 {
 	const Real UNDER_DECK = 2.0f, UNDER_BANK = 0.5f;
+	const Real ON_EDGE = 0.01f;	// a float's step far out on a map is a tenth of it
+	const Real reach = pastEnd + ON_EDGE;
 	for (Bridge *bridge = TheTerrainLogic->getFirstBridge(); bridge != NULL; bridge = bridge->getNext()) {
 		const Region2D &bounds = *bridge->getBounds();
-		if (x < bounds.lo.x - beside || x > bounds.hi.x + beside || y < bounds.lo.y - beside || y > bounds.hi.y + beside)
+		if (x < bounds.lo.x - reach || x > bounds.hi.x + reach || y < bounds.lo.y - reach || y > bounds.hi.y + reach)
 			continue;
 		const BridgeInfo &info = *bridge->peekBridgeInfo();
-		const Vector2 corner(info.fromLeft.x, info.fromLeft.y), at(x, y);
+		const Vector2 corner(info.fromLeft.x, info.fromLeft.y), from(x - corner.X, y - corner.Y);
 		Vector2 along(info.toLeft.x - corner.X, info.toLeft.y - corner.Y), across(info.fromRight.x - corner.X, info.fromRight.y - corner.Y);
 		const Real length = along.Length(), width = across.Length();
 		along.Normalize();
 		across.Normalize();
-		const Vector2 nearest = corner + along*WWMath::Clamp(Vector2::Dot_Product(at - corner, along), 0.0f, length)
-			+ across*WWMath::Clamp(Vector2::Dot_Product(at - corner, across), 0.0f, width);
-		const Real away = (at - nearest).Length();
-		if (away > beside + WWMATH_EPSILON)
+		const Real run = Vector2::Dot_Product(from, along), side = Vector2::Dot_Product(from, across);
+		if (run < -reach || run > length + reach || side < -ON_EDGE || side > width + ON_EDGE)
 			continue;
+		const Vector2 nearest = corner + along*WWMath::Clamp(run, 0.0f, length) + across*side;
 		const Coord3D deck = { nearest.X, nearest.Y, 0.0f };
-		z = min(z, bridge->getBridgeHeight(&deck, NULL) - (away > WWMATH_EPSILON ? UNDER_BANK : UNDER_DECK));
+		const Bool past = run < -ON_EDGE || run > length + ON_EDGE;
+		z = min(z, bridge->getBridgeHeight(&deck, NULL) - (past ? UNDER_BANK : UNDER_DECK));
 	}
 	return z;
 }

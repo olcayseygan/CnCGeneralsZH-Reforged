@@ -280,6 +280,24 @@ TEST(the_rim_a_player_cannot_see_the_drop_of_has_more_stones)
 	CHECK(north > south * 3 / 2);
 }
 
+TEST(the_turf_of_a_ledge_stays_off_the_wall_behind_it)
+{
+	const int LEDGE = PLATEAU / 2;
+	std::vector<unsigned char> data((size_t)SIZE * SIZE, 0);
+	for (int y = 20; y < SIZE; ++y)
+		for (int x = 0; x < SIZE; ++x)
+			data[(size_t)y * SIZE + x] = (unsigned char)(y > 20 ? PLATEAU : LEDGE);		// one sample wide
+	const Mesh mesh = grown(heightsOf(data), SANDSTONE, ledges(heightsOf(data)), 15, 18, 22, 22);
+	int onLedge = 0;
+	for (const Lid &lid : mesh.lids)
+		for (int k = 0; k < 4 && lid.cellY == 19; ++k)
+		{
+			++onLedge;
+			CHECK(lid.corner[k].z < (LEDGE + 2) * HEIGHT_STEP);
+		}
+	CHECK(onLedge > 0);
+}
+
 TEST(the_ground_stops_at_the_wall)
 {
 	const std::vector<unsigned char> data = plateauMap();

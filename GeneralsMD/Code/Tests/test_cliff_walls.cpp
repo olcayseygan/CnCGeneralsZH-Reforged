@@ -198,7 +198,7 @@ TEST(rock_is_strewn_on_a_summit_no_ramp_leads_to)
 	const std::vector<unsigned char> data = plateauMap(false);
 	const Heights h = heightsOf(data);
 	const std::vector<unsigned char> ledge = ledges(h);
-	CHECK_EQ((int)ledge[(size_t)17 * SIZE + 17], 1);	// the plateau's middle
+	CHECK(ledge[(size_t)17 * SIZE + 17] > 0);			// the plateau's middle
 	CHECK_EQ((int)ledge[(size_t)17 * SIZE + 7], 0);		// its wall
 	CHECK_EQ((int)ledge[(size_t)17 * SIZE + 6], 0);		// the foot, a cell from open ground
 	CHECK_EQ((int)ledge[(size_t)3 * SIZE + 3], 0);
@@ -211,6 +211,26 @@ TEST(rock_is_strewn_on_a_summit_no_ramp_leads_to)
 			CHECK(vertex.at.z > PLATEAU * HEIGHT_STEP - 5.0f);
 		}
 	CHECK(strewn > 500);
+}
+
+TEST(units_reach_the_level_ground_round_their_entries_alone)
+{
+	const std::vector<unsigned char> data = plateauMap(false);
+	const Heights h = heightsOf(data);
+	const size_t plain = (size_t)3 * SIZE + 3, summit = (size_t)17 * SIZE + 17, farRim = (size_t)17 * SIZE + 11;
+
+	const std::vector<unsigned char> fromPlain = ledges(h, { (int)plain });
+	CHECK_EQ((int)fromPlain[plain], 0);
+	CHECK(fromPlain[summit] > 0);
+
+	const std::vector<unsigned char> fromSummit = ledges(h, { (int)farRim });
+	CHECK_EQ((int)fromSummit[summit], 0);
+	CHECK(fromSummit[plain] > 0);
+	CHECK(fromSummit[plain] < fromPlain[summit]);		// wide ground gets fewer
+
+	const std::vector<unsigned char> fromBoth = ledges(h, { (int)plain, (int)farRim });
+	CHECK_EQ((int)fromBoth[plain], 0);
+	CHECK_EQ((int)fromBoth[summit], 0);
 }
 
 TEST(a_lid_faces_the_sky_and_lies_on_the_plateau)

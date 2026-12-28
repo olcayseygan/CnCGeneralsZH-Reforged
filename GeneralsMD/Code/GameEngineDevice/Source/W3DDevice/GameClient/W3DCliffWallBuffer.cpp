@@ -28,6 +28,7 @@
 #include <surfaceclass.h>
 #include "Lib/Clock.h"
 #include "Common/GlobalData.h"
+#include "Common/JobSystem.h"
 #include "GameLogic/GameLogic.h"
 #include "GameLogic/TerrainLogic.h"
 #include "W3DDevice/GameClient/BaseHeightMap.h"
@@ -166,6 +167,65 @@ Real loweredUnderBridge(Real x, Real y, Real z)
 	return z;
 }
 
+/// The samples units come from, for CliffWalls::ledges: the start positions and both ends of every bridge.
+std::vector<Int> unitEntries(const CliffWalls::Heights &heights, Real border)
+{
+	std::vector<Int> entries;
+	const auto enter = [&](const Coord3D &at) {
+		const Int x = REAL_TO_INT_FLOOR((at.x + border)/MAP_XY_FACTOR);
+		const Int y = REAL_TO_INT_FLOOR((at.y + border)/MAP_XY_FACTOR);
+		if (x >= 0 && x < heights.width && y >= 0 && y < heights.height)
+			entries.push_back(y*heights.width + x);
+	};
+	AsciiString name;
+	for (Int player = 1; ; player++) {
+		name.format("Player_%d_Start", player);
+		const Waypoint *start = TheTerrainLogic->getWaypointByName(name);
+		if (start == NULL)
+			break;
+		enter(*start->getLocation());
+	}
+	for (Bridge *bridge = TheTerrainLogic->getFirstBridge(); bridge != NULL; bridge = bridge->getNext()) {
+		enter(bridge->peekBridgeInfo()->from);
+		enter(bridge->peekBridgeInfo()->to);
+	}
+	return entries;
+}
+
+/// What the jobs share that grow chunks side by side, and the mesh each leaves.
+struct ChunkGrowth
+{
+	CliffWalls::Heights heights;
+	CliffWalls::Stone stone;
+	std::vector<UnsignedByte> ledge;	///< CliffWalls::ledges
+	Real border;											///< world units
+	Int chunksAcross;
+	std::vector<size_t> chunks;
+	std::vector<CliffWalls::Mesh> meshes;
+};
+
+/** Grows one chunk's rocks and puts them in the world's place and the screen's tones.  It only reads the map and
+the bridges.  Its few vectors come from the game's allocator, one lock for all threads, which is nothing beside the
+milliseconds it works. */
+void growRocks(Int item, void *context)
+{
+	ChunkGrowth &growth = *(ChunkGrowth *)context;
+	const Int cellX = (Int)growth.chunks[item]%growth.chunksAcross*CHUNK_CELLS;
+	const Int cellY = (Int)growth.chunks[item]/growth.chunksAcross*CHUNK_CELLS;
+	CliffWalls::Mesh &mesh = growth.meshes[item];
+	mesh = CliffWalls::grown(growth.heights, growth.stone, growth.ledge, cellX, cellY,
+		min(cellX + CHUNK_CELLS, growth.heights.width - 1) - 1, min(cellY + CHUNK_CELLS, growth.heights.height - 1) - 1);
+	mesh.rocks.shrink_to_fit();	// they are kept, and a big map has hundreds of megabytes of them
+	for (CliffWalls::RockVertex &rock : mesh.rocks) {
+		rock.at.x -= growth.border;
+		rock.at.y -= growth.border;
+		rock.at.z = loweredUnderBridge(rock.at.x, rock.at.y, rock.at.z);
+		rock.tone.red = toShown(rock.tone.red);
+		rock.tone.green = toShown(rock.tone.green);
+		rock.tone.blue = toShown(rock.tone.blue);
+	}
+}
+
 /// The rays doTheLight takes, out of the global lights.
 void getLightRays(Vector3 rays[MAX_GLOBAL_LIGHTS])
 {
@@ -281,22 +341,31 @@ void W3DCliffWallBuffer::update(WorldHeightMap *map, const std::vector<UnsignedB
 	}
 	if (m_anyStale) {
 		const UnsignedInt start = Clock_Milliseconds();
-		const CliffWalls::Heights samples = { heights.data(), map->getXExtent(), map->getYExtent(), true };
+		ChunkGrowth growth;
+		growth.heights = { heights.data(), map->getXExtent(), map->getYExtent(), true };
+		growth.stone = ROCK_LOOKS[m_rock].stone;
+		growth.border = map->getBorderSizeInline()*MAP_XY_FACTOR;
 		// an edit far off that opens a way up to a ledge leaves its rocks until the map is grown again
-		const std::vector<UnsignedByte> ledge = CliffWalls::ledges(samples);
-		Int turns = first ? (Int)m_chunks.size() : GROWN_A_FRAME;
+		growth.ledge = CliffWalls::ledges(growth.heights, unitEntries(growth.heights, growth.border));
+		growth.chunksAcross = m_chunksAcross;
+		const size_t turns = first ? m_chunks.size() : GROWN_A_FRAME;
 		size_t passed = 0;
-		for (; passed < m_chunks.size() && turns > 0; passed++) {
+		for (; passed < m_chunks.size() && growth.chunks.size() < turns; passed++) {
 			const size_t index = (m_growNext + passed)%m_chunks.size();
-			if (m_chunks[index].stale) {
-				growChunk(index, map, samples, ledge);
-				turns--;
-			}
+			if (m_chunks[index].stale)
+				growth.chunks.push_back(index);
 		}
 		m_growNext = (m_growNext + passed)%m_chunks.size();
 		m_anyStale = passed < m_chunks.size();
+
+		growth.meshes.resize(growth.chunks.size());
+		JobSystem::parallel_for((Int)growth.chunks.size(), 1, growRocks, &growth);
+		const UnsignedInt grown = Clock_Milliseconds();
+		for (size_t i = 0; i < growth.chunks.size(); i++)
+			layChunk(m_chunks[growth.chunks[i]], map, growth.heights, growth.meshes[i]);
 		if (first)
-			DEBUG_LOG(("CLIFF WALLS: rock %d grown over %d chunks in %d ms\n", m_rock, (Int)m_chunks.size(), (Int)(Clock_Milliseconds() - start)));
+			DEBUG_LOG(("CLIFF WALLS: rock %d grown over %d chunks in %d ms, laid in %d ms\n", m_rock, (Int)m_chunks.size(),
+				(Int)(grown - start), (Int)(Clock_Milliseconds() - grown)));
 	}
 
 	for (size_t index = 0; index < m_chunks.size(); index++) {
@@ -319,34 +388,24 @@ void W3DCliffWallBuffer::update(WorldHeightMap *map, const std::vector<UnsignedB
 	m_lightNext += passed;
 }
 
-void W3DCliffWallBuffer::growChunk(size_t index, WorldHeightMap *map, const CliffWalls::Heights &heights, const std::vector<UnsignedByte> &ledge)
+/// Gives a chunk its grown rocks, which it takes out of the mesh, and the turf over them, in buffers of their own.
+void W3DCliffWallBuffer::layChunk(Chunk &chunk, WorldHeightMap *map, const CliffWalls::Heights &heights, CliffWalls::Mesh &mesh)
 {
-	Chunk &chunk = m_chunks[index];
 	chunk.release();
 	chunk.stale = FALSE;
-	const Int cellX = (Int)index%m_chunksAcross*CHUNK_CELLS;
-	const Int cellY = (Int)index/m_chunksAcross*CHUNK_CELLS;
-	CliffWalls::Mesh mesh = CliffWalls::grown(heights, ROCK_LOOKS[m_rock].stone, ledge, cellX, cellY,
-		min(cellX + CHUNK_CELLS, heights.width - 1) - 1, min(cellY + CHUNK_CELLS, heights.height - 1) - 1);
-	if (mesh.full)
-		DEBUG_LOG(("CLIFFBUDGET full at %d indices, rocks of cells %d,%d on left out\n", (Int)mesh.indices.size(), cellX, cellY));
 	if (mesh.rocks.empty())
 		return;
 
 	const Real border = map->getBorderSizeInline()*MAP_XY_FACTOR;
-	Vector3 low(mesh.rocks[0].at.x - border, mesh.rocks[0].at.y - border, mesh.rocks[0].at.z);
+	Vector3 low(mesh.rocks[0].at.x, mesh.rocks[0].at.y, mesh.rocks[0].at.z);
 	Vector3 high = low;
-	for (CliffWalls::RockVertex &rock : mesh.rocks) {
-		rock.at.x -= border;
-		rock.at.y -= border;
-		rock.at.z = loweredUnderBridge(rock.at.x, rock.at.y, rock.at.z);
-		rock.tone.red = toShown(rock.tone.red);
-		rock.tone.green = toShown(rock.tone.green);
-		rock.tone.blue = toShown(rock.tone.blue);
+	for (const CliffWalls::RockVertex &rock : mesh.rocks) {
 		const Vector3 at(rock.at.x, rock.at.y, rock.at.z);
 		low.Update_Min(at);
 		high.Update_Max(at);
 	}
+	if (mesh.full)
+		DEBUG_LOG(("CLIFFBUDGET full at %d indices, rocks round %.0f,%.0f left out\n", (Int)mesh.indices.size(), high.X, high.Y));
 	const Int lidsTaken = min((Int)mesh.lids.size(), MOST_LIDS);
 	for (Int i = 0; i < lidsTaken; i++) {
 		const CliffWalls::Lid &lid = mesh.lids[i];

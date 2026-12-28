@@ -663,11 +663,11 @@ namespace CliffWalls
 		}
 
 		/// Here and there a rock on a cell of a ledge, with smaller ones beside it.
-		void strew(int cellX, int cellY)
+		void strew(int cellX, int cellY, int percent)
 		{
 			const int MOST_BESIDE = 3;
 			Rolls rolls({ FIELD_STREWN, cellX, cellY });
-			if (!rolls.happens(0.45f * noise(FIELD_STREWN, cellX / 2.5f, cellY / 2.5f)))
+			if (!rolls.happens(0.01f * percent * noise(FIELD_STREWN, cellX / 2.5f, cellY / 2.5f)))
 				return;
 			const int beside = (int)rolls.between(0.0f, MOST_BESIDE + 1.0f);
 			for (int i = 0; i <= beside; ++i)
@@ -980,20 +980,24 @@ namespace CliffWalls
 		}
 	};
 
-	/** A byte for every sample, 1 when loose rock may lie in the cell it begins: level ground more than a cell
-		from any that units reach.  The pathfinder shuts the cells a cut runs through and those round them, and
-		what it leaves open in a patch too small for a base is a ledge or a summit nothing drives up to. */
-	inline std::vector<unsigned char> ledges(const Heights &h)
+	/** For every sample the chance in percent that loose rock lies in the cell it begins: none in a wall or within
+		a cell of ground that units reach, the most on a ledge or a small summit, a little out on a wide one.  Units
+		reach whatever the pathfinder leaves open from their entries, the samples of the start positions and of the
+		bridges' ends; it shuts the cells a cut runs through and those round them.  Without entries, as on a map
+		still being made, any wide ground counts as reached. */
+	inline std::vector<unsigned char> ledges(const Heights &h, const std::vector<int> &entries = {})
 	{
-		const size_t BIGGEST_LEDGE = 200;		// Canyon Fodder's largest summit has 137 cells, the ground round it 232000
-		enum { OPEN, SHUT, CUT, SMALL, REACHED };
+		const size_t MOST_NARROW = 200;			// Canyon Fodder's largest summit has 137 cells, the ground round it 232000
+		const int ENTRY_REACH = 4;				// a bridge ends on the shut cells of a rim
+		const unsigned char CROWDED = 45, SPARSE = 3;
+		enum { OPEN, SHUT, CUT, NARROW, WIDE, REACHED };
 		const int across = h.width - 1, up = h.height - 1;
-		std::vector<unsigned char> ground((size_t)h.width * h.height, OPEN), free(ground.size(), 0);
-		const auto roundCell = [&](int cell, const auto &visit)
+		std::vector<unsigned char> ground((size_t)h.width * h.height, OPEN), chance(ground.size(), 0);
+		const auto around = [&](int cell, int reach, const auto &visit)
 		{
 			const int cellX = cell % h.width, cellY = cell / h.width;
-			for (int y = (std::max)(cellY - 1, 0); y <= (std::min)(cellY + 1, up - 1); ++y)
-				for (int x = (std::max)(cellX - 1, 0); x <= (std::min)(cellX + 1, across - 1); ++x)
+			for (int y = (std::max)(cellY - reach, 0); y <= (std::min)(cellY + reach, up - 1); ++y)
+				for (int x = (std::max)(cellX - reach, 0); x <= (std::min)(cellX + reach, across - 1); ++x)
 					visit(y * h.width + x);
 		};
 		for (int y = 0; y < up; ++y)
@@ -1002,38 +1006,46 @@ namespace CliffWalls
 				const int corners[4] = { h.at(x, y), h.at(x + 1, y), h.at(x, y + 1), h.at(x + 1, y + 1) };
 				if (!isCut(*std::min_element(corners, corners + 4), *std::max_element(corners, corners + 4)))
 					continue;
-				roundCell(y * h.width + x, [&](int cell) { ground[cell] = (std::max)(ground[cell], (unsigned char)SHUT); });
+				around(y * h.width + x, 1, [&](int cell) { ground[cell] = (std::max)(ground[cell], (unsigned char)SHUT); });
 				ground[y * h.width + x] = CUT;
 			}
+
 		std::vector<int> patch;
+		const auto fill = [&](int from, unsigned char kind)
+		{
+			patch.clear();
+			const auto take = [&](int cell)
+			{
+				if (ground[cell] != OPEN)
+					return;
+				ground[cell] = kind;
+				patch.push_back(cell);
+			};
+			take(from);
+			for (size_t next = 0; next < patch.size(); ++next)
+				around(patch[next], 1, take);
+		};
+		for (int entry : entries)
+			around(entry, ENTRY_REACH, [&](int cell) { fill(cell, REACHED); });
 		for (int y = 0; y < up; ++y)
 			for (int x = 0; x < across; ++x)
 			{
-				if (ground[y * h.width + x] != OPEN)
-					continue;
-				patch.assign(1, y * h.width + x);
-				ground[patch[0]] = SMALL;
-				for (size_t next = 0; next < patch.size(); ++next)
-					roundCell(patch[next], [&](int cell)
-					{
-						if (ground[cell] != OPEN)
-							return;
-						ground[cell] = SMALL;
-						patch.push_back(cell);
-					});
-				if (patch.size() > BIGGEST_LEDGE)
+				fill(y * h.width + x, NARROW);
+				if (patch.size() > MOST_NARROW)
 					for (int cell : patch)
-						ground[cell] = REACHED;
+						ground[cell] = entries.empty() ? REACHED : WIDE;
 			}
+
 		for (int y = 0; y < up; ++y)
 			for (int x = 0; x < across; ++x)
 			{
 				const int here = y * h.width + x;
-				bool reached = false;
-				roundCell(here, [&](int cell) { reached = reached || ground[cell] == REACHED; });
-				free[here] = ground[here] != CUT && !reached;
+				unsigned char widest = OPEN;
+				around(here, 1, [&](int cell) { widest = (std::max)(widest, ground[cell]); });
+				if (ground[here] != CUT && widest != REACHED)
+					chance[here] = widest == WIDE ? SPARSE : CROWDED;
 			}
-		return free;
+		return chance;
 	}
 
 	/** The walls of cells x0..x1 by y0..y1, inclusive, and the loose rock on their ledges.  The line is traced
@@ -1049,8 +1061,8 @@ namespace CliffWalls
 				grower.grow(piece);
 		for (int y = y0; y <= (std::min)(y1, h.height - 2); ++y)
 			for (int x = x0; x <= (std::min)(x1, h.width - 2); ++x)
-				if (ledge[(size_t)y * h.width + x])
-					grower.strew(x, y);
+				if (const int percent = ledge[(size_t)y * h.width + x])
+					grower.strew(x, y, percent);
 		return mesh;
 	}
 }

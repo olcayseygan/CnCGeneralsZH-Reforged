@@ -94,7 +94,7 @@ private:
 	TextureClass *m_rockTexture;
 	DX8IndexBufferClass *m_quadIndices;
 
-	void growChunk(size_t index, WorldHeightMap *map, const CliffWalls::Heights &heights, const std::vector<UnsignedByte> &ledge);
+	void layChunk(Chunk &chunk, WorldHeightMap *map, const CliffWalls::Heights &heights, CliffWalls::Mesh &mesh);
 	void lightRocks(Chunk &chunk);
 	void lightLids(Chunk &chunk);
 	void drawChunks(void);

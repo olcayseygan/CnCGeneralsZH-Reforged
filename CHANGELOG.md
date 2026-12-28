@@ -116,7 +116,7 @@ Sun Shafts used to touch the ground and little else, so even on its highest step
 
 ## Canyon walls of real rock
 
-A map can now have cliffs that are walls. Where the ground drops off, blocks of stone stand in layers from the foot to the rim, with boulders fallen in front, and the grass or sand of the plateau runs out over the top of them. Nobody places them: they grow along the edge by themselves, every stretch different, and they follow the ground when it changes. They come in sandstone, granite and limestone, take the sun and the clouds like everything else, and throw their shadow over whatever drives below.
+A map can now have cliffs that are walls. Where the ground drops off, blocks of stone stand in layers from the foot to the rim, with boulders fallen in front, and the grass or sand of the plateau runs out over the top of them. Nobody places them: they grow along the edge by themselves, every stretch different, and they follow the ground when it changes. Pieces of the same stone lie scattered on summits and ledges nothing can drive up to. They come in sandstone, granite and limestone, take the sun and the clouds like everything else, and throw their shadow over whatever drives below.
 
 The maps you know keep the cliffs they have. The walls are for maps made with them in mind, and a map maker asks for them with one number in the map's world properties: `rockWalls`, 1 for sandstone, 2 for granite, 3 for limestone. They stand in the Reforged picture with the terrain detail turned up; Classic Graphics, Direct3D 9 and the lower terrain detail show the plain slope. Where units can and cannot go is the same either way.
 

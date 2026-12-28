@@ -1178,11 +1178,10 @@ static void moveIntoSquare(float place[4], float start, float period)
 	}
 }
 
-/** The cell's texture class run on past the cell at the tiles' own scale.  FALSE for a cell whose class the
-atlas had no room for. */
-Bool WorldHeightMap::getCarriedUV(Int cellX, Int cellY, const float x[4], const float y[4], float U[4], float V[4])
+/** A tile of cell (cellX, cellY), its texture class run on past the cell at the tiles' own scale.  FALSE for one
+whose class the atlas had no room for. */
+Bool WorldHeightMap::carryTile(Int tileNdx, Int cellX, Int cellY, const float x[4], const float y[4], float U[4], float V[4])
 {
-	const Int tileNdx = m_tileNdxes[cellY*m_width + cellX];
 	Int k = 0;
 	while (k < m_numTextureClasses && ((tileNdx>>2) < m_textureClasses[k].firstTile
 			|| (tileNdx>>2) >= m_textureClasses[k].firstTile + m_textureClasses[k].numTiles)) {
@@ -1201,6 +1200,36 @@ Bool WorldHeightMap::getCarriedUV(Int cellX, Int cellY, const float x[4], const 
 	const float side = (float)(m_textureClasses[k].width*TILE_PIXEL_EXTENT);
 	moveIntoSquare(U, (float)square.x/TEXTURE_WIDTH, side/TEXTURE_WIDTH);
 	moveIntoSquare(V, (float)square.y/m_terrainTexHeight, side/m_terrainTexHeight);
+	return TRUE;
+}
+
+/** The cell's tile and the one blended over it, both run on past the cell; past its edge the blend stays what it
+is on the edge.  FALSE when the lower tile cannot be carried. */
+Bool WorldHeightMap::getCarriedUV(Int cellX, Int cellY, const float x[4], const float y[4], float U[4], float V[4],
+	float blendU[4], float blendV[4], UnsignedByte alpha[4])
+{
+	const Int cell = cellY*m_width + cellX;
+	if (!carryTile(m_tileNdxes[cell], cellX, cellY, x, y, U, V)) {
+		return FALSE;
+	}
+	const Int blend = m_blendTileNdxes[cell];
+	if (blend == 0 || !carryTile(m_blendedTiles[blend].blendNdx, cellX, cellY, x, y, blendU, blendV)) {
+		std::copy(U, U+4, blendU);
+		std::copy(V, V+4, blendV);
+		std::fill(alpha, alpha+4, (UnsignedByte)0);
+		return TRUE;
+	}
+	float cellU[4], cellV[4];
+	UnsignedByte corner[4];		// round the cell from its low x and y, x first
+	Bool flip;
+	getAlphaUVData(cellX - m_drawOriginX, cellY - m_drawOriginY, cellU, cellV, corner, &flip, false);
+	for (Int i = 0; i < 4; i++) {
+		const float across = min(max(x[i] - cellX, 0.0f), 1.0f);
+		const float up = min(max(y[i] - cellY, 0.0f), 1.0f);
+		const float low = corner[0] + (corner[1] - corner[0])*across;
+		const float high = corner[3] + (corner[2] - corner[3])*across;
+		alpha[i] = (UnsignedByte)(low + (high - low)*up + 0.5f);
+	}
 	return TRUE;
 }
 

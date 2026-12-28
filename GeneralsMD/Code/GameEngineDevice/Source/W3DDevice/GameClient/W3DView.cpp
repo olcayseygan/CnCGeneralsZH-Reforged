@@ -1238,7 +1238,7 @@ void W3DView::aimCamera(CameraTransformSource source)
 		const Real depthMargin = 1000.0f;
 
 		const IsometricFrameFit fit(cameraTransform, m_groundLevel, tan(perspectiveFov * 0.5f), (Real)getHeight() / (Real)getWidth());
-		const Vector3 target = fit.getTarget();
+		const Vector3 target = aimOpening( fit.getTarget() );
 		const Real distance = fit.getHalfWidth() / tan(isometricFov * 0.5f);
 		const Real depthSpread = fit.getDepthSpread();
 		cameraTransform.Make_Identity();
@@ -1275,6 +1275,12 @@ void W3DView::setOpeningFlight( Real distance, Real steepness, Real turn, Real r
 	m_recalcCamera = true;
 }
 
+/// where the opening looks in place of a point the player's own view has in its middle
+Vector3 W3DView::aimOpening( const Vector3 &ownLook ) const
+{
+	return ownLook + ( m_openingTarget - ownLook ) * m_openingAim;
+}
+
 /** The base in the middle of the screen, seen from further away and from higher up.  The player's own pose is not touched,
 	* so the flight ends exactly on it, wherever the player has scrolled to meanwhile. */
 void W3DView::flyOpening( Matrix3D *cameraTransform ) const
@@ -1286,8 +1292,7 @@ void W3DView::flyOpening( Matrix3D *cameraTransform ) const
 		return;
 	const Vector3 eye = cameraTransform->Get_Translation();
 	const Real toGround = ( eye.Z - m_groundLevel ) / -sight.Z;
-	const Vector3 ownLook = eye + sight * toGround;
-	const Vector3 look = ownLook + ( m_openingTarget - ownLook ) * m_openingAim;
+	const Vector3 look = aimOpening( eye + sight * toGround );
 	const Real ownPitch = asinf( min( -sight.Z, 1.0f ) );
 	const Real pitch = ownPitch + ( STEEPEST - ownPitch ) * m_openingSteepness;
 	const Real heading = atan2f( sight.Y, sight.X ) + m_openingTurn;

@@ -293,6 +293,7 @@ private:
 		Real cameraPresentationPitch() const;
 		enum CameraTransformSource { CAMERA_AUTHORITATIVE_POSE, CAMERA_PRESENTED_POSE, CAMERA_PRESENTED_BESIDE_TICK };
 		void aimCamera(CameraTransformSource source);
+		Vector3 aimOpening( const Vector3 &ownLook ) const;
 		void flyOpening( Matrix3D *cameraTransform ) const;
 	W3DDrawableUpdate m_drawableUpdate;
 	Bool drawsDrawables( void );

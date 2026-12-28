@@ -109,6 +109,36 @@ TEST(ffshader_an_unbound_stage_samples_opaque_white)
 	CHECK(!contains(hlsl, "tex2D"));
 }
 
+// A second stage that reads a texture nobody bound leaves the first stage's colour alone, as Direct3D 9
+// does.  Generals 2's infantry asks for MODULATEALPHA_ADDCOLOR this way and came out pure white.
+TEST(ffshader_an_unbound_second_stage_leaves_the_first_stages_colour)
+{
+	CombinerDescription description;
+	description.StageCount = 1;
+	description.Stages[0] = one_stage(D3DTOP_MODULATE, D3DTA_TEXTURE, D3DTA_DIFFUSE,
+		D3DTOP_MODULATE, D3DTA_TEXTURE, D3DTA_DIFFUSE, 0, true);
+	std::string one_stage_hlsl;
+	CHECK(CombinerShader_Generate(description, COMBINER_SHADER_TARGET_D3D11, one_stage_hlsl));
+
+	description.StageCount = 2;
+	description.Stages[1] = one_stage(D3DTOP_MODULATEALPHA_ADDCOLOR, D3DTA_CURRENT, D3DTA_TEXTURE,
+		D3DTOP_DISABLE, D3DTA_TEXTURE, D3DTA_CURRENT, 1, false);
+	std::string hlsl;
+	CHECK(CombinerShader_Generate(description, COMBINER_SHADER_TARGET_D3D11, hlsl));
+	CHECK(hlsl == one_stage_hlsl);
+
+	description.Stages[1] = one_stage(D3DTOP_ADD, D3DTA_TEXTURE, D3DTA_CURRENT,
+		D3DTOP_DISABLE, D3DTA_TEXTURE, D3DTA_CURRENT, 1, false);
+	CHECK(CombinerShader_Generate(description, COMBINER_SHADER_TARGET_D3D11, hlsl));
+	CHECK(hlsl == one_stage_hlsl);
+
+	// A texture argument the operation never reads stops nothing: the alpha half still runs.
+	description.Stages[1] = one_stage(D3DTOP_SELECTARG2, D3DTA_TEXTURE, D3DTA_CURRENT,
+		D3DTOP_SELECTARG1, D3DTA_TEXTURE, D3DTA_CURRENT, 1, false);
+	CHECK(CombinerShader_Generate(description, COMBINER_SHADER_TARGET_D3D11, hlsl));
+	CHECK(hlsl != one_stage_hlsl);
+}
+
 // Every program declares the full input signature, including registers it never reads.  The tree
 // shadow pass is the case that settled it: black texture factor for the colour, the texture's own
 // alpha against the factor's for the alpha, no diffuse and no specular anywhere in it, drawn with

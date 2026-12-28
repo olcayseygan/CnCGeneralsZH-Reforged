@@ -241,6 +241,22 @@ static bool alpha_test_expression(FixedFunctionValue function, std::string & exp
 	}
 }
 
+/** Whether Direct3D 9 stops the combiner before this stage: its colour operation reads a texture and
+		none is bound.  Measured on HAL and REF, 2026-12-28: ADD, MODULATE, SELECTARG and
+		MODULATEALPHA_ADDCOLOR all left CURRENT as it was and a live stage after it did not run, while a
+		texture argument the operation never reads stopped nothing.  A model whose shader asks for a detail
+		texture it never names is drawn this way; opaque white in its place turned the infantry of the
+		Generals 2 mod into white figures.  Stage 0 keeps the white it always had: the device ends there
+		too, but the draws that leave it untextured were all judged against the white. */
+static bool stage_ends_the_cascade(const CombinerStage & source, unsigned stage)
+{
+	const bool reads_argument1 = source.ColourOperation != FF_TOP_SELECTARG2
+		&& (source.ColourArgument1 & FF_TA_SELECTMASK) == FF_TA_TEXTURE;
+	const bool reads_argument2 = source.ColourOperation != FF_TOP_SELECTARG1
+		&& (source.ColourArgument2 & FF_TA_SELECTMASK) == FF_TA_TEXTURE;
+	return stage > 0 && !source.TextureBound && (reads_argument1 || reads_argument2);
+}
+
 static bool generate_combiners(const CombinerDescription & description,
 	CombinerShaderTarget target, std::string & hlsl, bool volumetric);
 
@@ -303,6 +319,9 @@ static bool generate_combiners(const CombinerDescription & description,
 	if (description.LeafLighting) body += "    float4 leaf_texel = 0.0;\n";
 	for (unsigned stage = 0; stage < description.StageCount; ++stage) {
 		const CombinerStage & source = description.Stages[stage];
+		if (stage_ends_the_cascade(source, stage)) {
+			break;
+		}
 
 		char line[256];
 		if (source.TextureBound) {

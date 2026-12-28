@@ -46,6 +46,7 @@
 #include "GameClient/Drawable.h"
 #include "GameClient/InGameUI.h"
 #include "GameClient/ParticleSys.h"
+#include "GameClient/TankSkin.h"
 #include "GameLogic/AI.h"
 #include "GameLogic/AIGuardRetaliate.h"
 #include "GameLogic/AIPathfind.h"
@@ -211,6 +212,13 @@ void ActiveBody::onDelete( void )
 	deleteAllParticleSystems();
 
 }  // end onDelete
+
+//-------------------------------------------------------------------------------------------------
+void ActiveBody::onCapture( Player *oldOwner, Player *newOwner )
+{
+	if( m_particleSystems && TankSkin_ofPlayer( oldOwner->getPlayerIndex() ) != TankSkin_ofPlayer( newOwner->getPlayerIndex() ) )
+		updateBodyParticleSystems();
+}
 
 //-------------------------------------------------------------------------------------------------
 //-------------------------------------------------------------------------------------------------
@@ -1237,7 +1245,8 @@ void ActiveBody::createParticleSystems( const AsciiString &boneBaseName,
 											 ("ActiveBody::createParticleSystems, Unable to select particle system index\n") );
 
 		// create particle system here
-		ParticleSystem *particleSystem = TheParticleSystemManager->createParticleSystem( systemTemplate );
+		const Int skin = us->isKindOf( KINDOF_STRUCTURE ) ? TankSkin_forBuilding( TankSkin_ofOwner( us ), systemTemplate->getName() ) : 0;
+		ParticleSystem *particleSystem = TheParticleSystemManager->createWornParticleSystem( systemTemplate, skin );
 		if( particleSystem )
 		{
 

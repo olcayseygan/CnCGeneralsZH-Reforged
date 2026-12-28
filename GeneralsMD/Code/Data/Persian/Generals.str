@@ -26785,6 +26785,122 @@ GUI:UnitSlotEngine
 "موتور"
 END
 
+GUI:UnitSlotSteam
+"بخار"
+END
+
+GUI:UnitSlotFire
+"آتش"
+END
+
+GUI:UnitBuildings
+"ساختمان‌ها"
+END
+
+SKIN:EngineBlackFlame
+"شعله سیاه"
+END
+
+SKIN:EngineIon
+"یون"
+END
+
+SKIN:EngineNorthernLights
+"شفق شمالی"
+END
+
+SKIN:EffectMagma
+"ماگما"
+END
+
+SKIN:EffectSunLance
+"نیزه خورشید"
+END
+
+GUI:MvpUnits
+"واحدهای نابودشده"
+END
+
+GUI:EndResult
+"نتیجه"
+END
+
+GUI:EndYouHeldOut
+"دوام آوردید"
+END
+
+GUI:EndYouHeldOutAlone
+"دوام آوردی"
+END
+
+GUI:EndTimeHeld
+"مدت دوام"
+END
+
+GUI:EndZombiesKilled
+"زامبی‌های کشته‌شده"
+END
+
+GUI:EndBloodMoons
+"ماه‌های خونین"
+END
+
+GUI:EndUnitsLeaked
+"عبورکرده‌ها"
+END
+
+GUI:EndFortressDamage
+"آسیب برج و دژ"
+END
+
+GUI:EndTopKiller
+"مرگبارترین واحد"
+END
+
+GUI:StepDrop
+"غنیمت"
+END
+
+GUI:BuildOrderMinutes
+"دقیقه به دقیقه"
+END
+
+GUI:BuildOrderTogether
+"همه با هم"
+END
+
+GUI:BuildOrderUnits
+"واحد"
+END
+
+GUI:BuildOrderBuildings
+"ساختمان"
+END
+
+GUI:BuildOrderUpgrades
+"ارتقا"
+END
+
+GUI:BuildOrderSupply
+"مرکز تدارکات"
+END
+
+GUI:BuildOrderFactory
+"کارخانه جنگ"
+END
+
+GUI:BuildOrderAirfield
+"فرودگاه"
+END
+
+GUI:BuildOrderTech
+"ساختمان فناوری"
+END
+
+GUI:BuildOrderSuperweapon
+"ابرسلاح"
+END
+
 GUI:OnlineSectionProfile
 "نمایه"
 END

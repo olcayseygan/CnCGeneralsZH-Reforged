@@ -23,6 +23,8 @@
 #include <algorithm>
 #include <vector>
 
+#include "Common/ThingFactory.h"
+#include "Common/ThingTemplate.h"
 #include "GameClient/ControlBar.h"
 #include "GameClient/Display.h"
 #include "GameClient/GameText.h"
@@ -48,13 +50,16 @@ UnicodeString skinSlotName( TankSkinSlot slot, const CommandButton *ability )
 {
 	if (ability)
 		return UIStyle::capitals( ControlBar_withoutHotkey( TheGameText->fetch( ability->getTextLabel() ) ) );
-	return TheGameText->fetch( slot == TANK_SKIN_ENGINE ? "GUI:UnitSlotEngine" : "GUI:UnitSlotLook" );
+	static const char *const LABELS[ TANK_SKIN_SLOTS ] = { "GUI:UnitSlotLook", "GUI:UnitSlotEngine", "GUI:UnitSlotLook",
+		"GUI:UnitSlotSteam", "GUI:UnitSlotFire" };		// TankSkinSlot; an ability's slot goes by the ability
+	return TheGameText->fetch( LABELS[ slot ] );
 }
 
 /// one of the unit's slots that has skins
 struct WornSlot
 {
 	TankSkinSlot slot;
+	AsciiString unit;				///< what the skins' table calls whose slot it is
 	std::vector<Int> ids;			///< the default first, as 0
 	const CommandButton *ability;		///< the one an ability slot dresses, NULL for the others
 
@@ -62,6 +67,7 @@ struct WornSlot
 };
 
 static AsciiString s_template, s_unit;				///< whose model stands there, and what the skins' table calls it: empty without skins
+static Bool s_isBuilding = FALSE;							///< it has no stage, so the page shows the effect's picture
 static UnicodeString s_name;
 static std::vector<WornSlot> s_slots;
 static Bool s_isOpen = FALSE;
@@ -97,9 +103,9 @@ static Bool isOwned( Int id )
 	return id == 0 || ( skinsAnswer().owned & TankSkin_alone( id ) ) != 0;
 }
 
-static Int wornIn( TankSkinSlot slot )
+static Int wornIn( const WornSlot &slot )
 {
-	return TankSkin_worn( s_loadout, s_unit, slot );
+	return TankSkin_worn( s_loadout, slot.unit, slot.slot );
 }
 
 static void save( void )
@@ -147,7 +153,7 @@ SkinLoadout unitCustomizeLoadout( void )
 static void openSlot( Int slot )
 {
 	s_slot = slot;
-	s_shown = wornIn( s_slots[ slot ].slot );
+	s_shown = wornIn( s_slots[ slot ] );
 }
 
 void unitCustomizeSetUnit( const AsciiString &templateName, const UnicodeString &name )
@@ -155,12 +161,16 @@ void unitCustomizeSetUnit( const AsciiString &templateName, const UnicodeString 
 	s_template = templateName;
 	s_name = UIStyle::capitals( name );
 	s_unit = TheDisplay->getSkinUnit( templateName );
+	const ThingTemplate *thing = TheThingFactory->findTemplate( templateName, FALSE );
+	s_isBuilding = thing && thing->isKindOf( KINDOF_STRUCTURE );
 	s_slots.clear();
 	for (Int slot = 0; slot < TANK_SKIN_SLOTS; ++slot)
 	{
 		WornSlot worn;
 		worn.slot = (TankSkinSlot)slot;
-		TankSkin_ofUnit( s_unit, worn.slot, worn.ids );
+		// one fire skin burns on every building, whatever else the table calls it
+		worn.unit = s_isBuilding && slot == TANK_SKIN_FIRE ? AsciiString( "Buildings" ) : s_unit;
+		TankSkin_ofUnit( worn.unit, worn.slot, worn.ids );
 		if (worn.ids.empty())
 			continue;
 		worn.ability = TheControlBar->findCommandButton( TankSkin_abilityButton( worn.ids[ 0 ] ) );
@@ -196,9 +206,11 @@ void unitCustomizeClose( void )
 /// from behind where it is the engines he looks at, and firing where it is an ability
 Bool unitCustomizeOpenStage( void )
 {
-	const TankSkinSlot slot = s_slots[ s_slot ].slot;
+	if (s_isBuilding)
+		return FALSE;
+	const WornSlot &open = s_slots[ s_slot ];
 	homeSetStage( HOME_STAGE_CUSTOMIZE );
-	return TheDisplay->openUnitStage( s_template, TankSkin_wearing( s_loadout, s_unit, slot, s_shown ), slot );
+	return TheDisplay->openUnitStage( s_template, TankSkin_wearing( s_loadout, open.unit, open.slot, s_shown ), open.slot );
 }
 
 static void pressSlot( Int slot )
@@ -210,9 +222,9 @@ static void pressSlot( Int slot )
 static void pressCard( Int id )
 {
 	s_shown = id;
-	if (isOwned( id ) && wornIn( s_slots[ s_slot ].slot ) != id)
+	if (isOwned( id ) && wornIn( s_slots[ s_slot ] ) != id)
 	{
-		s_loadout = TankSkin_wearing( s_loadout, s_unit, s_slots[ s_slot ].slot, id );
+		s_loadout = TankSkin_wearing( s_loadout, s_slots[ s_slot ].unit, s_slots[ s_slot ].slot, id );
 		s_isUnsaved = TRUE;
 		s_changedAt = Clock_Milliseconds();
 	}
@@ -258,7 +270,7 @@ static UnicodeString earnedWords( Int id )
 }
 
 /// a look is its model alive in the card, an engine's or an ability's flame a picture taken of it on the stage
-/// (Tools/engine_effect_art.py), with the ability's own button in its corner
+/// (Tools/engine_effect_art.py, building_effect_art.py), with the ability's own button in its corner
 static void drawSkin( const OnlineBoard &board, const WornSlot &slot, Int id, Real left, Real top, Real right, Real bottom, Bool isLit )
 {
 	static const Color GROUND = GameMakeColor( 0x09, 0x0b, 0x13, 0xff ), HOUSE = GameMakeColor( 0x2a, 0x6e, 0xd8, 0xff );
@@ -274,7 +286,7 @@ static void drawSkin( const OnlineBoard &board, const WornSlot &slot, Int id, Re
 		return;
 	}
 	AsciiString plain;
-	plain.format( "ReforgedEffect%s", s_unit.str() );
+	plain.format( "ReforgedEffect%s", slot.unit.str() );
 	board.picture( id ? skinEffectPicture( id ) : TheMappedImageCollection->findImageByName( plain ), left, top, right, bottom, isLit ? 1.0f : UNLIT );
 	if (slot.ability == NULL)
 		return;
@@ -303,7 +315,7 @@ Real unitCustomizePanel( const OnlineBoard &board, Real left, Real top, Real rig
 	board.head( left + PAD, top + HEAD, "GUI:UnitEquipped" );
 	for (size_t i = 0; i < s_slots.size(); ++i)
 	{
-		const Int worn = wornIn( s_slots[ i ].slot );
+		const Int worn = wornIn( s_slots[ i ] );
 		const Real x = left + PAD + i * ( WIDE + GAP ), y = top + PICTURES;
 		const IRegion2D at = board.at( x, y, x + WIDE, y + TALL );
 		drawSkin( board, s_slots[ i ], worn, x, y, x + WIDE, y + TALL, TRUE );
@@ -337,7 +349,9 @@ static void drawTitle( const OnlineBoard &board, void (*close)( Int ) )
 	enum { SIZE = 30, GAP = 14, CROSS = 36, RULE = 176 };
 	static const Real CROSS_LARGER = 1.6f;
 	const Real x = SLOTS_LEFT + board.words( SLOTS_LEFT, TITLE, s_name, SIZE, UIStyle::INK, TRUE ) + GAP;
-	board.words( x, TITLE, s_slots[ s_slot ].name(), SIZE, UIStyle::MUTED, TRUE );
+	const UnicodeString slotName = s_slots[ s_slot ].name();
+	if (slotName != s_name)			// the Particle Cannon's power has the building's own name
+		board.words( x, TITLE, slotName, SIZE, UIStyle::MUTED, TRUE );
 	const IRegion2D cross = board.at( RIGHT - CROSS, TITLE - CROSS / 2, RIGHT, TITLE + CROSS / 2 );
 	homeMark( cross, HOME_MARK_NO, homeHovered( board.pane, cross ) ? UIStyle::INK : UIStyle::MUTED, CROSS_LARGER );
 	homeCell( board.pane, cross, close );
@@ -361,7 +375,7 @@ static void drawSlots( const OnlineBoard &board )
 			homeMark( board.at( SLOTS_RIGHT - ARROW_IN - ARROW, top, SLOTS_RIGHT - ARROW_IN + ARROW, top + TALL ), HOME_MARK_CLOSED, UIStyle::INK );
 		}
 		const Real left = SLOTS_LEFT + PAD, up = top + PAD;
-		const Int worn = wornIn( s_slots[ i ].slot );
+		const Int worn = wornIn( s_slots[ i ] );
 		drawSkin( board, s_slots[ i ], worn, left, up, left + SIDE, up + SIDE, TRUE );
 		homeEdge( board.at( left, up, left + SIDE, up + SIDE ), frameOf( worn ) );
 		const std::vector<UnicodeString> &name = homeLines( s_slots[ i ].name(), homeFont( TEXT_SLOT, TRUE ), room, NAME_LINES );
@@ -404,7 +418,7 @@ static void drawCard( const OnlineBoard &board, const WornSlot &slot, Int id, Re
 {
 	enum { TALL = 206, PICTURE = 150, NAME = 168, STATE = 190, PAD = 12, GROUND = 170, SHOWN = 60, LOCK_IN = 24, LOCK_DOWN = 20, MARK_DOWN = 10,
 		TINT = 90, RING_OUT = 4 };
-	const Bool isMine = isOwned( id ), isWorn = wornIn( slot.slot ) == id, isShown = s_shown == id;
+	const Bool isMine = isOwned( id ), isWorn = wornIn( slot ) == id, isShown = s_shown == id;
 	const Real right = left + wide, foot = top + TALL;
 	const IRegion2D at = board.at( left, top, right, foot );
 	const Color frame = frameOf( id );
@@ -486,6 +500,13 @@ void unitCustomizeDraw( const OnlineBoard &board, void (*close)( Int ) )
 {
 	drawGround();
 	drawTitle( board, close );
+	if (s_isBuilding)		// where a unit's stage stands
+	{
+		enum { LEFT_EDGE = 72, TOP_EDGE = 230, RIGHT_EDGE = 800, FOOT = 740 };
+		WornSlot effect = s_slots[ s_slot ];
+		effect.ability = NULL;		// the button's 60 by 48 would be blown up to a corner this size
+		drawSkin( board, effect, s_shown, LEFT_EDGE, TOP_EDGE, RIGHT_EDGE, FOOT, TRUE );
+	}
 	drawSlots( board );
 	drawCards( board );
 	drawShown( board );

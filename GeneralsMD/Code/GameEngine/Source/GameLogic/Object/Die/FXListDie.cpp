@@ -37,6 +37,7 @@
 #include "Common/ThingTemplate.h"
 #include "Common/Xfer.h"
 #include "GameClient/FXList.h"
+#include "GameClient/TankSkin.h"
 #include "GameLogic/Damage.h"
 #include "GameLogic/GameLogic.h"
 #include "GameLogic/Object.h"
@@ -85,6 +86,7 @@ void FXListDie::onDie( const DamageInfo *damageInfo )
 
 	if (d->m_defaultDeathFX)
 	{
+		const FXSkinScope burning( TankSkin_forWeapon( TankSkin_ofOwner( obj ), obj->getTemplate()->getName() ) );
 		if (d->m_orientToObject)
 		{
 			Object *damageDealer = TheGameLogic->findObjectByID( damageInfo->in.m_sourceID );

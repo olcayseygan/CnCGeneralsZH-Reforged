@@ -455,7 +455,9 @@ void BoneFXUpdate::doParticleSystemAtBone(const ParticleSystemTemplate *particle
 
 	Object *building = getObject();
 
-	const Int abilitySkin = particleSystemTemplate ? TankSkin_forParticles(TankSkin_ofOwner(building), particleSystemTemplate->getName()) : 0;
+	const Int abilitySkin = !particleSystemTemplate ? 0 : building->isKindOf(KINDOF_STRUCTURE)
+		? TankSkin_forBuilding(TankSkin_ofOwner(building), particleSystemTemplate->getName())
+		: TankSkin_forParticles(TankSkin_ofOwner(building), particleSystemTemplate->getName());
 	ParticleSystem *psys = TheParticleSystemManager->createWornParticleSystem(particleSystemTemplate, abilitySkin);
 	if (psys != NULL)
 	{

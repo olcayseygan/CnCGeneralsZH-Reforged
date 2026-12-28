@@ -26577,6 +26577,122 @@ GUI:UnitSlotEngine
 "ДВИГАТЕЛЬ"
 END
 
+GUI:UnitSlotSteam
+"ПАР"
+END
+
+GUI:UnitSlotFire
+"ОГОНЬ"
+END
+
+GUI:UnitBuildings
+"Здания"
+END
+
+SKIN:EngineBlackFlame
+"Чёрное пламя"
+END
+
+SKIN:EngineIon
+"Ион"
+END
+
+SKIN:EngineNorthernLights
+"Сев. сияние"
+END
+
+SKIN:EffectMagma
+"Магма"
+END
+
+SKIN:EffectSunLance
+"Копьё солнца"
+END
+
+GUI:MvpUnits
+"Уничтожено юнитов"
+END
+
+GUI:EndResult
+"Итог"
+END
+
+GUI:EndYouHeldOut
+"Вы выстояли"
+END
+
+GUI:EndYouHeldOutAlone
+"Вы выстояли"
+END
+
+GUI:EndTimeHeld
+"Продержались"
+END
+
+GUI:EndZombiesKilled
+"Убито зомби"
+END
+
+GUI:EndBloodMoons
+"Кровавые луны"
+END
+
+GUI:EndUnitsLeaked
+"Прорвалось"
+END
+
+GUI:EndFortressDamage
+"Урон башне и крепости"
+END
+
+GUI:EndTopKiller
+"Самый смертоносный юнит"
+END
+
+GUI:StepDrop
+"Трофей"
+END
+
+GUI:BuildOrderMinutes
+"Минута за минутой"
+END
+
+GUI:BuildOrderTogether
+"Все вместе"
+END
+
+GUI:BuildOrderUnits
+"юниты"
+END
+
+GUI:BuildOrderBuildings
+"здания"
+END
+
+GUI:BuildOrderUpgrades
+"улучшения"
+END
+
+GUI:BuildOrderSupply
+"Центр снабжения"
+END
+
+GUI:BuildOrderFactory
+"Военный завод"
+END
+
+GUI:BuildOrderAirfield
+"Аэродром"
+END
+
+GUI:BuildOrderTech
+"Тех. здание"
+END
+
+GUI:BuildOrderSuperweapon
+"Супероружие"
+END
+
 GUI:OnlineSectionProfile
 "Профиль"
 END

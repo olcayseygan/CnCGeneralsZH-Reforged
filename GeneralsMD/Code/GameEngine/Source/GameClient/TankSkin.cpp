@@ -53,7 +53,7 @@ namespace
 		std::vector<ParticleSwap> particles;
 		std::vector<TankSkinTrail> trails;
 		std::vector<AsciiString> hidden;		///< the model's own parts it puts out
-		AsciiString button;								///< the command button of the ability it dresses
+		std::vector<AsciiString> buttons;	///< the command buttons of the ability it dresses, the menus' own first
 		std::vector<AsciiString> weapons;	///< the weapons whose shots and hits burn in its tint
 		RGBColor tint;										///< NO_TINT for none
 		RGBColor core;										///< what an upgraded flame burns inside the tint
@@ -162,7 +162,7 @@ namespace
 		{ "Particle",	parseParticleSwap,									NULL, offsetof( SkinDef, particles ) },
 		{ "Trail",		parseTrail,													NULL, offsetof( SkinDef, trails ) },
 		{ "Hide",			INI::parseAsciiStringVectorAppend,	NULL, offsetof( SkinDef, hidden ) },
-		{ "Button",		INI::parseAsciiString,							NULL, offsetof( SkinDef, button ) },
+		{ "Button",		INI::parseAsciiStringVectorAppend,	NULL, offsetof( SkinDef, buttons ) },
 		{ "Weapon",		INI::parseAsciiStringVectorAppend,	NULL, offsetof( SkinDef, weapons ) },
 		{ "Tint",			INI::parseRGBColor,									NULL, offsetof( SkinDef, tint ) },
 		{ "Core",			parseCore,													NULL, 0 },
@@ -214,7 +214,7 @@ void INI::parseSkinDefinition( INI *ini )
 	if( skin.unit.isEmpty() || ( skin.models.empty() && skin.slot != TANK_SKIN_FIRE ) || !skin.changesSomething() )
 		throw INI_INVALID_DATA;
 	const Bool isAbility = skin.slot == TANK_SKIN_ABILITY, isTinted = isAbility || dressesBuildings( skin );
-	if( isAbility != skin.button.isNotEmpty() || isTinted != skin.hasTint() )
+	if( isAbility == skin.buttons.empty() || isTinted != skin.hasTint() )
 	{
 		DEBUG_LOG(( "Skin %d: an Ability skin has a Button and a Tint, a Steam or a Fire a Tint, one of another slot neither\n", id ));
 		throw INI_INVALID_DATA;
@@ -366,7 +366,7 @@ static Int abilityWorn( SkinLoadout loadout, Dresses dresses )
 
 Int TankSkin_forButton( SkinLoadout loadout, const AsciiString &button )
 {
-	return abilityWorn( loadout, [&]( const SkinDef &skin ) { return skin.button.compareNoCase( button ) == 0; } );
+	return abilityWorn( loadout, [&]( const SkinDef &skin ) { return isListed( skin.buttons, button.str() ); } );
 }
 
 Int TankSkin_forWeapon( SkinLoadout loadout, const AsciiString &weapon )
@@ -395,7 +395,7 @@ Int TankSkin_forBuilding( SkinLoadout loadout, const AsciiString &particles, con
 AsciiString TankSkin_abilityButton( Int id )
 {
 	const SkinDef *skin = findSkin( id );
-	return skin ? skin->button : AsciiString::TheEmptyString;
+	return skin && !skin->buttons.empty() ? skin->buttons[0] : AsciiString::TheEmptyString;
 }
 
 AsciiString TankSkin_abilityParticles( Int id )

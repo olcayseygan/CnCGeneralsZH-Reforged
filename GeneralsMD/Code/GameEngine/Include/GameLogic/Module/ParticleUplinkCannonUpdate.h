@@ -169,6 +169,7 @@ public:
 	virtual ScienceType getExtraRequiredScience() const { return SCIENCE_INVALID; } //Does this object have more than one special power module with the same spTemplate?
 
 	virtual void onObjectCreated();
+	virtual void onCapture( Player *oldOwner, Player *newOwner );	///< its light burns in the new owner's skin
 	virtual UpdateSleepTime update();
 
 	void removeAllEffects();

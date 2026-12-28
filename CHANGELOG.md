@@ -30,6 +30,8 @@ The MiG and the Aurora have that slot now. A MiG flies in Dragon, gold at the no
 
 The Toxin Tractor's spray comes in Plasma and Magma. The stream, the splash, the pool it leaves and the vapor over it all take the color, with the plain toxin, with Anthrax Beta and with the Toxin General's Gamma, and the upgraded pools are a second color inside.
 
+Your base dresses up too, and so does what you call down on the other one. BUILDINGS joins infantry, vehicles and aircraft on the Units page, 33 of them, each with its price, what it needs and what it gives you. A Nuclear Reactor can steam in toxic green. Your damaged buildings can burn violet, every one of them, and the smoke over them stays grey; an enemy who captures one gets his own fire on it. The Fuel Air Bomb goes off in Plasma, from the first spray of gas to the mushroom, and the MOAB with it. The Particle Cannon has the Sun Lance: the dish charges gold, the shot leaves gold, and what comes down on the enemy's base is a column of sunlight with a golden wave running out from its foot. They drop from matches like the rest.
+
 A healthy MiG on full burner used to have the flare in the middle of its belly, because EA hung it on a part the model does not have. It burns in the engines now.
 
 These effects are not for sale and not a gift for signing up. They drop: an online match that pays you XP, won or lost, can leave you one you do not own, one time in five, and never later than the eighth match. Every skin and effect now has a grade, Common, Uncommon, Rare, Mythical, Legendary or Immortal, and its color is the frame around its card, so gold on a card means the same thing on every page. The higher the grade, the rarer the drop.

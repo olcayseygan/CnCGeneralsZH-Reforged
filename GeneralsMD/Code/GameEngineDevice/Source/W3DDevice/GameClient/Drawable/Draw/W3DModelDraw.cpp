@@ -3570,11 +3570,15 @@ void W3DModelDraw::recalcBonesForClientParticleSystems()
 			{
 				const SkinLoadout loadout = ownerLoadout(drawable);
 				const Int engineSkin = TankSkin_forModel(loadout, m_curState->m_modelName.str(), TANK_SKIN_ENGINE);
+				const Bool isBuilding = drawable->isKindOf(KINDOF_STRUCTURE);
 				for (std::vector<ParticleSysBoneInfo>::const_iterator it = m_curState->m_particleSysBones.begin(); it != m_curState->m_particleSysBones.end(); ++it)
 				{
 					const ParticleSystemTemplate *particles = it->particleSystemTemplate;
 					const char *inItsPlace = particles ? TankSkin_replacementParticles(engineSkin, particles->getName()) : NULL;
-					const Int abilitySkin = particles ? TankSkin_forParticles(loadout, particles->getName()) : 0;
+					// a building's steam and fire in their own skins, a unit's systems in an ability's
+					const Int abilitySkin = !particles ? 0 : isBuilding
+						? TankSkin_forBuilding(loadout, particles->getName(), m_curState->m_modelName.str())
+						: TankSkin_forParticles(loadout, particles->getName());
 					startBoneParticles(it->boneName, inItsPlace ? TheParticleSystemManager->findTemplate(inItsPlace) : particles, abilitySkin);
 				}
 				if (isAirLocomotionState(*m_curState))

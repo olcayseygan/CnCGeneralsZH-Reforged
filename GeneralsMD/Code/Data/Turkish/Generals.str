@@ -25806,6 +25806,10 @@ SKIN:EffectMagma
 "Magma"
 END
 
+SKIN:EffectSunLance
+"Güneş Oku"
+END
+
 SKIN:EarnedDrop
 "MAÇ ÖDÜLÜ"
 END
@@ -25848,6 +25852,18 @@ END
 
 GUI:UnitSlotEngine
 "MOTOR"
+END
+
+GUI:UnitSlotSteam
+"BUHAR"
+END
+
+GUI:UnitSlotFire
+"ATEŞ"
+END
+
+GUI:UnitBuildings
+"Binalar"
 END
 
 GUI:OnlineSectionProfile

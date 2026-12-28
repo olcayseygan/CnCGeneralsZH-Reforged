@@ -67,7 +67,11 @@ Data/Art/Textures/LWFrag_InnerSteel.tga
 Data/Art/Textures/LWFrag_InnerStone.tga
 Data/Art/Textures/LWFrag_InnerWood.tga
 Data/Art/Textures/ReforgedAbilityBall.dds
+Data/Art/Textures/ReforgedAbilityBlast.dds
+Data/Art/Textures/ReforgedAbilityFire.dds
 Data/Art/Textures/ReforgedAbilityFlame.dds
+Data/Art/Textures/ReforgedAbilityFlare.dds
+Data/Art/Textures/ReforgedAbilitySmoulder.dds
 Data/Art/Textures/ReforgedAbilityStream.dds
 Data/Art/Textures/ReforgedBadges.tga
 Data/Art/Textures/ReforgedBarAmericaCenter.tga
@@ -81,6 +85,7 @@ Data/Art/Textures/ReforgedBarGLACenter.tga
 Data/Art/Textures/ReforgedBarGLALeft.tga
 Data/Art/Textures/ReforgedBarGLARight.tga
 Data/Art/Textures/ReforgedBlastV.dds
+Data/Art/Textures/ReforgedBuildingEffects.dds
 Data/Art/Textures/ReforgedEngineEffects.dds
 Data/Art/Textures/ReforgedFactionPortraits.tga
 Data/Art/Textures/ReforgedFireLoop.dds
@@ -1110,6 +1115,7 @@ Data/INI/FXListReforged.ini
 Data/INI/FixesReforged.ini
 Data/INI/MappedImages/HandCreated/ReforgedBadges.ini
 Data/INI/MappedImages/HandCreated/ReforgedBarChinaBeacon.ini
+Data/INI/MappedImages/HandCreated/ReforgedBuildingEffects.ini
 Data/INI/MappedImages/HandCreated/ReforgedEngineEffects.ini
 Data/INI/MappedImages/HandCreated/ReforgedFaces.ini
 Data/INI/MappedImages/HandCreated/ReforgedFactionPortraits.ini
@@ -5640,6 +5646,7 @@ Tools/build-jobs.sh
 Tools/build-posix.sh
 Tools/buildVersionUpdate/buildVersionUpdate.cpp
 Tools/buildVersionUpdate/buildVersionUpdate.dsp
+Tools/building_effect_art.py
 Tools/changed-tests.ps1
 Tools/cheat_check.py
 Tools/china_beacon.py

@@ -18,9 +18,10 @@
 
 // FILE: SoloUnits.cpp ////////////////////////////////////////////////////////////////////////////
 //
-// The Units page (SoloShell.h), the offline game's and the online one's: every unit the three sides' armies train in one
-// grid, and a page for the one he presses, with the unit alive in the middle, what it does and what it needs.  Its names,
-// figures and upgrades are its build button's card (BuildCard.h), its abilities the buttons of its own command bar.
+// The Units page (SoloShell.h), the offline game's and the online one's: every unit the three sides' armies train and
+// every building they put up in one grid, and a page for the one he presses, with the unit alive in the middle, what it
+// does and what it needs.  Its names, figures and upgrades are its build button's card (BuildCard.h), its abilities the
+// buttons of its own command bar.
 ////////////////////////////////////////////////////////////////////////////////////////////////////
 
 #include "PreRTS.h"	// This must go first in EVERY cpp file int the GameEngine
@@ -58,9 +59,9 @@ enum { SIDES = 3 };
 static const struct { const char *units, *army, *logo; } SIDE[ SIDES ] = { { "America", "FactionAmerica", "SAFactionLogo96_US" },
 	{ "China", "FactionChina", "SNFactionLogo96_China" }, { "GLA", "FactionGLA", "SUFactionLogo96_GLA" } };
 
-enum UnitClass { CLASS_INFANTRY, CLASS_VEHICLE, CLASS_AIRCRAFT, UNIT_CLASSES };
+enum UnitClass { CLASS_INFANTRY, CLASS_VEHICLE, CLASS_AIRCRAFT, CLASS_BUILDING, UNIT_CLASSES };
 static const struct { const char *icon, *words; } CLASS[ UNIT_CLASSES ] = { { "Infantry", "GUI:UnitInfantry" }, { "Vehicle", "GUI:UnitVehicles" },
-	{ "Aircraft", "GUI:UnitAircraft" } };
+	{ "Aircraft", "GUI:UnitAircraft" }, { "Building", "GUI:UnitBuildings" } };
 
 struct ShownUnit
 {
@@ -104,13 +105,15 @@ static OnlineUnitRecord s_record;
 // The units.
 //-------------------------------------------------------------------------------------------------
 
-/// NULL where no button with a name trains it
+/// NULL where no button with a name trains or builds it
 static const CommandButton *buttonTraining( const AsciiString &unit )
 {
 	for (const CommandButton *button = TheControlBar->getCommandButtons(); button; button = button->getNext())
 	{
 		const ThingTemplate *trained = button->getThingTemplate();
-		if (button->getCommandType() == GUI_COMMAND_UNIT_BUILD && trained && trained->getName() == unit && button->getTextLabel().isNotEmpty())
+		const GUICommandType command = button->getCommandType();
+		if ((command == GUI_COMMAND_UNIT_BUILD || command == GUI_COMMAND_DOZER_CONSTRUCT) && trained && trained->getName() == unit
+				&& button->getTextLabel().isNotEmpty())
 			return button;
 	}
 	return NULL;
@@ -126,6 +129,8 @@ static Int sideOf( const ThingTemplate *thing )
 
 static UnitClass classOf( const ThingTemplate *thing )
 {
+	if (thing->isKindOf( KINDOF_STRUCTURE ))
+		return CLASS_BUILDING;
 	return thing->isKindOf( KINDOF_AIRCRAFT ) ? CLASS_AIRCRAFT : thing->isKindOf( KINDOF_INFANTRY ) ? CLASS_INFANTRY : CLASS_VEHICLE;
 }
 
@@ -141,15 +146,17 @@ static Bool isGathered( Int side, const UnicodeString &name )
 
 static void gatherUnits( void )
 {
-	std::vector<AsciiString> trained;
+	std::vector<AsciiString> trained, structures;
 	OnlineUnitsOfEveryArmy( trained );
+	OnlineUnitsOfEveryArmy( structures, TRUE );
+	trained.insert( trained.end(), structures.begin(), structures.end() );
 	s_units.clear();
 	for (size_t i = 0; i < trained.size(); ++i)
 	{
 		ShownUnit unit;
 		unit.button = buttonTraining( trained[ i ] );
-		if (unit.button == NULL)
-			continue;
+		if (unit.button == NULL || unit.button->getThingTemplate()->isKindOf( KINDOF_FS_FAKE ))
+			continue;		// the GLA's decoys are no building of their own to look at
 		unit.thing = unit.button->getThingTemplate();
 		unit.side = sideOf( unit.thing );
 		unit.name = ControlBar_withoutHotkey( TheGameText->fetch( unit.button->getTextLabel() ) );
@@ -271,6 +278,11 @@ static void closeStage( void )
 
 static void openStage( void )
 {
+	if (s_units[ s_unit ].unitClass == CLASS_BUILDING)
+	{
+		closeStage();		// a building stands still in the page itself (drawStill)
+		return;
+	}
 	homeSetStage( HOME_STAGE_UNIT );
 	s_hasStage = unitCustomizeIsOpen() ? unitCustomizeOpenStage() : TheDisplay->openUnitStage( s_units[ s_unit ].thing->getName(), unitCustomizeLoadout() );
 	TheShell->hideBackground( s_hasStage );
@@ -563,12 +575,21 @@ static void drawUnitGround( void )
 	homeHeadFrame();
 }
 
-/// for a unit without art of its own, the Angry Mob
+/// for a building, its model turning slowly, and for a unit without art of its own, the Angry Mob, its portrait
 static void drawStill( const OnlineBoard &board, const ShownUnit &unit )
 {
-	enum { STILL_LEFT = 760, STILL_TOP = 250, STILL_RIGHT = 1410, STILL_FOOT = 770 };
+	enum { STILL_LEFT = 760, STILL_TOP = 250, STILL_RIGHT = 1410, STILL_FOOT = 770, TURN_MS = 24000 };
+	static const Color HOUSE = GameMakeColor( 0x2a, 0x6e, 0xd8, 0xff );
 	homeHead( FALSE );
-	board.picture( unit.portrait, STILL_LEFT, STILL_TOP, STILL_RIGHT, STILL_FOOT );
+	if (unit.unitClass != CLASS_BUILDING)
+	{
+		board.picture( unit.portrait, STILL_LEFT, STILL_TOP, STILL_RIGHT, STILL_FOOT );
+		return;
+	}
+	drawUnitGround();
+	const IRegion2D at = board.at( STILL_LEFT, STILL_TOP, STILL_RIGHT, STILL_FOOT );
+	TheDisplay->drawModelPreview( unit.thing->getName(), 0, HOUSE, at.lo.x, at.lo.y, at.hi.x - at.lo.x, at.hi.y - at.lo.y,
+		(Real)( Clock_Milliseconds() % TURN_MS ) / TURN_MS, FALSE );
 }
 
 static void drawName( const OnlineBoard &board, const ShownUnit &unit )

@@ -11683,6 +11683,10 @@ SKIN:EffectMagma
 "Magma"
 END
 
+SKIN:EffectSunLance
+"Sun Lance"
+END
+
 SKIN:EarnedDrop
 "MATCH DROP"
 END
@@ -11725,6 +11729,18 @@ END
 
 GUI:UnitSlotEngine
 "ENGINE"
+END
+
+GUI:UnitSlotSteam
+"STEAM"
+END
+
+GUI:UnitSlotFire
+"FIRE"
+END
+
+GUI:UnitBuildings
+"Buildings"
 END
 
 GUI:OnlineSectionProfile

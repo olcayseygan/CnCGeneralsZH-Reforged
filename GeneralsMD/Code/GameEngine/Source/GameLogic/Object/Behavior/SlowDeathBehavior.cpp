@@ -42,6 +42,7 @@
 #include "GameClient/Drawable.h"
 #include "GameClient/FXList.h"
 #include "GameClient/InGameUI.h"
+#include "GameClient/TankSkin.h"
 #include "Common/GlobalData.h"
 #include "GameLogic/GameLogic.h"
 #include "GameLogic/Locomotor.h"
@@ -981,6 +982,7 @@ void SlowDeathBehavior::doPhaseStuff(SlowDeathPhaseType sdphase, Int what)
 		const FXListVec& v = d->m_fx[sdphase];
 		DEBUG_ASSERTCRASH(idx>=0&&idx<v.size(),("bad idx"));
 		const FXList* fxl = v[idx];
+		const FXSkinScope burning( TankSkin_forWeapon( TankSkin_ofOwner( getObject() ), getObject()->getTemplate()->getName() ) );
 		FXList::doFXObj(fxl, getObject(), NULL);
 	}
 

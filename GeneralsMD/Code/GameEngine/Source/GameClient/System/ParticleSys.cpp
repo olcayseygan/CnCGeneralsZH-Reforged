@@ -1827,7 +1827,7 @@ void ParticleSystem::wearSkin( Int skin )
 			m_colorKey[ key ].color = TankSkin_tinted( skin, m_colorKey[ key ].color );
 		if( const RGBColor *core = TankSkin_core( skin, m_template->getName() ) )
 			burnInside( m_colorKey, *core );
-		// ponytail: a save made while it burns brings its last seconds back in the template's look (xfer)
+		// ponytail: a system read back from a save burns in the template's look (xfer); save m_skin if that shows
 		const char *greySheet = TankSkin_replacementSheet( skin, m_particleTypeName.str() );
 		if( greySheet )
 			m_particleTypeName = greySheet;
@@ -2881,7 +2881,7 @@ Bool ParticleSystem::updateEmission( Int localPlayerIndex, Bool *keepSystem )
 								const ParticleSystemTemplate *tmp = TheParticleSystemManager->findTemplate( m_attachedSystemName );
 								if (tmp)
 								{
-									ParticleSystem *sys = TheParticleSystemManager->createParticleSystem( tmp, TRUE );
+									ParticleSystem *sys = TheParticleSystemManager->createWornParticleSystem( tmp, m_skin );
 									sys->setControlParticle( p );
 									p->controlParticleSystem( sys );
 								}

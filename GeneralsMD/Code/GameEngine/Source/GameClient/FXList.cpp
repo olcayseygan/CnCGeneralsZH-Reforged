@@ -67,7 +67,7 @@
 #endif
 
 FXListStore *TheFXListStore = NULL;					///< the FXList store definition
-Int FXSkinScope::s_worn = 0;
+thread_local Int FXSkinScope::s_worn = 0;
 
 //-------------------------------------------------------------------------------------------------
 static void adjustVector(Coord3D *vec, const Matrix3D* mtx)
@@ -1028,7 +1028,9 @@ void FXList::doFXPos(const Coord3D *primary, const Matrix3D* primaryMtx, const R
 	const Matrix3D mtx = hasMtx ? *primaryMtx : Matrix3D(1);
 	const Bool hasSecondary = secondary != NULL;
 	const Coord3D s = hasSecondary ? *secondary : p;
-	LogicThread::callAfterTick( [this, p, hasMtx, mtx, primarySpeed, hasSecondary, s, overrideRadius]() {
+	const Int worn = FXSkinScope::worn();
+	LogicThread::callAfterTick( [this, p, hasMtx, mtx, primarySpeed, hasSecondary, s, overrideRadius, worn]() {
+		const FXSkinScope burning( worn );
 		doFXPosNow(&p, hasMtx ? &mtx : NULL, primarySpeed, hasSecondary ? &s : NULL, overrideRadius);
 	} );
 }
@@ -1066,7 +1068,9 @@ void FXList::doFXObj(const Object* primary, const Object* secondary) const
 	}
 	const Bool hasPrimary = primary != NULL;
 	const Bool hasSecondary = secondary != NULL;
-	LogicThread::callAfterTick( [this, p, s, hasPrimary, hasSecondary]() {
+	const Int worn = FXSkinScope::worn();
+	LogicThread::callAfterTick( [this, p, s, hasPrimary, hasSecondary, worn]() {
+		const FXSkinScope burning( worn );
 		doFXObjNow(hasPrimary ? &p : NULL, hasSecondary ? &s : NULL, hasPrimary ? TheGameLogic->findObjectByID(p.id) : NULL);
 	} );
 }

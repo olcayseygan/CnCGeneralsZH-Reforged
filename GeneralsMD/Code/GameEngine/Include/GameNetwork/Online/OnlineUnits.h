@@ -57,10 +57,11 @@ OnlineUnitKind OnlineUnitKindOf( const AsciiString &unit );
 
 class PlayerTemplate;
 /** Every unit the army trains, from what it starts a match with through whatever that builds, in the order of its
-	* command bars and by the names the store keeps: a general's version of a unit is the unit. */
-void OnlineUnitsOfArmy( const PlayerTemplate *army, std::vector<AsciiString> &units );
+	* command bars and by the names the store keeps: a general's version of a unit is the unit.  isBuildings, every
+	* building it puts up in the units' place. */
+void OnlineUnitsOfArmy( const PlayerTemplate *army, std::vector<AsciiString> &units, Bool isBuildings = FALSE );
 /// what any army a player can pick trains, each once: no mission's unit, no mode's
-void OnlineUnitsOfEveryArmy( std::vector<AsciiString> &units );
+void OnlineUnitsOfEveryArmy( std::vector<AsciiString> &units, Bool isBuildings = FALSE );
 
 class OnlineUnits : public UserPreferences
 {

@@ -19,7 +19,7 @@ class CommandButton;
 class Image;
 struct OnlineBoard;
 
-/// what an engine's or an ability's skin burns like, on its card
+/// what an engine's, an ability's or a building's skin burns like, on its card
 const Image *skinEffectPicture( Int id );
 /// a slot's name, or the ability's for the slot of one
 UnicodeString skinSlotName( TankSkinSlot slot, const CommandButton *ability );

@@ -1448,6 +1448,7 @@ public:
 		* its painting's NoTabsWide copy.  Fixed when the windows are looked up. */
 	Bool isCommandGridWide( void ) const { return m_commandGridWide; }
 	void getKeyGridRects( KeyGridRects *out ) const;	///< KeyGridLayoutForScreen for this screen, HUD width and map
+	Bool holdsKeyGridShelfPoint( Int x, Int y ) const;	///< on the shelf over the minimap's box, which may stand above the bar's top
 	Bool getKeyGridCells( IRegion2D *cells ) const;	///< the deck's eighteen cells where they stand now; FALSE off Key Grid
 	Bool keyGridTrayView( void ) const;							///< the deck shows the chosen squad's build tray now
 	void toggleKeyGridTray( void );								///< the switch and its key: the squad's tray or the commands

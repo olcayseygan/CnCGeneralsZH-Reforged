@@ -13,7 +13,12 @@
 ** for each of a quarter of them (the slot number modulo four, by the pixel's place in its two by two
 ** quad).  The second runs the jobs, one a thread, from one unit off the surface toward the light and
 ** LIGHT_CLEARANCE short of it, so the hull a burning wreck's light sits in does not stop every ray,
-** and marks a stopped light on the quad.  The ray aims at least LIGHT_LIFT (a tenth) of the light's
+** and marks a stopped light on the quad.  A lit building's light sits deeper, so its ray ends at an
+** upright cylinder round the building's corners (its radius is the slot's last float, below nought):
+** the building's own walls stop nothing, and a tank or a neighbour in between throws a shadow.  Such a
+** light keeps its ambient where a ray was stopped, so a face turned away from it asks for no ray, and
+** one ray stands for two by two blocks: ten of them over a night base would ask for about a million
+** rays at 1440p otherwise.  The ray aims at least LIGHT_LIFT (a tenth) of the light's
 ** reach above the ground under it: an FX pulse sits on the ground it burst on, and a China nuke's on
 ** Dark Night's square, aimed at that point, lost the light behind every kerb and rise (576 005 lit
 ** pixels darkened at the flash's peak, 89 315 aimed 45 units up, the stone tower's shadow kept).
@@ -29,14 +34,14 @@
 ** slip through a gap in a crowded cell.  Past MAX_JOBS a frame's rays are dropped and those lights
 ** stay unshadowed.
 **
-** The gain goes onto the scene as the scene plus the scene times the gain, then a MIN blend against
-** white clamps where a light reached, which is what saturate(colour * (1 + gain)) did in the
-** programs.  Some things differ from the programs.  A vehicle's headlight and a blast over the same
+** The gain goes onto the scene as the scene plus the scene times the gain, the gain held to what
+** takes a pixel up to white (a copy of the scene says where it stands), which is what
+** saturate(colour * (1 + gain)) did in the programs.  A pixel over white already, a lit window's or a
+** team colour's, keeps its glow for the bloom.  Some things differ from the programs.  A vehicle's headlight and a blast over the same
 ** pixel multiply here, (1 + h)(1 + b), where they were added.  The pass runs before the batched
 ** trees are drawn (Direct3D11_Ray_Traced_Lights from RTS3DScene::Flush), since no level ever lit
 ** them: lit here, the night maps' blue foliage went grey under a nuke.  The light lands after the
-** fog, where the programs lit before it, so fogged ground near a blast brightens a little more.  And on a half float scene (bloom on) an opaque additive draw over one in a lit pixel
-** is clamped to one with the rest.
+** fog, where the programs lit before it, so fogged ground near a blast brightens a little more.
 **
 ** Distributed under the repository's GPL-3.0 terms; see LICENSE.md.
 */
@@ -44,6 +49,7 @@
 #include "dx11raylights.h"
 #include "dx11backend.h"
 #include "dx11raygrid.h"
+#include "dx11resource.h"
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -114,16 +120,26 @@ static const char RAY_LIGHT_COMMON[] =
 	"        near_one = distance(LtPosition[i].xyz, here) < LtPosition[i].w;\n"
 	"    return near_one;\n"
 	"}\n"
-	"float3 lt_reaching(int i, float3 here, float3 surface)\n"
+	// A light's share at a pixel.  A ray stopped on the way takes all of it, but a lit building's keeps its ambient.
+	"float3 lt_reaching(int i, float3 here, float3 surface, bool open)\n"
 	"{\n"
+	"    if (!open && LtAmbient[i].w >= 0.0) return float3(0.0, 0.0, 0.0);\n"
 	"    float3 to = LtPosition[i].xyz - here;\n"
 	"    float dist = length(to);\n"
 	"    float reach = LtPosition[i].w;\n"
 	"    if (dist >= reach) return float3(0.0, 0.0, 0.0);\n"
 	"    float inner = LtDiffuse[i].w;\n"
 	"    float fall = saturate(1.0 - (dist - inner) / max(reach - inner, 0.001));\n"
-	"    float shade = saturate(dot(surface, to / max(dist, 0.001)));\n"
+	"    float shade = open ? saturate(dot(surface, to / max(dist, 0.001))) : 0.0;\n"
 	"    return fall * (shade * LtDiffuse[i].rgb + LtAmbient[i].rgb);\n"
+	"}\n"
+	// How much of the way to a light its ray runs: LIGHT_CLEARANCE short of it, or as far as the
+	// cylinder round the building it sits in.  Nought or less inside that.
+	"float lt_open(uint i, float3 way)\n"
+	"{\n"
+	"    float span = length(way);\n"
+	"    float hull = -LtAmbient[i].w;\n"
+	"    return hull > 0.0 ? span * (1.0 - hull / max(length(way.xy), 0.001)) : span - LIGHT_CLEARANCE;\n"
 	"}\n"
 	"uint lt_tile(int2 texel)\n"
 	"{\n"
@@ -143,13 +159,17 @@ static const char RAY_LIGHT_QUEUE_PROGRAM[] =
 	"    int2 texel = int2(id.xy);\n"
 	"    float3 here;\n"
 	"    if (!lt_lit_point(texel, here)) return;\n"
-	"    float3 from = here + lt_facing(texel, here) * LIGHT_OFFSET;\n"
+	"    float3 surface = lt_facing(texel, here);\n"
+	"    float3 from = here + surface * LIGHT_OFFSET;\n"
+	"    bool first_block = all((lt_block(texel) & 1u) == 0);\n"
 	"    uint side = (uint)LtCell.x;\n"
 	"    int corner = (int)((id.y % side) * side + (id.x % side));\n"
 	"    int count = (int)LtTuning.x;\n"
 	"    [loop] for (int i = corner; i < count; i += (int)(side * side)) {\n"
 	"        if (distance(LtPosition[i].xyz, here) >= LtPosition[i].w) continue;\n"
-	"        if (distance(LtPosition[i].xyz, from) <= LIGHT_CLEARANCE) continue;\n"
+	"        float3 way = LtPosition[i].xyz - from;\n"
+	"        if (lt_open((uint)i, way) <= 0.0) continue;\n"
+	"        if (LtAmbient[i].w < 0.0 && (!first_block || dot(surface, way) <= 0.0)) continue;\n"
 	"        uint slot;\n"
 	"        LtArguments.InterlockedAdd(0, 1, slot);\n"
 	"        if (slot >= MAX_JOBS) return;\n"
@@ -184,8 +204,17 @@ static const char RAY_LIGHT_TRACE_PROGRAM[] =
 	"    }\n"
 	"    float3 way = target - from;\n"
 	"    float span = length(way);\n"
-	"    bool stopped = ray_occluded(from, way / span, span - LIGHT_CLEARANCE);\n"
-	"    if (stopped) InterlockedOr(LtBlocked[lt_block(texel)], 1u << i);\n"
+	"    float open = lt_open(i, way);\n"
+	"    bool stopped = open > 0.0 && ray_occluded(from, way / span, open);\n"
+	"    if (stopped) {\n"
+	"        uint2 block = lt_block(texel);\n"
+	"        InterlockedOr(LtBlocked[block], 1u << i);\n"
+	"        if (LtAmbient[i].w < 0.0) {\n"
+	"            InterlockedOr(LtBlocked[block + uint2(1, 0)], 1u << i);\n"
+	"            InterlockedOr(LtBlocked[block + uint2(0, 1)], 1u << i);\n"
+	"            InterlockedOr(LtBlocked[block + uint2(1, 1)], 1u << i);\n"
+	"        }\n"
+	"    }\n"
 	"    if (LtTuning.y > 0.5) {\n"
 	"        uint tile = lt_tile(texel);\n"
 	"        InterlockedAdd(LtTiles[tile + 2], 1);\n"
@@ -213,14 +242,12 @@ static const char RAY_LIGHT_SHADE_PROGRAM[] =
 	"        uint blocked = LtBlocked[lt_block(texel)];\n"
 	"        int count = (int)LtTuning.x;\n"
 	"        [loop] for (int i = 0; i < count; ++i) {\n"
-	"            float3 light = lt_reaching(i, here, surface);\n"
-	"            whole += light;\n"
-	"            if ((blocked & (1u << (uint)i)) == 0) {\n"
-	"                kept += light;\n"
-	"                float roomy = LtAmbient[i].w > 0.0 ? max(light.r, max(light.g, light.b)) : 0.0;\n"
-	"                explosions += roomy;\n"
-	"                room += roomy * LtAmbient[i].w;\n"
-	"            }\n"
+	"            whole += lt_reaching(i, here, surface, true);\n"
+	"            float3 light = lt_reaching(i, here, surface, (blocked & (1u << (uint)i)) == 0);\n"
+	"            kept += light;\n"
+	"            float roomy = LtAmbient[i].w > 0.0 ? max(light.r, max(light.g, light.b)) : 0.0;\n"
+	"            explosions += roomy;\n"
+	"            room += roomy * LtAmbient[i].w;\n"
 	"        }\n"
 	"    }\n"
 	// BLAST_LIGHT_SAMPLING's knee.
@@ -245,24 +272,19 @@ static const char RAY_LIGHT_SHADE_PROGRAM[] =
 
 static const char RAY_LIGHT_MULTIPLY_PROGRAM[] =
 	"Texture2D<float4> LtGain : register(t0);\n"
+	"Texture2D<float4> LtScene : register(t1);\n"
 	"float4 main(float4 position : SV_Position) : SV_Target\n"
 	"{\n"
 	"    float4 gain = LtGain.Load(int3(position.xy, 0));\n"
 	"    if (gain.a < 0.5) discard;\n"
-	"    return float4(gain.rgb, 1.0);\n"
-	"}\n";
-
-static const char RAY_LIGHT_CLAMP_PROGRAM[] =
-	"Texture2D<float4> LtGain : register(t0);\n"
-	"float4 main(float4 position : SV_Position) : SV_Target\n"
-	"{\n"
-	"    if (LtGain.Load(int3(position.xy, 0)).a < 0.5) discard;\n"
-	"    return float4(1.0, 1.0, 1.0, 1.0);\n"
+	"    float3 scene = LtScene.Load(int3(position.xy, 0)).rgb;\n"
+	"    float3 to_white = max(1.0 / max(scene, 1e-4) - 1.0, 0.0);\n"
+	"    return float4(min(gain.rgb, to_white), 1.0);\n"
 	"}\n";
 
 DX11RayLightClass::DX11RayLightClass()
 	: Refused(false), EnvironmentWanted(true), ProbeWanted(false), Width(0), Height(0), Queue(NULL), Trace(NULL),
-	  Shade(NULL), Multiply(NULL), Clamp(NULL), LightBlend(NULL), ClampBlend(NULL), ConstantBuffer(NULL), Jobs(NULL), JobsWrite(NULL),
+	  Shade(NULL), Multiply(NULL), LightBlend(NULL), ConstantBuffer(NULL), Jobs(NULL), JobsWrite(NULL),
 	  JobsRead(NULL), Arguments(NULL), ArgumentsWrite(NULL), ArgumentsRead(NULL), Blocked(NULL), BlockedWrite(NULL),
 	  BlockedRead(NULL), Texture(NULL), Write(NULL), Read(NULL), Hits(NULL), HitsWrite(NULL), FrameIndex(0),
 	  CountsTilesX(0), CountsTilesY(0), CountsRead(false), LastLights(0), LastMS(0.0f), Timed(false)
@@ -291,7 +313,7 @@ void DX11RayLightClass::Release()
 {
 	Release_Sized();
 	IUnknown ** const held[] = { (IUnknown **)&Queue, (IUnknown **)&Trace, (IUnknown **)&Shade,
-		(IUnknown **)&Multiply, (IUnknown **)&Clamp, (IUnknown **)&LightBlend, (IUnknown **)&ClampBlend, (IUnknown **)&ConstantBuffer,
+		(IUnknown **)&Multiply, (IUnknown **)&LightBlend, (IUnknown **)&ConstantBuffer,
 		(IUnknown **)&JobsWrite, (IUnknown **)&JobsRead, (IUnknown **)&Jobs, (IUnknown **)&ArgumentsWrite,
 		(IUnknown **)&ArgumentsRead, (IUnknown **)&Arguments, (IUnknown **)&HitsWrite, (IUnknown **)&Hits };
 	for (unsigned index = 0; index < sizeof(held) / sizeof(held[0]); ++index) {
@@ -342,25 +364,20 @@ bool DX11RayLightClass::Make(DX11BackendClass & backend, ID3D11Device * device, 
 			&& make_compute(backend, device, RAY_LIGHT_LIST_CAP + DX11RayGridClass::Trace_Program() + common + RAY_LIGHT_TRACE_PROGRAM,
 				"raylightstrace", &Trace)
 			&& make_compute(backend, device, common + RAY_LIGHT_SHADE_PROGRAM, "raylightsshade", &Shade)
-			&& make_pixel(backend, device, RAY_LIGHT_MULTIPLY_PROGRAM, "raylightsmultiply", &Multiply)
-			&& make_pixel(backend, device, RAY_LIGHT_CLAMP_PROGRAM, "raylightsclamp", &Clamp);
+			&& make_pixel(backend, device, RAY_LIGHT_MULTIPLY_PROGRAM, "raylightsmultiply", &Multiply);
 		D3D11_BLEND_DESC blend;
 		memset(&blend, 0, sizeof(blend));
 		blend.RenderTarget[0].BlendEnable = TRUE;
-		blend.RenderTarget[0].SrcBlend = D3D11_BLEND_ONE;
-		blend.RenderTarget[0].DestBlend = D3D11_BLEND_ONE;
-		blend.RenderTarget[0].BlendOp = D3D11_BLEND_OP_MIN;
-		blend.RenderTarget[0].SrcBlendAlpha = D3D11_BLEND_ZERO;
-		blend.RenderTarget[0].DestBlendAlpha = D3D11_BLEND_ONE;
-		blend.RenderTarget[0].BlendOpAlpha = D3D11_BLEND_OP_ADD;
-		blend.RenderTarget[0].RenderTargetWriteMask = D3D11_COLOR_WRITE_ENABLE_RED | D3D11_COLOR_WRITE_ENABLE_GREEN
-			| D3D11_COLOR_WRITE_ENABLE_BLUE;
-		made = made && SUCCEEDED(device->CreateBlendState(&blend, &ClampBlend));
 		// The scene plus the scene times the light.  A multiply by one plus the light would be clamped
 		// to one as a source factor on an eight bit scene, which is the scene without bloom.
 		blend.RenderTarget[0].SrcBlend = D3D11_BLEND_DEST_COLOR;
 		blend.RenderTarget[0].DestBlend = D3D11_BLEND_ONE;
 		blend.RenderTarget[0].BlendOp = D3D11_BLEND_OP_ADD;
+		blend.RenderTarget[0].SrcBlendAlpha = D3D11_BLEND_ZERO;
+		blend.RenderTarget[0].DestBlendAlpha = D3D11_BLEND_ONE;
+		blend.RenderTarget[0].BlendOpAlpha = D3D11_BLEND_OP_ADD;
+		blend.RenderTarget[0].RenderTargetWriteMask = D3D11_COLOR_WRITE_ENABLE_RED | D3D11_COLOR_WRITE_ENABLE_GREEN
+			| D3D11_COLOR_WRITE_ENABLE_BLUE;
 		made = made && SUCCEEDED(device->CreateBlendState(&blend, &LightBlend));
 		D3D11_BUFFER_DESC constants;
 		memset(&constants, 0, sizeof(constants));
@@ -579,7 +596,7 @@ bool DX11BackendClass::Trace_Ray_Lights()
 	}
 	Resolve_Scene_Depth();
 	ID3D11ShaderResourceView * depth = Device->Get_Depth_Texture();
-	if (depth == NULL) {
+	if (depth == NULL || !Make_Scene_Colour()) {
 		return false;
 	}
 	RayLights.Collect(context);
@@ -657,7 +674,14 @@ bool DX11BackendClass::Trace_Ray_Lights()
 	context->CSSetConstantBuffers(0, 1, &no_buffer);
 	context->CSSetShader(NULL, NULL, 0);
 
+	// Where each pixel stands below white.  The sun's rays and the cloak take copies of their own afterwards.
 	ID3D11RenderTargetView * scene = Device->Get_Scene_View();
+	ID3D11Resource * scene_colour = NULL;
+	scene->GetResource(&scene_colour);
+	DX11Resource_Copy_Readable(context, SceneColourCopy, scene_colour);
+	++FrameDepthCopies;		// counted with the depth copies, so DX11 FRAME COST sees it
+	scene_colour->Release();
+	SceneColourStale = true;
 	context->OMSetRenderTargets(1, &scene, NULL);
 	D3D11_VIEWPORT viewport;
 	viewport.TopLeftX = 0.0f;
@@ -672,14 +696,12 @@ bool DX11BackendClass::Trace_Ray_Lights()
 	context->IASetInputLayout(NULL);
 	context->IASetPrimitiveTopology(D3D11_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
 	context->VSSetShader(DepthResolveVertexShader, NULL, 0);
-	context->PSSetShaderResources(0, 1, &RayLights.Read);
+	ID3D11ShaderResourceView * const multiply_reads[2] = { RayLights.Read, SceneColourCopyView };
+	context->PSSetShaderResources(0, 2, multiply_reads);
 	context->OMSetBlendState(RayLights.LightBlend, NULL, 0xffffffff);
 	context->PSSetShader(RayLights.Multiply, NULL, 0);
 	context->Draw(3, 0);
-	context->OMSetBlendState(RayLights.ClampBlend, NULL, 0xffffffff);
-	context->PSSetShader(RayLights.Clamp, NULL, 0);
-	context->Draw(3, 0);
-	context->PSSetShaderResources(0, 1, no_reads);
+	context->PSSetShaderResources(0, 2, no_reads);
 
 	if (timing) {
 		context->End(frame.End);

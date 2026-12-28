@@ -524,7 +524,8 @@ const unsigned NORMAL_MAPPED_LIGHTS = 4;
 // lights and the terrain's per-vertex relight, which held four to an object and lit the ground in
 // ten-unit steps.  Each slot is the world position with the far reach in w, the diffuse colour
 // with the near reach (full strength inside it) in w, and the ambient colour with the light's room
-// over the common cap in w (nought for all but explosions).  The falloff and the
+// over the common cap in w (nought for all but explosions; below nought it is the hull of a lit
+// building, which only the traced lights read).  The falloff and the
 // facing are the terrain relight's (HeightMapRenderObjClass::doTheDynamicLight); the colours come
 // over divided by the map's own terrain light, so the result is a gain on the lit pixel the way the
 // headlights' is, and the shroud stays black.  The surface is turned to face the eye, which the

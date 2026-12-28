@@ -108,6 +108,8 @@ Supply trucks and oil derricks pay in full, and so do bounties and stolen cash. 
 
 After dark a lit window was yellow paint: it lit the street below it, but the glass itself looked as flat as the wall. Now the panes burn brighter than the wall they sit in and their light spills softly round the frame. On Heartland Shield a row of town houses reads as lived-in from the normal camera height, and the lamps on Dark Night's stone towers throw a warm halo over their steps. It works on night maps and through the Day and Night box's nights, coming up at dusk and gone by morning. Walls, snow and sand stay as they were.
 
+A lit building also lights the ground round it, and ray traced shadows no longer put that light out: a tank parked beside a War Factory throws a shadow away from the lit wall. A USA Cold Fusion Reactor lights its yard green and an Airfield its apron in cold white, where every building used to give the same warm yellow. Windows next to a street lamp or a fire keep their halo with ray tracing on too.
+
 It follows the Glow setting, so Off turns it off. Over that same town at night the graphics card took 7.95 ms a frame before and 7.96 after. Direct3D 11 only: Classic graphics, Direct3D 9, Mac and Linux keep the painted windows.
 
 ## You can see the sunlight in the air

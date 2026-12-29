@@ -4141,7 +4141,8 @@ struct FeedHit
 static std::vector< FeedHit > theFeedHits;
 
 //-------------------------------------------------------------------------------------------------
-// World-space ability callout pills over units when they activate a skill or special power.
+// World-space ability callout pills over units when they activate a skill or special power.  Only a
+// watcher, of a match or a replay, sees them: nobody still playing does.
 //-------------------------------------------------------------------------------------------------
 struct UnitAbilityPopup
 {
@@ -4178,7 +4179,7 @@ static UnicodeString stripHotkeyAmpersand( const UnicodeString &src )
 
 void InGameUI::noteUnitAbilityUsed( const Object *caster, const SpecialPowerTemplate *power )
 {
-	if( caster == NULL || power == NULL || TheControlBar == NULL )
+	if( caster == NULL || power == NULL || TheControlBar == NULL || !localPlayerWatching() )
 		return;
 	const Player *owner = caster->getControllingPlayer();
 	if( owner == NULL )

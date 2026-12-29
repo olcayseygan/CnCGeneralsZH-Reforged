@@ -23862,7 +23862,7 @@ OPTIONTIP:FeedFired
 END
 
 OPTIONTIP:FeedPower
-"Bir müttefik general gücü kullanınca sol üstteki akışta yazar."
+"Maç izlerken bir oyuncu general gücü kullanınca sol üstteki akışta yazar."
 END
 
 OPTIONTIP:FeedRank

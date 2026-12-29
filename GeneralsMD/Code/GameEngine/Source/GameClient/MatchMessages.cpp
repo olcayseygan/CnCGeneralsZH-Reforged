@@ -485,7 +485,7 @@ Bool MatchMessages_isOnSideOf( const Player *player )
 
 namespace
 {
-	enum EventReaders { READ_BY_ALL, READ_BY_SIDES, READ_BY_BOTH };	///< the sides: his, and the other one's it was done to; both: the two alone
+	enum EventReaders { READ_BY_ALL, READ_BY_SIDES, READ_BY_BOTH, READ_BY_WATCHERS };	///< the sides: his, and the other one's it was done to; both: the two alone; watchers: nobody still playing
 	enum EventInk { INK_PLAIN, INK_GAIN, INK_HARM, INK_THREAT };	///< an enemy's gain or threat is harm; a friend's threat is plain
 	struct EventRule
 	{
@@ -499,7 +499,7 @@ namespace
 		{ "GUI:FeedBuilt",		READ_BY_ALL,				INK_THREAT,	TRUE },
 		{ "GUI:FeedReady",		READ_BY_ALL,				INK_GAIN,		FALSE },
 		{ "GUI:FeedFired",		READ_BY_ALL,				INK_HARM,		TRUE },
-		{ "GUI:FeedUsed",			READ_BY_SIDES,			INK_PLAIN,	TRUE },
+		{ "GUI:FeedUsed",			READ_BY_WATCHERS,		INK_PLAIN,	TRUE },
 		{ "GUI:FeedRank",			READ_BY_SIDES,			INK_PLAIN,	TRUE },
 		{ "GUI:FeedLost",			READ_BY_SIDES,			INK_HARM,		FALSE },
 		{ "GUI:FeedCaptured",	READ_BY_SIDES,			INK_GAIN,		FALSE },
@@ -520,6 +520,8 @@ static Bool isReadHere( MatchNote event, const Player *who, const Player *about 
 	const Player *local = ThePlayerList->getLocalPlayer();
 	if( who == local )
 		return !rule.isOwnSkipped;
+	if( rule.readers == READ_BY_WATCHERS )
+		return !local->isPlayerActive();
 	if( rule.readers == READ_BY_BOTH )
 		return about == local || !local->isPlayerActive();
 	return rule.readers == READ_BY_ALL || MatchMessages_isOnSideOf( who ) || ( about != NULL && MatchMessages_isOnSideOf( about ) );

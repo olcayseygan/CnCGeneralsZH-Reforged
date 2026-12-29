@@ -315,7 +315,7 @@ struct OnlineSession
 	Bool qmLeaveSent;				///< qm.leave went and no qm.status has answered it yet
 
 	// the account's skins: what it owns (bit n for id n); what it wears is TankSkin_localLoadout
-	UnsignedInt64 skinsOwned;
+	SkinLoadout skinsOwned;
 	Int skinsState;				///< OnlineSkinsState of the last skins.get or skins.set
 	std::string skinsError;	///< the last skins.err's code
 

@@ -28,6 +28,7 @@
 #include "GameClient/GameText.h"
 #include "GameClient/Image.h"
 #include "GameClient/MatchBoard.h"
+#include "GameClient/TankSkin.h"
 
 using namespace BoardMotion;
 using UIStyle::settling;
@@ -1042,7 +1043,41 @@ void MatchBoard::drawTable( void )
 	}
 
 	const Image *map = m_match.map ? m_match.map : imageOf( "MatchHiddenMap" );
-	for (Int pass = 0; pass < 2; ++pass)			// the picture, then the light on what is just landing
+	const Bool isDescent = TankSkin_wearsScreen( TankSkin_localLoadout(), SKIN_SCREEN_SATELLITE );
+	if (isDescent)
+	{
+		static const Real HEIGHT_ABOVE = 30.0f;
+		SkinScreenDescent steps[ SKIN_SCREEN_DESCENT_STEPS ];
+		Int height = 0;
+		const Int count = SkinScreen_descent( m_clock, steps, height );
+		for (Int i = 0; i < count; ++i)
+		{
+			const Real reach = steps[ i ].reach, seen = steps[ i ].seen, from = 0.5f - seen / 2, share = 1.0f / TILES;
+			for (Int part = 0; part < TILES * TILES; ++part)			// in tiles as below: over one large quad the picture would bend
+			{
+				const Real u = (Real)( part % TILES ) / TILES, v = (Real)( part / TILES ) / TILES;
+				BoardShape tile = onTable( eye, ( 2.0f * u - 1.0f ) * across * reach, ( 1.0f - 2.0f * ( v + share ) ) * away * reach, ( 2.0f * ( u + share ) - 1.0f ) * across * reach,
+					( 1.0f - 2.0f * v ) * away * reach, 0.0f, faded( WHITE, steps[ i ].strength * arrives ) );
+				for (size_t c = 0; c < tile.size(); ++c)
+				{
+					tile[ c ].u = from + ( u + tile[ c ].u * share ) * seen;
+					tile[ c ].v = from + ( v + tile[ c ].v * share ) * seen;
+				}
+				m_paint.shape( steps[ i ].picture ? steps[ i ].picture : map, tile );
+			}
+			if (reach < 1.0f)
+				m_paint.frame( onTable( eye, -across * reach, -away * reach, across * reach, away * reach, 0.0f, WHITE ), 2.0f, faded( UIStyle::EDGE_LIT, steps[ i ].strength ) );
+		}
+		if (m_clock < SKIN_SCREEN_LANDED)
+		{
+			enum { HEIGHT_TEXT = 34 };
+			UnicodeString words;
+			words.format( u"%d km", height );
+			const Coord2D corner = eye.at( -wide, deep );
+			m_paint.words( corner.x, corner.y - HEIGHT_ABOVE, words, HEIGHT_TEXT, UIStyle::EDGE_LIT, HOME_CENTRE );
+		}
+	}
+	for (Int pass = 0; pass < 2 && !isDescent; ++pass)			// the picture, then the light on what is just landing
 		for (Int i = 0; i < TILES * TILES; ++i)
 		{
 			const Real u = (Real)( i % TILES ) / TILES, v = (Real)( i / TILES ) / TILES, share = 1.0f / TILES;
@@ -1099,7 +1134,7 @@ void MatchBoard::drawTable( void )
 	for (size_t i = 0; i < order.size(); ++i)
 	{
 		const MatchBoardPlayer &player = m_match.players[ order[ i ].second ];
-		const Real since = m_clock - MATCH_BOARD_PINS - i * PIN_APART;
+		const Real since = m_clock - ( isDescent ? SKIN_SCREEN_LANDED : MATCH_BOARD_PINS ) - i * PIN_APART;
 		if (since > 0.0f)
 			drawStartSpot( order[ i ].second, eye.at( ( 2.0f * player.start.x - 1.0f ) * across, ( 1.0f - 2.0f * player.start.y ) * away ), since );
 	}

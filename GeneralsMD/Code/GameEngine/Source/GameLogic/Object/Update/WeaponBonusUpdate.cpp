@@ -52,6 +52,7 @@
 // USER INCLUDES //////////////////////////////////////////////////////////////
 //-----------------------------------------------------------------------------
 #include "PreRTS.h"	// This must go first in EVERY cpp file int the GameEngine
+#include "GameClient/FXList.h"
 
 #include "GameLogic/Module/WeaponBonusUpdate.h"
 
@@ -154,6 +155,7 @@ UpdateSleepTime WeaponBonusUpdate::update( void )
 		if( currentObj->isKindOfMulti(data->m_requiredAffectKindOf, data->m_forbiddenAffectKindOf) )
 		{
 			currentObj->doTempWeaponBonus(data->m_bonusConditionType, data->m_bonusDuration);
+			FXList::doMoment( SkinMoment::GRANTED, me, currentObj );
 		}
 
 		if( currentObj->getContain() )

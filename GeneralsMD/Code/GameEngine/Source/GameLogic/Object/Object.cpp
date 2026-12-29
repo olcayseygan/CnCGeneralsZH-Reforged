@@ -60,6 +60,7 @@
 #include "GameClient/ControlBar.h"
 #include "GameClient/Drawable.h"
 #include "GameClient/Eva.h"
+#include "GameClient/FXList.h"
 #include "GameClient/GameClient.h"
 #include "GameClient/InGameUI.h"
 #include "GameClient/MatchMessages.h"
@@ -2538,6 +2539,8 @@ void Object::setDisabledUntil( DisabledType type, UnsignedInt frame )
 				sound = TheAudio->getMiscAudio()->m_buildingDisabled;
 				sound.setPosition( getPosition() );
 				TheAudio->addAudioEvent( &sound );
+				if( type == DISABLED_UNDERPOWERED )
+					FXList::doMoment( SkinMoment::POWER_LOST, this );
 			}
 			else if( isKindOf( KINDOF_VEHICLE ) )
 			{
@@ -3912,6 +3915,7 @@ void Object::onVeterancyLevelChanged( VeterancyLevel oldLevel, VeterancyLevel ne
 		AudioEventRTS soundToPlay = TheAudio->getMiscAudio()->m_unitPromoted;	
 		soundToPlay.setObjectID( getID() );
 		TheAudio->addAudioEvent( &soundToPlay );
+		FXList::doMoment( SkinMoment::PROMOTED, this );
 	}
 
 }
@@ -5475,8 +5479,11 @@ void Object::onCapture( Player *oldOwner, Player *newOwner )
 	const Bool isGarrisonMovingIn = m_contain && m_contain->isGarrisonable() && m_contain->getContainCount() > 0;
 	if( isKindOf( KINDOF_STRUCTURE ) && oldOwner != newOwner && newOwner->isPlayableSide() && !isGarrisonMovingIn
 			&& oldOwner->getRelationship( newOwner->getDefaultTeam() ) != ALLIES )
+	{
 		MatchMessages_note( NOTE_CAPTURED, newOwner, MatchMessages_picture( getTemplate() ), 0,
 			oldOwner->isPlayableSide() ? oldOwner : NULL, getPosition() );
+		FXList::doMoment( SkinMoment::CAPTURED, this );
+	}
 
 	// rip through the behavior modules and call the onCapture for any modules that care
 	for( BehaviorModule **module = m_behaviors; *module; ++module )

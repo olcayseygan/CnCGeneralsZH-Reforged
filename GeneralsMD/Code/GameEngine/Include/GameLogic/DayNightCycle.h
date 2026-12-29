@@ -323,6 +323,15 @@ extern void DayNight_applyMapLight( const DayNightPalette &palette, UnsignedInt 
 /// `paletteTag` distinguishes palettes sharing a match (plain night vs Blood Moon).
 extern void DayNight_applyCustomLight( const DayNightPalette &palette, Real amount, UnsignedInt frame, Int paletteTag = 0 );
 
+/// main thread only: a blast's second dawn (SecondDawn.h) over whatever light the match has, the cycle's, the Apocalypse's or
+/// the map's own; `share` (0 to 1) of the way to an orange one that comes in at DAYNIGHT_SUN_FLOOR_DEGREES, 0 to take it away.
+/// Called while one lasts and once more with 0.
+extern void DayNight_setGlow( Real share );
+
+/// one light (`sun`: light 0, the one that throws the shadows) that far into such a glow, from what the match gave it
+extern void DayNight_glowLight( Real share, Bool sun, Real direct, const RGBColor &baseAmbient, const RGBColor &baseDiffuse,
+	RGBColor &ambient, RGBColor &diffuse, Coord3D &pos );
+
 /// main thread only, the photo mode's own hour on any map, the cycle on or off: the cycle's light that
 /// many game seconds in (0 to DAYNIGHT_CYCLE_SECONDS, 0 the sunrise).  What the match asks for
 /// meanwhile waits until the release, which puts it, or the map's own light, back.  The picture

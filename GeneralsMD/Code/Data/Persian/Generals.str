@@ -26801,6 +26801,10 @@ GUI:UnitSlotFire
 "آتش"
 END
 
+GUI:UnitSlotEffect
+"جلوه"
+END
+
 GUI:UnitBuildings
 "ساختمان‌ها"
 END

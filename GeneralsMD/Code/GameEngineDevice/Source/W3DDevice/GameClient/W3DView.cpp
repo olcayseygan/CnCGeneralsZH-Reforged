@@ -58,6 +58,7 @@
 #include "GameClient/Color.h"
 #include "GameClient/CameraBoundary.h"
 #include "GameClient/CampaignManager.h"
+#include "GameClient/SecondDawn.h"
 #include "Common/OptionsCatalog.h"
 #include "GameClient/ControlBar.h"
 #include "GameClient/Display.h"
@@ -2625,9 +2626,11 @@ void W3DView::update(void)
   
 	/* -directorrecord's corner window draws first on its client frames and takes the frame's one
 		 drawable update, so it poses the whole map: under its own camera alone, a unit on the main
-		 picture and off the window's would keep its last pose for as long as the window was up. */
+		 picture and off the window's would keep its last pose for as long as the window was up.
+		 -recordfps's pictures of one tick share its drawable update the same way, and a -cinema script may
+		 cut to another camera between them: a missile out of the first one's sight lost its skin's lamps in all. */
 	Region3D axisAlignedRegion;
-	if (TheObserverCamera.isWindowDrawn() && TheTerrainRenderObject != NULL && TheTerrainRenderObject->getMap() != NULL)
+	if ((TheObserverCamera.isWindowDrawn() || GameEngine_videoPictures() > 1) && TheTerrainRenderObject != NULL && TheTerrainRenderObject->getMap() != NULL)
 		getWholeMapRegion(axisAlignedRegion);
 	else
 		getAxisAlignedViewRegion(axisAlignedRegion);
@@ -3208,6 +3211,8 @@ void W3DView::draw( void )
 #endif
 	updateScreenDistortions();
 	RenderPost::FinishScene();
+	if( this == TheTacticalView )
+		SecondDawn_draw();
 #ifdef DEBUG_LOGGING
 	tPostChainEnd = Clock_Ticks();
 	ThePostChainMS = viewElapsedMS( tPostChainStart, tPostChainEnd );

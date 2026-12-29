@@ -21,6 +21,7 @@
 #include "captureshader.h"
 #include "ffvertex.h"
 #include "sdl3target.h"
+#include "skinshader.h"
 
 #include <stdio.h>
 
@@ -494,6 +495,9 @@ static bool generate_combiners(const CombinerDescription & description,
 			if (effect == DRAW_EFFECT_CAPTURE) {
 				hlsl += CAPTURE_SAMPLING;
 			}
+			if (effect == DRAW_EFFECT_SKIN || effect == DRAW_EFFECT_SKIN_LIGHT) {
+				hlsl += SkinShader_Sampling(description.PixelPipeline.AlphaTestEnabled);
+			}
 			if (effect == DRAW_EFFECT_WRECK) {
 				hlsl += WRECK_SAMPLING;
 			}
@@ -678,7 +682,9 @@ static bool generate_combiners(const CombinerDescription & description,
 		"    current = effect_dissolve(current, input.Position, 1.0);\n",
 		"    current = effect_dissolve(current, input.Position, 0.0);\n",
 		"    current = effect_capture(current, input.Position);\n",
-		"    current = effect_wreck(current, input.Position, input.Diffuse.rgb, float3(input.TexCoord2, input.TexCoord3.x));\n"
+		"    current = effect_wreck(current, input.Position, input.Diffuse.rgb, float3(input.TexCoord2, input.TexCoord3.x));\n",
+		"    current = effect_skin(current, input.Position);\n",
+		"    current = effect_skin_light(current, input.Position);\n"
 	};
 	const bool snowed_wreck = snowed && effect == DRAW_EFFECT_WRECK;
 	if (snowed_wreck) {

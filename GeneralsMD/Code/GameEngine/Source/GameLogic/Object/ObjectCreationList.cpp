@@ -51,6 +51,7 @@
 #include "GameClient/FXList.h"
 #include "GameClient/ParticleSys.h"
 #include "GameClient/Shadow.h"
+#include "GameClient/SkinProp.h"
 
 #include "GameLogic/ExperienceTracker.h"
 #include "GameLogic/GameLogic.h"
@@ -1045,7 +1046,14 @@ protected:
 		chunkPos.y = pos->y + offset.y;
 		chunkPos.z = pos->z + offset.z;
 		
-		if (!m_particleSysName.isEmpty())
+		// this screen's alone: a skin shows something of its own in the place of what its wearer leaves
+		Real heldSeconds = 0.0f;
+		const Bool isHeldBack = sourceObj && TankSkin_holdsBack(TankSkin_ofOwner(sourceObj), sourceObj->getTemplate()->getName(), modelName, heldSeconds);
+		if (isHeldBack)
+			SkinProp_holdBack(obj->getDrawable(), heldSeconds);
+		const Bool isNeverSeen = isHeldBack && heldSeconds <= 0.0f;
+
+		if (!m_particleSysName.isEmpty() && !isNeverSeen)
 		{
 			const ParticleSystemTemplate *tmp = TheParticleSystemManager->findTemplate(m_particleSysName);
 			if (tmp)

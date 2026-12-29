@@ -41,6 +41,7 @@ static void drawFramerateBar(void);
 #include "Platform/RenderPost.h"
 #include <stdlib.h>
 #include <algorithm>
+#include "Lib/ArabicText.h"
 #include "Lib/Clock.h"
 #if defined(_WIN32)
 #include <windows.h>
@@ -134,6 +135,7 @@ static void drawFramerateBar(void);
 #include "WW3D2/ww3dformat.h"
 #include "WW3D2/agg_def.h"
 #include "WW3D2/render2dsentence.h"
+#include "W3DDevice/GameClient/TextRing.h"
 #include "WW3D2/sortingrenderer.h"
 #include "WW3D2/textureloader.h"
 #include "WW3D2/colorspace.h"
@@ -4703,6 +4705,60 @@ void W3DDisplay::drawImageTriangles( const Image *image, const std::vector< Imag
 		m_2DRender->Enable_Alpha( true );
 
 }  // end drawImageTriangles
+
+// W3DDisplay::makeTextRing ===================================================
+void W3DDisplay::makeTextRing( const AsciiString &texture, const UnicodeString &text )
+{
+	enum { POINTS = 40, SIDE = 512, ALPHA_SHIFT = 12, FULL_ALPHA = 15 };		// a letter's pixels are A4R4G4B4
+	AsciiString file = texture;
+	file.concat( ".tga" );
+	file.toLower();
+	HashTemplateClass< StringClass, TextureClass * > &textures = WW3DAssetManager::Get_Instance()->Texture_Hash();
+	if( TheGlobalData->m_headless || TheGlobalData->m_noRenderDevice || textures.Get( file.str() ) )
+		return;
+
+	FontCharsClass *font = static_cast< FontCharsClass * >( TheFontLibrary->getFont( TheInGameUI->getDrawableCaptionFontName(), POINTS, TRUE )->fontData );
+	std::vector< WideChar > drawable( text.getLength() + 1 );
+	ArabicText::prepare( text.str(), &drawable[ 0 ], (int)drawable.size() );		// joined, and in the order it is drawn
+	UnicodeString words( &drawable[ 0 ] );
+	words.concat( u"  \x2022  " );
+	Int wide = 0, widest = 0;
+	for( Int each = 0; each < words.getLength(); ++each )
+	{
+		wide += font->Get_Char_Spacing( words.getCharAt( each ) );
+		widest = max( widest, font->Get_Char_Width( words.getCharAt( each ) ) );
+	}
+	const Int tall = font->Get_Char_Height(), stride = wide + widest;
+	std::vector< uint16 > letters( stride * tall );
+	for( Int each = 0, x = 0; each < words.getLength(); ++each )
+	{
+		const WideChar letter = words.getCharAt( each );
+		if( letter != u' ' )
+			font->Blit_Char( letter, &letters[ 0 ], stride * sizeof( uint16 ), x, 0 );
+		x += font->Get_Char_Spacing( letter );
+	}
+	std::vector< UnsignedByte > strip( wide * tall ), ring( SIDE * SIDE );
+	for( Int y = 0; y < tall; ++y )
+		for( Int x = 0; x < wide; ++x )
+			strip[ y * wide + x ] = ( letters[ y * stride + x ] >> ALPHA_SHIFT ) * 255 / FULL_ALPHA;
+	TextRing::bend( &strip[ 0 ], wide, tall, SIDE, &ring[ 0 ] );
+
+	// ponytail: one level, which shimmers a little from far out; a chain of them if anybody sees it.
+	// The one reference it is made with is the asset manager's, as with the laser's glow (W3DLaserDraw.cpp).
+	TextureClass *made = MSGNEW("TextureClass") TextureClass( SIDE, SIDE, WW3D_FORMAT_A8R8G8B8, MIP_LEVELS_1 );
+	SurfaceClass *surface = made->Get_Surface_Level();
+	Int pitch;
+	UnsignedByte *pixels = (UnsignedByte *)surface->Lock( &pitch );
+	for( Int y = 0; y < SIDE; ++y )
+		for( Int x = 0; x < SIDE; ++x )
+			( (UnsignedInt *)( pixels + y * pitch ) )[ x ] = (UnsignedInt)ring[ y * SIDE + x ] << 24 | 0x00FFFFFF;
+	surface->Unlock();
+	REF_PTR_RELEASE( surface );
+	made->Get_Filter().Set_U_Addr_Mode( TextureFilterClass::TEXTURE_ADDRESS_CLAMP );
+	made->Get_Filter().Set_V_Addr_Mode( TextureFilterClass::TEXTURE_ADDRESS_CLAMP );
+	made->Set_Texture_Name( file.str() );
+	textures.Insert( made->Get_Texture_Name(), made );
+}
 
 //============================================================================
 // W3DDisplay::createVideoBuffer

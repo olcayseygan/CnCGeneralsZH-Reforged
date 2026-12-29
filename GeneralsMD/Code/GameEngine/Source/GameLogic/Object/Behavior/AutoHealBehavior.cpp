@@ -36,6 +36,7 @@
 #include "Common/INI.h"
 #include "Common/Player.h"
 #include "Common/Xfer.h"
+#include "GameClient/FXList.h"
 #include "GameClient/ParticleSys.h"
 #include "GameClient/Anim2D.h"
 #include "GameClient/InGameUI.h"
@@ -108,7 +109,7 @@ AutoHealBehavior::AutoHealBehavior( Thing *thing, const ModuleData* moduleData )
 		{
 			ParticleSystem *particleSystem;
 
-			particleSystem = TheParticleSystemManager->createParticleSystem( d->m_radiusParticleSystemTmpl );
+			particleSystem = TheParticleSystemManager->createParticleSystemOf( d->m_radiusParticleSystemTmpl, obj );
 			if( particleSystem )
 			{
 				particleSystem->setPosition( obj->getPosition() );
@@ -320,13 +321,14 @@ void AutoHealBehavior::pulseHealObject( Object *obj )
 
 	if( data->m_unitHealPulseParticleSystemTmpl )
 	{
-		ParticleSystem *system = TheParticleSystemManager->createParticleSystem( data->m_unitHealPulseParticleSystemTmpl );
+		ParticleSystem *system = TheParticleSystemManager->createParticleSystemOf( data->m_unitHealPulseParticleSystemTmpl, getObject() );
 		if( system )
 		{
 			system->setPosition( obj->getPosition() );
 		}
 	}
-	
+	FXList::doMoment( SkinMoment::HEALED, getObject(), obj );
+
 	m_soonestHealFrame = TheGameLogic->getFrame() + data->m_healingDelay;// In case onDamage tries to wake us up early
 }
 

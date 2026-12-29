@@ -53,6 +53,7 @@
 #include <vector3.h>
 #include "mesh.h"
 #include "hlod.h"
+#include "htree.h"
 #include "matinfo.h"
 #include "meshmdl.h"
 #include "part_emt.h"
@@ -412,6 +413,69 @@ static Bool skinSheetExists(const char *sheet)
 			return TRUE;
 	}
 	return FALSE;
+}
+
+//---------------------------------------------------------------------
+/** Whether every bone of the unit's model has the same number, name and parent in the skin's.  Turrets, recoil
+	and effects take a bone's number from the unit's model and move or read it on the skin's, unchecked. */
+static Bool hasTheBonesOf(const HTreeClass *unit, const HTreeClass *skinned)
+{
+	if (unit == NULL)
+		return TRUE;
+	if (skinned == NULL || skinned->Num_Pivots() < unit->Num_Pivots())
+		return FALSE;
+	for (int bone = 0; bone < unit->Num_Pivots(); ++bone)
+		if (stricmp(unit->Get_Bone_Name(bone), skinned->Get_Bone_Name(bone)) != 0
+				|| unit->Get_Parent_Index(bone) != skinned->Get_Parent_Index(bone))
+			return FALSE;
+	return TRUE;
+}
+
+//---------------------------------------------------------------------
+/** The model skin `skin` brings for modelName (ModelSwap), loaded on first use.  NULL without one, with its
+	file missing or its archive shut, or with other bones than the unit's, and the unit's own model is drawn.
+	The unit's is loaded first: of two skeletons of one name the first stays. */
+PrototypeClass * W3DAssetManager::findSkinModel(Int skin, const char *modelName)
+{
+	const char *own = TankSkin_replacementModel(skin, modelName);
+	if (own == NULL)
+		return NULL;
+	RenderObjClass *unit = WW3DAssetManager::Create_Render_Obj(modelName);
+	PrototypeClass *proto = Find_Prototype(own);
+	if (proto == NULL)
+	{
+		char filename[MAX_PATH];
+		snprintf(filename, ARRAY_SIZE(filename), "%s.w3d", own);
+		proto = Load_3D_Assets(filename) ? Find_Prototype(own) : NULL;
+	}
+	RenderObjClass *skinned = proto ? proto->Create() : NULL;
+	if (unit && skinned && !hasTheBonesOf(unit->Get_HTree(), skinned->Get_HTree()))
+	{
+		DEBUG_LOG(("SKINMODEL: '%s' of skin %d lacks bones of '%s', which is drawn instead\n", own, skin, modelName));
+		proto = NULL;
+	}
+	REF_PTR_RELEASE(skinned);
+	REF_PTR_RELEASE(unit);
+	return proto;
+}
+
+//---------------------------------------------------------------------
+/** The bones a skin's own model turns by itself (Spin, Swing), a drill or a ball on a chain, where they are at
+	that time.  The unit's own model and the wreck have no such bone: index 0, the root, is the answer for a
+	name the skeleton lacks. */
+void W3DAssetManager::moveSkinBones(RenderObjClass *robj, Int skin, UnsignedInt milliseconds)
+{
+	const std::vector<TankSkinMotion> &motions = TankSkin_motions(skin);
+	for (size_t i = 0; i < motions.size(); ++i)
+	{
+		const int bone = robj->Get_Bone_Index(motions[i].bone.str());
+		if (bone == 0)
+			continue;
+		Matrix3D turned(1);
+		turned.Rotate_X(TankSkin_motionAngle(motions[i], milliseconds));
+		robj->Capture_Bone(bone);
+		robj->Control_Bone(bone, turned);
+	}
 }
 
 //---------------------------------------------------------------------
@@ -917,6 +981,8 @@ RenderObjClass * W3DAssetManager::Create_Render_Obj(
 	Set_WW3D_Load_On_Demand(true); // Auto Load.
 	PrototypeClass * proto = mod.Active() ? Find_Mod_Prototype(mod.Bare) : NULL;
 	Bool modProto = proto != NULL;
+	if (proto == NULL && reallyskin)
+		proto = findSkinModel(skin, mod.Bare);
 	if (proto == NULL)
 	{
 		name = mod.Bare;

@@ -78,6 +78,7 @@
 #include "GameClient/GameClient.h"
 #include "GameClient/InGameUI.h"
 #include "GameClient/PlayerColorScheme.h"
+#include "GameClient/SkinMark.h"
 #include "GameClient/View.h"
 
 #include "GameLogic/GameLogic.h"
@@ -1212,6 +1213,7 @@ void W3DWaypointBuffer::takeSelectionRings( void )
 	// or not each is selected yet (a mob picked the frame it was made had none selected, and no rings),
 	// and a member that is selected as well is left to it
 	const DrawableList *selected = TheInGameUI->getAllSelectedDrawables();
+	const Bool isSkinDrawingThem = SkinMark_replacesRings();
 	m_selectedNexus.clear();
 	for( DrawableListCIt it = selected->begin(); it != selected->end(); ++it )
 		if( (*it)->getObject() && (*it)->getObject()->isKindOf( KINDOF_MOB_NEXUS ) )
@@ -1239,7 +1241,7 @@ void W3DWaypointBuffer::takeSelectionRings( void )
 			}
 			continue;
 		}
-		if( obj->isContained() || draw->isDrawableEffectivelyHidden() )
+		if( isSkinDrawingThem || obj->isContained() || draw->isDrawableEffectivelyHidden() )
 			continue;
 		// a building wears its outline; an aircraft in the air has the altitude line's diamond under it
 		if( obj->isKindOf( KINDOF_STRUCTURE ) || obj->isAirborneTarget() )

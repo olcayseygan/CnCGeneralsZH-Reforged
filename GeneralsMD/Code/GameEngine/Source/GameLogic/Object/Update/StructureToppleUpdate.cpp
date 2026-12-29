@@ -455,7 +455,7 @@ void StructureToppleUpdate::doDamageLine(Object *building, const WeaponTemplate*
 
 		// do the crushing particle effects
 		if( lastDamageInfo == NULL || getDamageTypeFlag( d->m_damageFXTypes, lastDamageInfo->in.m_damageType ) )
-			FXList::doFXPos(d->m_crushingFXList, &target);
+			FXList::doFXPosFor(d->m_crushingFXList, building, &target);
 	}
 
 	// Make sure there are weapons fired and FX done on the edge of the building.
@@ -467,7 +467,7 @@ void StructureToppleUpdate::doDamageLine(Object *building, const WeaponTemplate*
 
 	// do the crushing particle effects
 	if( lastDamageInfo == NULL || getDamageTypeFlag( d->m_damageFXTypes, lastDamageInfo->in.m_damageType ) )
-		FXList::doFXPos(d->m_crushingFXList, &target);
+		FXList::doFXPosFor(d->m_crushingFXList, building, &target);
 
 	// Do the flying debris for this line.
 	target.x = building->getPosition()->x + jcos;
@@ -485,7 +485,7 @@ void StructureToppleUpdate::doToppleStartFX(Object *building, const DamageInfo *
 	const DamageInfo *lastDamageInfo = getObject()->getBodyModule()->getLastDamageInfo();
 
 	if( lastDamageInfo == NULL || getDamageTypeFlag( d->m_damageFXTypes, lastDamageInfo->in.m_damageType ) )	
-		FXList::doFXPos(d->m_toppleStartFXList, building->getPosition());
+		FXList::doFXPosFor(d->m_toppleStartFXList, building, building->getPosition());
 
 	doPhaseStuff(STPHASE_INITIAL, building->getPosition());
 }
@@ -499,7 +499,7 @@ void StructureToppleUpdate::doToppleDelayBurstFX()
 
 	DEBUG_LOG(("Doing topple delay burst on frame %d\n", TheGameLogic->getFrame()));
 	if( lastDamageInfo == NULL || getDamageTypeFlag( d->m_damageFXTypes, lastDamageInfo->in.m_damageType ) )
-		FXList::doFXPos(d->m_toppleDelayFXList, &m_delayBurstLocation);
+		FXList::doFXPosFor(d->m_toppleDelayFXList, getObject(), &m_delayBurstLocation);
 
 	Object *building = getObject();
 	Drawable *drawable = building->getDrawable();
@@ -509,7 +509,7 @@ void StructureToppleUpdate::doToppleDelayBurstFX()
 
 		for (std::vector<FXBoneInfo>::const_iterator it = d->fxbones.begin(); it != d->fxbones.end(); ++it)
 		{
-			ParticleSystem *sys = TheParticleSystemManager->createParticleSystem(it->particleSystemTemplate);
+			ParticleSystem *sys = TheParticleSystemManager->createParticleSystemOf(it->particleSystemTemplate, building);
 			if (sys != NULL) 
 			{
 				Coord3D pos;

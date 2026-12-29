@@ -51,7 +51,7 @@ UnicodeString skinSlotName( TankSkinSlot slot, const CommandButton *ability )
 	if (ability)
 		return UIStyle::capitals( ControlBar_withoutHotkey( TheGameText->fetch( ability->getTextLabel() ) ) );
 	static const char *const LABELS[ TANK_SKIN_SLOTS ] = { "GUI:UnitSlotLook", "GUI:UnitSlotEngine", "GUI:UnitSlotLook",
-		"GUI:UnitSlotSteam", "GUI:UnitSlotFire" };		// TankSkinSlot; an ability's slot goes by the ability
+		"GUI:UnitSlotSteam", "GUI:UnitSlotFire", "GUI:UnitSlotEffect" };		// TankSkinSlot; an ability's slot goes by the ability
 	return TheGameText->fetch( LABELS[ slot ] );
 }
 
@@ -85,7 +85,7 @@ static UnsignedInt s_changedAt = 0;
 struct SkinsAnswer
 {
 	OnlineSkinsState state;
-	UnsignedInt64 owned;
+	SkinLoadout owned;
 	AsciiString error;
 
 	Bool isSignedOut( void ) const { return error == "signedout"; }

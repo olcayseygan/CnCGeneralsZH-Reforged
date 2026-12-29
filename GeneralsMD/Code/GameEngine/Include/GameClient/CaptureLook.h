@@ -37,6 +37,7 @@ struct CaptureLookForDraw
 	Real		held;			///< how far the capture has gone, 0 to 1
 	Real		won;			///< how far the moment after it has gone, 0 to 1
 	Color		captor;		///< as this screen draws him
+	Int			captorIndex;	///< the player's
 };
 
 /// The tick's half: @a captor is taking @a building and is @a progress (0 to 1) of the way through.
@@ -50,6 +51,10 @@ void CaptureLook_reset( void );
 
 /// FALSE when @a draw is not being taken.
 Bool CaptureLook_getForDraw( const Drawable *draw, CaptureLookForDraw &look );
+
+/// The buildings being taken, one after the other; NULL for one that is gone.
+Int CaptureLook_count( void );
+const Drawable *CaptureLook_nth( Int index, CaptureLookForDraw &look );
 
 /// The 2003 blink stays on Direct3D 9, in Classic graphics and on the SDL device.
 Bool CaptureLook_replacesFlash( void );

@@ -87,6 +87,7 @@ enum
 #include "GameClient/FXList.h"
 #include "GameClient/ParticleSys.h"
 #include "GameClient/ObserverCamera.h"
+#include "GameClient/TreeGust.h"
 #include "W3DDevice/GameClient/TerrainTex.h"
 #include "W3DDevice/GameClient/HeightMap.h"
 #include "W3DDevice/GameClient/W3DDynamicLight.h"
@@ -2622,6 +2623,7 @@ void W3DTreeBuffer::stepTrees( void )
 	m_lastTreeStepFrame = now;
 	// a fire counts logic frames, so it burns as long when a replay seek draws one frame in thirty
 	const UnsignedInt logicNow = TheGameLogic ? TheGameLogic->getFrame() : now;
+	const Bool isGusty = TheGlobalData->m_useTreeSway && TreeGust_isBlowing(logicNow);
 
 	for (Int curTree=0; curTree<m_numTrees; curTree++) {
 		const Bool charred = m_trees[curTree].burnTotal > 0 && stepBurningTree(curTree, logicNow);
@@ -2658,6 +2660,10 @@ void W3DTreeBuffer::stepTrees( void )
 				m_trees[curTree].pushAsideDelta = 0.0f;
 				m_trees[curTree].pushAside = 0.0f;
 			}
+		}
+		if (isGusty) {
+			const Coord2D lean = TreeGust_leanOf(m_trees[curTree].location.X, m_trees[curTree].location.Y, logicNow);
+			m_trees[curTree].airSway.blow(lean.x, lean.y);
 		}
 		const Bool swayed = m_trees[curTree].m_toppleState == TOPPLE_UPRIGHT
 			&& m_trees[curTree].airSway.step(SECONDS_PER_LOGICFRAME_REAL);

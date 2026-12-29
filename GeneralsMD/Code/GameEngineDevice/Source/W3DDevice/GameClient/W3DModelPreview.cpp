@@ -1051,6 +1051,13 @@ void turnTurrets(const PreviewModel &model, Int seed, Real seconds, float rest, 
 	}
 }
 
+/// the bones the worn skin's model turns by itself, where they are at seconds
+void turnSkinBones(const PreviewModel &model, Real seconds)
+{
+	for (size_t p = 0; p < model.parts.size(); ++p)
+		W3DAssetManager::moveSkinBones(model.parts[p], model.skin, (UnsignedInt)(seconds * MSEC_PER_SECOND));
+}
+
 /// a model's looping animations where a match's pace has them at seconds: WW3D's own clock stands still while a map
 /// loads.  Each seed is elsewhere in the loop, or two of a kind side by side would move as one
 void runLoops(const PreviewModel &model, Int seed, Real seconds)
@@ -1144,12 +1151,12 @@ void closeSet(ShowcaseSet &set)
 	DEBUG_LOG(("SHOWCASE: closed, %d prototypes let go (none left means the map's purge took them)\n", (Int)names.size()));
 }
 
-const UnsignedInt64 EVERY_SKIN = ~(UnsignedInt64)0;
+const SkinLoadout EVERY_SKIN = ~SkinLoadout();
 
 /// the skin a loadout puts in that slot of the template's default model, 0 for none
-Int skinWorn(const AsciiString &templateName, UnsignedInt64 skins, TankSkinSlot slot = TANK_SKIN_LOOK)
+Int skinWorn(const AsciiString &templateName, const SkinLoadout &skins, TankSkinSlot slot = TANK_SKIN_LOOK)
 {
-	const ThingTemplate *tmpl = skins ? findBuilt(templateName) : NULL;
+	const ThingTemplate *tmpl = skins.any() ? findBuilt(templateName) : NULL;
 	Int skin = 0;
 	for (Int i = 0; tmpl && skin == 0 && i < tmpl->getDrawModuleInfo().getCount(); ++i)
 	{
@@ -1479,6 +1486,7 @@ Bool W3DDisplay::drawShowcase( Int stage, std::vector< ShowcaseUnit > &units, co
 		const Int seed = stage * LOAD_SHOWCASE_MOST + (Int)i;
 		turnTurrets( s.units[i].model, seed * MAX_TURRETS, seconds, 0.0f, 1.0f );
 		runLoops( s.units[i].model, seed, seconds );
+		turnSkinBones( s.units[i].model, seconds );
 	}
 
 	s_show.scene->casters.push_back( s_show.ground );
@@ -2258,6 +2266,7 @@ void poseStageUnit(UnitStage &s, const Matrix3D &place, double travelled, float 
 	runGear(s, travelled);
 	placeModel(s.unit, place);
 	turnTurrets(s.unit, 0, seconds, STAGE_TURRET_REST + aside, reach);
+	turnSkinBones(s.unit, seconds);
 	if (s.riderBone > 0)
 	{
 		placeModel(s.rider, s.unit.parts[s.riderPart]->Get_Bone_Transform(s.riderBone));
@@ -3584,7 +3593,7 @@ Int textureCount()
 
 // W3DDisplay::openUnitStage ===================================================
 //=============================================================================
-Bool W3DDisplay::openUnitStage( const AsciiString &templateName, UnsignedInt64 skins, TankSkinSlot shown )
+Bool W3DDisplay::openUnitStage( const AsciiString &templateName, SkinLoadout skins, TankSkinSlot shown )
 {
 	const Int skin = skinWorn( templateName, skins ), engineSkin = skinWorn( templateName, skins, TANK_SKIN_ENGINE );
 	const Int abilitySkin = skinWorn( templateName, skins, TANK_SKIN_ABILITY );

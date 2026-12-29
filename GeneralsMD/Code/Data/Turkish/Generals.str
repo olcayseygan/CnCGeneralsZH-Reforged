@@ -25870,6 +25870,10 @@ GUI:UnitSlotFire
 "ATEŞ"
 END
 
+GUI:UnitSlotEffect
+"EFEKT"
+END
+
 GUI:UnitBuildings
 "Binalar"
 END

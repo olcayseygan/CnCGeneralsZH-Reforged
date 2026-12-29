@@ -254,6 +254,8 @@ void CrateCollide::doSabotageFeedbackFX( const Object *other, SabotageVictimType
 
 	soundToPlay.setPosition( other->getPosition() );
 	TheAudio->addAudioEvent( &soundToPlay );
+	const Bool isMoneyTaken = type == SAB_VICTIM_DROP_ZONE || type == SAB_VICTIM_SUPPLY_CENTER;
+	FXList::doMoment( isMoneyTaken ? SkinMoment::STOLEN : SkinMoment::SABOTAGED, getObject(), other );
 
   Drawable *draw = other->getDrawable();
   if ( draw )

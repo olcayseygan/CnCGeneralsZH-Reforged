@@ -24,7 +24,11 @@
 
 #include "PreRTS.h"	// This must go first in EVERY cpp file in the GameEngine
 
+#include "Common/Player.h"
+#include "Common/PlayerList.h"
+#include "Common/ThingTemplate.h"
 #include "Lib/ArabicText.h"
+#include "GameClient/BoardPaint.h"
 #include "GameClient/Color.h"
 #include "GameClient/Display.h"
 #include "GameClient/DisplayString.h"
@@ -35,6 +39,7 @@
 #include "GameClient/Image.h"
 #include "GameClient/OnlineHome.h"
 #include "GameClient/ScoreScreenVerdict.h"
+#include "GameClient/TankSkin.h"
 #include "GameClient/UIStyle.h"
 
 #include <algorithm>
@@ -88,6 +93,7 @@ struct VerdictColors
 
 static const VerdictColors WON_COLORS = { { 1.0f, 0.96f, 0.76f }, { 0.86f, 0.58f, 0.15f }, { 0.93f, 0.62f, 0.18f } };
 static const VerdictColors LOST_COLORS = { { 1.0f, 0.78f, 0.70f }, { 0.68f, 0.09f, 0.06f }, { 0.78f, 0.17f, 0.12f } };
+static const VerdictColors FILM_COLORS = { { 0.96f, 0.95f, 0.92f }, { 0.52f, 0.51f, 0.49f }, { 0.72f, 0.71f, 0.68f } };
 static const RGBColor BAND_COLOR = { 0.03f, 0.04f, 0.09f };
 
 static GameWindow *s_pane = NULL;
@@ -97,6 +103,9 @@ static const VerdictColors *s_colors = &WON_COLORS;
 static Bool s_started = FALSE;
 static Bool s_isHeld = FALSE;									///< it stands until it is closed
 static UnsignedInt s_startedAt = 0;						///< timeGetTime
+static SkinScreenLook s_look = SKIN_SCREEN_PLAIN;	///< what the player's skin makes of the opening
+static UnicodeString s_word;
+static std::vector< AsciiString > s_parade;		///< the units that pass behind the word, the most built first
 
 VerdictMoment ScoreScreenVerdict_at( Real seconds )
 {
@@ -190,8 +199,10 @@ static void drawLetters( Int x, Int y, Int spacing, const IRegion2D &clip, Color
 	}
 }
 
-static void drawWord( Real arrived, Int alpha )
+/// jump moves the letters, in board units; seconds is the opening's clock for a poured word
+static void drawWord( Real arrived, Int alpha, const Coord2D &jump, Real seconds )
 {
+	const Bool isPoured = s_look == SKIN_SCREEN_POURED_WORD;
 	const Int bandHeight = UIStyle::px( BAND_HEIGHT );
 	const Int middle = UIStyle::boardY( BAND_MIDDLE );
 	const Int edge = max( 1, UIStyle::px( BAND_EDGE ) );
@@ -210,17 +221,23 @@ static void drawWord( Real arrived, Int alpha )
 	}
 	const Int spacing = REAL_TO_INT( height * ( SPACING_WIDE + ( SPACING - SPACING_WIDE ) * arrived ) );
 	width += spacing * ( (Int)s_letters.size() - 1 );
-	const Int x = ( UIStyle::boardX( BAND_LEFT ) + UIStyle::boardX( BAND_RIGHT ) - width ) / 2;
-	const Int y = middle - height / 2;
+	const Int x = ( UIStyle::boardX( BAND_LEFT ) + UIStyle::boardX( BAND_RIGHT ) - width ) / 2 + UIStyle::px( jump.x );
+	const Int y = middle - height / 2 + UIStyle::px( jump.y );
 
 	IRegion2D strip;
 	strip.lo.x = 0;
 	strip.hi.x = TheDisplay->getWidth();
 	strip.lo.y = 0;
 	strip.hi.y = TheDisplay->getHeight();
+	const Int metalTop = y + REAL_TO_INT( height * METAL_TOP );
+	const Int metalHeight = REAL_TO_INT( height * ( METAL_FOOT - METAL_TOP ) );
+	const BoardPaint paint;
+	const BoardBox metal = boardBox( paint.boardX( (Real)x ), paint.boardY( (Real)metalTop ), paint.boardX( (Real)( x + width ) ), paint.boardY( (Real)( metalTop + metalHeight ) ) );
+	if( isPoured )
+		SkinScreen_drawGlowOfMetal( metal, seconds, alpha / 255.0f );
 	const Color none = GameMakeColor( 0, 0, 0, 0 );
 	const Color glow = inked( s_colors->line, alpha * GLOW_ALPHA / 255 );
-	for( Int ring = 1; ring <= GLOW_RINGS; ring++ )
+	for( Int ring = 1; ring <= GLOW_RINGS && !isPoured; ring++ )
 	{
 		const Int reach = UIStyle::px( GLOW_STEP * ring );
 		for( Int across : { -reach, reach } )
@@ -230,15 +247,17 @@ static void drawWord( Real arrived, Int alpha )
 
 	// the metal: one color a strip, the first and last reaching past the capitals for an accent or a tail
 	const Color shadow = GameMakeColor( 0, 0, 0, alpha / 2 );
-	const Int metalTop = y + REAL_TO_INT( height * METAL_TOP );
-	const Int metalHeight = REAL_TO_INT( height * ( METAL_FOOT - METAL_TOP ) );
 	for( Int each = 0; each < METAL_STRIPS; each++ )
 	{
 		strip.lo.y = each == 0 ? 0 : metalTop + metalHeight * each / METAL_STRIPS;
 		strip.hi.y = each + 1 == METAL_STRIPS ? TheDisplay->getHeight() : metalTop + metalHeight * ( each + 1 ) / METAL_STRIPS;
-		const RGBColor color = between( s_colors->top, s_colors->foot, (Real)each / ( METAL_STRIPS - 1 ) );
-		drawLetters( x, y, spacing, strip, inked( color, alpha ), shadow );
+		const Real down = (Real)each / ( METAL_STRIPS - 1 );
+		Real strength = 1.0f;
+		const RGBColor color = isPoured ? SkinScreen_pouredMetal( down, seconds, strength ) : between( s_colors->top, s_colors->foot, down );
+		drawLetters( x, y, spacing, strip, inked( color, REAL_TO_INT( alpha * strength ) ), shadow );
 	}
+	if( isPoured )
+		SkinScreen_drawPouring( metal, seconds, alpha / 255.0f );
 }
 
 static Real secondsShown( void )
@@ -246,28 +265,87 @@ static Real secondsShown( void )
 	return ( timeGetTime() - s_startedAt ) / 1000.0f;
 }
 
+/// the photograph in greys and moved, dark over it: the grey is drawn without an alpha
+static void drawFilmPicture( const Coord2D &jump, const IRegion2D &screen, Int dark )
+{
+	static const Real ROOM = 40.0f;			// past every edge, for the jumps
+	const BoardPaint paint;
+	const BoardBox &seen = paint.screen();
+	const BoardBox box = boardBox( seen.left - ROOM + jump.x, seen.top - ROOM + jump.y, seen.right + ROOM + jump.x, seen.bottom + ROOM + jump.y );
+	const BoardBox part = SkinScreen_cropped( s_photograph, boardBox( PHOTO_LEFT, PHOTO_TOP, PHOTO_RIGHT, PHOTO_BOTTOM ), box );
+	paint.picture( s_photograph, box, BoardPaint::WHITE, Display::DRAW_IMAGE_GRAYSCALE, NULL, &part );
+	TheDisplay->drawFillRect( 0, 0, screen.hi.x, screen.hi.y, GameMakeColor( 0, 0, 0, dark ) );
+}
+
+/// the look of the player's skin for this verdict
+static SkinScreenLook openingLook( Bool won )
+{
+	const SkinLoadout worn = TankSkin_localLoadout();
+	static const struct { SkinScreenLook look; Bool afterVictory, afterDefeat; } LOOKS[] = { { SKIN_SCREEN_NEWSPAPER, TRUE, TRUE }, { SKIN_SCREEN_POURED_WORD, TRUE, FALSE },
+		{ SKIN_SCREEN_OLD_FILM, FALSE, TRUE }, { SKIN_SCREEN_PARADE, TRUE, TRUE } };
+	for( size_t each = 0; each < ARRAY_SIZE( LOOKS ); each++ )
+		if( ( won ? LOOKS[ each ].afterVictory : LOOKS[ each ].afterDefeat ) && TankSkin_wearsScreen( worn, LOOKS[ each ].look ) )
+			return LOOKS[ each ].look;
+	return SKIN_SCREEN_PLAIN;
+}
+
+/// the names of what the player built most, buildings left out
+static void findParade( std::vector< AsciiString > &units )
+{
+	enum { MOST = 5 };
+	std::vector< std::pair< Int, AsciiString > > built;
+	const ScoreKeeper::ObjectCountMap &counts = ThePlayerList->getLocalPlayer()->getScoreKeeper()->getObjectsBuilt();
+	for( ScoreKeeper::ObjectCountMap::const_iterator it = counts.begin(); it != counts.end(); ++it )
+		if( !it->first->isKindOf( KINDOF_STRUCTURE ) && it->first->isKindOf( KINDOF_SELECTABLE ) )
+			built.push_back( std::make_pair( -it->second, it->first->getName() ) );
+	std::sort( built.begin(), built.end(), []( const std::pair< Int, AsciiString > &a, const std::pair< Int, AsciiString > &b )
+		{ return a.first != b.first ? a.first < b.first : a.second.compare( b.second ) < 0; } );
+	for( size_t each = 0; each < min( built.size(), (size_t)MOST ); each++ )
+		units.push_back( built[ each ].second );
+}
+
 static void drawOpening( GameWindow *, WinInstanceData * )
 {
 	const Real seconds = s_started ? secondsShown() : 0.0f;
 	const VerdictMoment now = ScoreScreenVerdict_at( s_isHeld ? min( seconds, LEAVES_FROM ) : seconds );
+	const Bool isFilm = s_look == SKIN_SCREEN_OLD_FILM;
+	if( s_look == SKIN_SCREEN_NEWSPAPER )
+	{
+		SkinScreen_drawNewspaper( s_photograph, boardBox( PHOTO_LEFT, PHOTO_TOP, PHOTO_RIGHT, PHOTO_BOTTOM ), s_word, seconds, now.shown );
+		return;
+	}
 	const Int alpha = REAL_TO_INT( 255 * now.shown );
 	IRegion2D screen;
 	screen.lo.x = screen.lo.y = 0;
 	screen.hi.x = TheDisplay->getWidth();
 	screen.hi.y = TheDisplay->getHeight();
-	TheDisplay->drawFillRect( 0, 0, screen.hi.x, screen.hi.y, GameMakeColor( 0, 0, 0, alpha ) );
-	if( s_photograph )
+	// a grey photograph has no alpha, so the film goes to black in the first half of its leaving, and only then the black goes
+	const Real lit = isFilm ? max( 0.0f, 2.0f * now.shown - 1.0f ) : now.shown, black = isFilm ? min( 1.0f, 2.0f * now.shown ) : now.shown;
+	TheDisplay->drawFillRect( 0, 0, screen.hi.x, screen.hi.y, GameMakeColor( 0, 0, 0, REAL_TO_INT( 255 * black ) ) );
+	const Coord2D still = { 0.0f, 0.0f }, jump = isFilm ? SkinScreen_filmJump( seconds ) : still;
+	if( s_photograph && isFilm && lit > 0.0f )
+		drawFilmPicture( jump, screen, REAL_TO_INT( 255 * ( 1.0f - lit * now.picture ) ) );
+	else if( s_photograph && !isFilm )
 		ScoreScreenVerdict_drawPhotograph( s_photograph, screen, REAL_TO_INT( alpha * now.picture ) );
+	if( now.shown >= 1.0f )			// its models cannot fade
+		SkinScreen_drawParade( s_parade, seconds );
 	drawFrame( now.frame, alpha );
-	drawWord( now.word, REAL_TO_INT( alpha * now.word ) );
-	TheDisplay->drawFillRect( 0, 0, screen.hi.x, screen.hi.y, inked( s_colors->line, REAL_TO_INT( FLASH_ALPHA * now.flash * now.shown ) ) );
+	const Real word = s_look == SKIN_SCREEN_POURED_WORD ? now.picture : now.word;			// its mould stands before the metal comes
+	drawWord( s_look == SKIN_SCREEN_POURED_WORD ? 1.0f : now.word, REAL_TO_INT( alpha * word ), jump, seconds );
+	if( s_look != SKIN_SCREEN_POURED_WORD )
+		TheDisplay->drawFillRect( 0, 0, screen.hi.x, screen.hi.y, inked( s_colors->line, REAL_TO_INT( FLASH_ALPHA * now.flash * now.shown ) ) );
+	if( isFilm )
+		SkinScreen_drawFilmWear( seconds, now.shown );
 }
 
 void ScoreScreenVerdict_drawWord( Real shown )
 {
+	if( s_look == SKIN_SCREEN_NEWSPAPER )			// the paper never showed this word
+		return;
 	const Int alpha = REAL_TO_INT( 255 * shown );
+	const Coord2D still = { 0.0f, 0.0f };
 	drawFrame( 1.0f, alpha );
-	drawWord( 1.0f, alpha );
+	drawWord( 1.0f, alpha, still, LEAVES_FROM );
 }
 
 void ScoreScreenVerdict_hold( void )
@@ -313,7 +391,11 @@ void ScoreScreenVerdict_open( GameWindow *screen, const UnicodeString &word, Boo
 {
 	ScoreScreenVerdict_close();
 	s_photograph = photograph;
-	s_colors = won ? &WON_COLORS : &LOST_COLORS;
+	s_word = word;
+	s_look = openingLook( won );
+	s_colors = s_look == SKIN_SCREEN_OLD_FILM ? &FILM_COLORS : won ? &WON_COLORS : &LOST_COLORS;
+	if( s_look == SKIN_SCREEN_PARADE )
+		findParade( s_parade );
 	s_started = FALSE;
 
 	const Int pixels = UIStyle::menuTextPixels( LETTER_SIZE, TheDisplay->getWidth(), TheDisplay->getHeight() );
@@ -364,4 +446,7 @@ void ScoreScreenVerdict_close( void )
 		TheDisplayStringManager->freeDisplayString( s_letters[ each ] );
 	s_letters.clear();
 	s_photograph = NULL;
+	if( !s_parade.empty() )
+		TheDisplay->freeModelPreviews();
+	s_parade.clear();
 }

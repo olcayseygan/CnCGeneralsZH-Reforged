@@ -92,6 +92,7 @@
 #include "WW3D2/dx11runtime.h"
 #include "WW3D2/ffshader.h"
 #include "WW3D2/captureshader.h"
+#include "WW3D2/skinshader.h"
 #include "Platform/RenderTypes.h"
 #include "W3DDevice/GameClient/Module/W3DModelDraw.h"
 #include "W3DDevice/GameClient/Module/W3DLaserDraw.h"
@@ -1041,19 +1042,27 @@ static unsigned chooseDrawEffect( const Drawable *draw, Bool translucentPass, fl
 		return DRAW_EFFECT_DISSOLVE;
 	}
 
-	// A building changing hands says so over whatever else it wears.  Drawn plain for the frames a filter
-	// holds the scene, as the burn-away above.
+	// A building changing hands says so over whatever else it wears, but what a skin plays for that very
+	// moment.  Drawn plain for the frames a filter holds the scene, as the burn-away above.
+	SkinCoverForDraw cover;
+	const Bool isCovered = SkinCover_getForDraw( draw, cover );
+	const Real tallest = draw->getTemplate()->getTemplateGeometryInfo().getMaxHeightAbovePosition();
 	CaptureLookForDraw capture;
-	if ( CaptureLook_getForDraw( draw, capture ) && RenderEffects::TakesDrawEffect( DRAW_EFFECT_CAPTURE ) )
+	if ( !( isCovered && cover.isPlayed ) && CaptureLook_getForDraw( draw, capture ) && RenderEffects::TakesDrawEffect( DRAW_EFFECT_CAPTURE ) )
 	{
-		const Real geometry = draw->getTemplate()->getTemplateGeometryInfo().getMaxHeightAbovePosition();
 		CaptureShader_Pack( (float)( WW3D::Get_Sync_Time() % 3600000u ) * 0.001f, (float)capture.held, (float)capture.won,
-			(float)draw->getPositionForDraw()->z, REAL_TO_INT_CEIL( geometry ), capture.captor, parameters );
+			(float)draw->getPositionForDraw()->z, REAL_TO_INT_CEIL( tallest ), capture.captor, parameters );
 		return DRAW_EFFECT_CAPTURE;
 	}
 
 	unsigned effect = DRAW_EFFECT_NONE;
 	const StealthLookType look = draw->getStealthDrawnLook();
+	if ( isCovered && ( cover.isPlayed || look == STEALTHLOOK_NONE ) && RenderEffects::TakesDrawEffect( DRAW_EFFECT_SKIN ) )
+	{
+		SkinShader_Pack( (float)( WW3D::Get_Sync_Time() % 3600000u ) * 0.001f, (SkinCoverLook)cover.look, (float)cover.gone, (float)cover.strength,
+			(float)draw->getPositionForDraw()->z, REAL_TO_INT_CEIL( tallest ), (unsigned)cover.color, parameters );
+		return DRAW_EFFECT_SKIN;
+	}
 	const Real pulse = draw->getSecondMaterialPassOpacity();
 	const Real fade = draw->getStealthFade();
 	Real strength = 1.0f;
@@ -1243,7 +1252,7 @@ void RTS3DScene::renderOneObject(RenderInfoClass &rinfo, RenderObjClass *robj, I
 		// muddied the cold grey they draw.
 		rinfo.drawEffect = chooseDrawEffect( draw, theTranslucentPass, rinfo.drawEffectParameters );
 		// a burning wreck the frame cannot burn (the mirror, a filter's target) goes at half, as its shadow does
-		if ( rinfo.drawEffect == DRAW_EFFECT_NONE && draw->getDissolveForDraw() >= 0.5f )
+		if ( rinfo.drawEffect == DRAW_EFFECT_NONE && ( draw->getDissolveForDraw() >= 0.5f || SkinCover_hidesBody( draw ) ) )
 			return;
 		// ponytail: the shroud's multiplying pass skips this look, so the last second's burnt-off holes
 		// darken what is behind them in the fog's edge; a clip twin like the dissolve's would end that
@@ -1288,7 +1297,8 @@ void RTS3DScene::renderOneObject(RenderInfoClass &rinfo, RenderObjClass *robj, I
 		const Vector3 *tintColor = NULL;
 		const Vector3 *selectionColor = NULL;
 
-		if ( rinfo.drawEffect != DRAW_EFFECT_OUTAGE && rinfo.drawEffect != DRAW_EFFECT_EMP )
+		const Bool isDarkOwnWay = rinfo.drawEffect == DRAW_EFFECT_SKIN && draw->getObjectForDraw().outage;
+		if ( rinfo.drawEffect != DRAW_EFFECT_OUTAGE && rinfo.drawEffect != DRAW_EFFECT_EMP && !isDarkOwnWay )
 			tintColor = draw->getTintColor();
 		if (!TheWaterRenderObj || !TheWaterRenderObj->isModernFullMirror())
 			selectionColor = draw->getSelectionColor();

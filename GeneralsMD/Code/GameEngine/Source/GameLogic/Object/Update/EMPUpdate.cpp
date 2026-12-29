@@ -527,7 +527,7 @@ UpdateSleepTime LeafletDropBehavior::update( void )
 	  const ParticleSystemTemplate *tmp = data->m_leafletFXParticleSystem;
 	  if (tmp)
 	  {
-		  ParticleSystem *sys = TheParticleSystemManager->createParticleSystem(tmp);
+		  ParticleSystem *sys = TheParticleSystemManager->createParticleSystemOf(tmp, getObject());
 		  if (sys)
 			  sys->attachToObject(getObject());
     }

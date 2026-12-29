@@ -34,6 +34,7 @@
 #include "Common/INI.h"
 #include "Common/Player.h"
 #include "Common/Xfer.h"
+#include "GameClient/FXList.h"
 #include "GameClient/ParticleSys.h"
 #include "GameClient/Anim2D.h"
 #include "GameClient/InGameUI.h"
@@ -109,7 +110,7 @@ GrantStealthBehavior::GrantStealthBehavior( Thing *thing, const ModuleData* modu
 		{
 			ParticleSystem *particleSystem;
 
-			particleSystem = TheParticleSystemManager->createParticleSystem( d->m_radiusParticleSystemTmpl );
+			particleSystem = TheParticleSystemManager->createParticleSystemOf( d->m_radiusParticleSystemTmpl, obj );
 			if( particleSystem )
 			{
 				particleSystem->setPosition( obj->getPosition() );
@@ -194,6 +195,8 @@ void GrantStealthBehavior::grantStealthToObject( Object *obj )
   StealthUpdate* stealth = obj->getStealth();
 	if( stealth )
 	{
+		if( !obj->testStatus( OBJECT_STATUS_STEALTHED ) )
+			FXList::doMoment( SkinMoment::GRANTED, getObject(), obj );
 		stealth->receiveGrant();
     Drawable *draw = obj->getDrawable();
     if ( draw )

@@ -34,6 +34,7 @@
 
 #include "gamespy/peer/peer.h"
 #include "GameNetwork/NetworkDefs.h"
+#include "GameClient/TankSkin.h"
 
 enum SerialAuthResult
 {
@@ -275,6 +276,8 @@ public:
 	std::string command;
 	std::string commandOptions;
 
+	SkinLoadout qmSkins[MAX_SLOTS];		///< PEERRESPONSE_QUICKMATCHSTATUS when matched: what each seat wears; can't be in union
+
 	union
 	{
 		struct
@@ -366,7 +369,6 @@ public:
 			Int side[MAX_SLOTS]; // when matched
 			Int color[MAX_SLOTS]; // when matched
 			Int nat[MAX_SLOTS];
-			UnsignedInt64 skins[MAX_SLOTS]; // when matched: each seat's SkinLoadout (TankSkin.h)
 			Int speed; // when matched, -online: the match's game speed, percent of retail
 		} qmStatus;
 	};

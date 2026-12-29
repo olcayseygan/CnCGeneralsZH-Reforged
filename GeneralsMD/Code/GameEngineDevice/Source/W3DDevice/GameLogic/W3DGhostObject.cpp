@@ -43,6 +43,7 @@
 #include "Common/Xfer.h"
 #include "GameClient/Drawable.h"
 #include "GameClient/GameClient.h"
+#include "GameClient/SkinCover.h"
 #include "GameLogic/GameLogic.h"
 #include "GameLogic/Object.h"
 #include "GameLogic/PartitionManager.h"
@@ -452,6 +453,7 @@ void W3DGhostObject::snapShot(int playerIndex)
 		return;
 	
 	W3DRenderObjectSnapshot *snap=m_parentSnapshots[playerIndex],*prevSnap=NULL;
+	const Real unbuilt = SkinCover_unbuiltHeight(draw);
 
 	//walk through all W3D render objects used by this object; a tick beside the render waits out
 	//the shadow pass's poses first
@@ -479,6 +481,12 @@ void W3DGhostObject::snapShot(int playerIndex)
 				}
 				else
 					snap->update(robj, &m_drawableInfo);
+				if (unbuilt > 0.0f)
+				{
+					Matrix3D sunk = snap->m_robj->Get_Transform();
+					sunk.Translate_Z(-unbuilt);
+					snap->m_robj->Set_Transform(sunk);
+				}
 
 				// the model name keeps the mod prefix the robj's name drops, so a save reloads the mod's art
 				copyModPrefix(snap->m_modPrefix, w3dDraw->getCurrentModelName().str());

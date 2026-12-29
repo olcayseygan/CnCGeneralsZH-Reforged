@@ -396,6 +396,12 @@ DX11BackendClass::DX11BackendClass()
 	TerrainHeightsHeight = 0;
 	TerrainHeightsHighest = 255;
 	TerrainReliefOn = false;
+	TerrainReliefRoad = false;
+	TerrainCalmTexture = NULL;
+	TerrainCalmView = NULL;
+	TerrainCloseTextures[0] = TerrainCloseTextures[1] = NULL;
+	TerrainCloseViews[0] = TerrainCloseViews[1] = NULL;
+	TerrainCloseSampler = NULL;
 	TerrainReliefTexture = NULL;
 	TerrainReliefView = NULL;
 	TerrainLedgesTexture = NULL;
@@ -739,6 +745,8 @@ void DX11BackendClass::Shutdown()
 	Release_Terrain_Heights();
 	Release_Terrain_Relief();
 	Release_Terrain_Ledges();
+	Release_Terrain_Calm();
+	Release_Terrain_Close();
 	Release_Terrain_Snow();
 	Release_Shadow_Casters();
 	Release_Instances();
@@ -2505,10 +2513,11 @@ void DX11BackendClass::Release_Terrain_Heights()
 	PipelineChanged = true;
 }
 
-void DX11BackendClass::Set_Terrain_Relief(bool on)
+void DX11BackendClass::Set_Terrain_Relief(bool on, bool road)
 {
-	if (TerrainReliefOn != on) {
+	if (TerrainReliefOn != on || TerrainReliefRoad != road) {
 		TerrainReliefOn = on;
+		TerrainReliefRoad = road;
 		PipelineChanged = true;
 	}
 }
@@ -2643,6 +2652,131 @@ static bool make_written_texture(ID3D11Device * device, DXGI_FORMAT format, cons
 	return true;
 }
 
+/** The two sheets of drawn grounds, each a texture array of one ground a slice.  A level's grounds lie
+		one after another in the bytes, the levels likewise. */
+bool DX11BackendClass::Set_Terrain_Close_Sheets(const unsigned char * colour, const unsigned char * surface,
+	unsigned side, unsigned levels, unsigned grounds)
+{
+	const unsigned block_side = 4;
+	const unsigned block_bytes = 16;
+	Release_Terrain_Close();
+	if (Device == NULL || colour == NULL || surface == NULL) {
+		return false;
+	}
+	D3D11_TEXTURE2D_DESC description;
+	memset(&description, 0, sizeof(description));
+	description.Width = side;
+	description.Height = side;
+	description.MipLevels = levels;
+	description.ArraySize = grounds;
+	description.Format = DXGI_FORMAT_BC3_UNORM;
+	description.SampleDesc.Count = 1;
+	description.Usage = D3D11_USAGE_IMMUTABLE;
+	description.BindFlags = D3D11_BIND_SHADER_RESOURCE;
+	const unsigned char * const sheets[2] = { colour, surface };
+	for (unsigned sheet = 0; sheet < 2; ++sheet) {
+		std::vector<D3D11_SUBRESOURCE_DATA> data(levels * grounds);
+		const unsigned char * at = sheets[sheet];
+		for (unsigned level = 0; level < levels; ++level) {
+			const unsigned pitch = (side >> level) / block_side * block_bytes;
+			const unsigned square = pitch * ((side >> level) / block_side);
+			for (unsigned ground = 0; ground < grounds; ++ground) {
+				D3D11_SUBRESOURCE_DATA & slice = data[ground * levels + level];
+				slice.pSysMem = at;
+				slice.SysMemPitch = pitch;
+				slice.SysMemSlicePitch = square;
+				at += square;
+			}
+		}
+		if (FAILED(Device->Get_Device()->CreateTexture2D(&description, data.data(), &TerrainCloseTextures[sheet]))) {
+			TerrainCloseTextures[sheet] = NULL;
+			Release_Terrain_Close();
+			return false;
+		}
+		if (FAILED(Device->Get_Device()->CreateShaderResourceView(TerrainCloseTextures[sheet], NULL,
+				&TerrainCloseViews[sheet]))) {
+			TerrainCloseViews[sheet] = NULL;
+			Release_Terrain_Close();
+			return false;
+		}
+	}
+	D3D11_SAMPLER_DESC sampler;
+	memset(&sampler, 0, sizeof(sampler));
+	sampler.Filter = D3D11_FILTER_ANISOTROPIC;
+	sampler.MaxAnisotropy = 4;
+	sampler.AddressU = D3D11_TEXTURE_ADDRESS_WRAP;
+	sampler.AddressV = D3D11_TEXTURE_ADDRESS_WRAP;
+	sampler.AddressW = D3D11_TEXTURE_ADDRESS_CLAMP;
+	sampler.ComparisonFunc = D3D11_COMPARISON_NEVER;
+	sampler.MaxLOD = D3D11_FLOAT32_MAX;
+	if (FAILED(Device->Get_Device()->CreateSamplerState(&sampler, &TerrainCloseSampler))) {
+		TerrainCloseSampler = NULL;
+		Release_Terrain_Close();
+		return false;
+	}
+	PipelineChanged = true;
+	return true;
+}
+
+void DX11BackendClass::Release_Terrain_Close()
+{
+	for (unsigned sheet = 0; sheet < 2; ++sheet) {
+		if (TerrainCloseViews[sheet] != NULL) {
+			TerrainCloseViews[sheet]->Release();
+			TerrainCloseViews[sheet] = NULL;
+		}
+		if (TerrainCloseTextures[sheet] != NULL) {
+			TerrainCloseTextures[sheet]->Release();
+			TerrainCloseTextures[sheet] = NULL;
+		}
+	}
+	if (TerrainCloseSampler != NULL) {
+		TerrainCloseSampler->Release();
+		TerrainCloseSampler = NULL;
+	}
+	PipelineChanged = true;
+}
+
+/** The calm atlas, made again whole with the relief.  NULL drops it. */
+bool DX11BackendClass::Set_Terrain_Calm_Map(const unsigned char * rgba, unsigned width, unsigned height)
+{
+	Release_Terrain_Calm();
+	if (Device == NULL || rgba == NULL || width == 0 || height == 0) {
+		return false;
+	}
+	if (!make_written_texture(Device->Get_Device(), DXGI_FORMAT_R8G8B8A8_UNORM, rgba, width * 4, width, height,
+			&TerrainCalmTexture, &TerrainCalmView)) {
+		Release_Terrain_Calm();
+		return false;
+	}
+	PipelineChanged = true;
+	return true;
+}
+
+void DX11BackendClass::Release_Terrain_Calm()
+{
+	if (TerrainCalmView != NULL) {
+		TerrainCalmView->Release();
+		TerrainCalmView = NULL;
+	}
+	if (TerrainCalmTexture != NULL) {
+		TerrainCalmTexture->Release();
+		TerrainCalmTexture = NULL;
+	}
+	PipelineChanged = true;
+}
+
+/** Which drawn ground the road drawn next takes: NormalLightDirection[3].z, which no light uses. */
+void DX11BackendClass::Set_Terrain_Road_Ground(unsigned ground)
+{
+	const unsigned ROAD_GROUND_FLOAT = 14;
+	const float value = static_cast<float>(ground);
+	if (TerrainLight[ROAD_GROUND_FLOAT] != value) {
+		TerrainLight[ROAD_GROUND_FLOAT] = value;
+		ConstantsChanged = true;
+	}
+}
+
 /** The map's snow, made again whole each time: a map's drifts are built once as it loads. */
 bool DX11BackendClass::Set_Terrain_Snow_Maps(const unsigned char * drifts, unsigned drifts_width,
 	unsigned drifts_height, const unsigned char * tracks, unsigned tracks_width, unsigned tracks_height)
@@ -2701,7 +2835,9 @@ bool DX11BackendClass::Terrain_Snow() const
 
 bool DX11BackendClass::Terrain_Relief() const
 {
-	return TerrainReliefOn && TerrainReliefView != NULL && Terrain_Relight();
+	// a road has nothing but the drawn grounds, and an array left unbound reads black
+	return TerrainReliefOn && TerrainReliefView != NULL && Terrain_Relight()
+		&& (!TerrainReliefRoad || Holds_Terrain_Close_Sheets());
 }
 
 /** Whether this draw adds the ground's sun.  A world draw only: not into the sun's map, where only
@@ -3974,6 +4110,7 @@ bool DX11BackendClass::Build_Combiner_Description(CombinerDescription & descript
 	description.PixelPipeline.AlphaToCoverage = Alpha_To_Coverage();
 	description.PixelPipeline.TerrainRelight = Terrain_Relight();
 	description.PixelPipeline.TerrainRelief = Terrain_Relief();
+	description.PixelPipeline.TerrainReliefRoad = TerrainReliefRoad;
 	description.PixelPipeline.TerrainSnow = Terrain_Snow();
 	description.PixelPipeline.TerrainSnowRoad = TerrainSnowRoad;
 	description.SpecularAdd = RenderStates.Get_Render_State(D3DRS_SPECULARENABLE) != FALSE;
@@ -5139,6 +5276,22 @@ void DX11BackendClass::Bind_State_Objects()
 			context->PSSetShaderResources(DX11_BACKEND_TEXTURE_STAGES + 6, 2, views);
 			Bound.TerrainRelief = views[0];
 			Bound.TerrainLedges = views[1];
+		}
+		// The calm atlas at t9 and the drawn grounds at t14 and t15 with a sampler of their own at s7.  An
+		// unbound calm atlas has no size, and the program then leaves the tile as it is.
+		ID3D11ShaderResourceView * const calm = Holds_Terrain_Close_Sheets() ? TerrainCalmView : NULL;
+		if (!known || calm != Bound.TerrainCalm) {
+			context->PSSetShaderResources(DX11_BACKEND_TEXTURE_STAGES + 5, 1, &calm);
+			Bound.TerrainCalm = calm;
+		}
+		if (!known || TerrainCloseViews[0] != Bound.TerrainClose[0] || TerrainCloseViews[1] != Bound.TerrainClose[1]) {
+			context->PSSetShaderResources(DX11_BACKEND_TEXTURE_STAGES + 10, 2, TerrainCloseViews);
+			Bound.TerrainClose[0] = TerrainCloseViews[0];
+			Bound.TerrainClose[1] = TerrainCloseViews[1];
+		}
+		if (TerrainCloseSampler != NULL && (!known || TerrainCloseSampler != Bound.TerrainCloseSampler)) {
+			context->PSSetSamplers(DX11_BACKEND_TEXTURE_STAGES + 3, 1, &TerrainCloseSampler);
+			Bound.TerrainCloseSampler = TerrainCloseSampler;
 		}
 	}
 

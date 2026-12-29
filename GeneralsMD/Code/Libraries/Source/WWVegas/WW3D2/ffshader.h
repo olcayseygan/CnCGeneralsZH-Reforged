@@ -37,6 +37,7 @@
 #define FFSHADER_H
 
 #include "ffstate.h"
+#include "terrainclose.h"
 
 #include <string>
 
@@ -90,6 +91,9 @@ struct PixelPipelineDescription
 	// t10 bends the sun's normal and decides the blend between its two tiles (TERRAIN_RELIEF_SAMPLING).
 	// Key suffix ",N".
 	bool TerrainRelief = false;
+	// And with TerrainRelief: a road, whose stage 0 is no atlas.  It takes the drawn ground's grain from
+	// close up and nothing else (TERRAIN_RELIEF_ROAD_SAMPLING).  ",NR".
+	bool TerrainReliefRoad = false;
 
 	// D3D11 only, and only with TerrainRelight: the Snow Cover option.  Lying snow and the tracks through
 	// it, at t12 and t13, over the ground's own texel and light (TERRAIN_SNOW_FUNCTIONS).  Key suffix ",S".
@@ -1098,6 +1102,7 @@ const unsigned NORMAL_MAPPED_LIGHTS = 4;
 	"    return texel;\n" \
 	"}\n" \
 	"\n" \
+	TERRAIN_LEDGE_CLOSE_FUNCTIONS \
 	"float4 terrain_ledge(float4 painted)\n" \
 	"{\n" \
 	"    ledge_gdx = ddx(ledge_grid);\n" \
@@ -1120,19 +1125,74 @@ const unsigned NORMAL_MAPPED_LIGHTS = 4;
 	"    rock_texel.rgb = lerp(rock_texel.rgb, warmed, " TERRAIN_TERRACE_WARM " * sand);\n" \
 	"    lid_texel = lerp(lid_texel, rock_texel, ledge_lid_rock);\n" \
 	"    float3 target = lerp(rock_texel.rgb, lid_texel.rgb, ledge_lid) * ledge_shade;\n" \
+	"    target = saturate(target * terrain_ledge_close());\n" \
 	"    return float4(lerp(painted.rgb, target, ledge_zone), painted.a);\n" \
+	"}\n" \
+	"\n"
+// The drawn ground's grain over a ledge (terrainclose.h): the class of the lid or of the rock, whichever
+// is drawn here, at the nearest height sample, on the one plane of the three the face lies nearest to.
+// A lid that is the painting (nought in the word) has had its grain already.
+#define TERRAIN_LEDGE_CLOSE_FUNCTIONS \
+	"float3 terrain_ledge_close()\n" \
+	"{\n" \
+	"    float3 across = float3(ledge_gdx, ledge_udx);\n" \
+	"    float3 down = float3(ledge_gdy, ledge_udy);\n" \
+	"    float weight = " TERRAIN_CLOSE_ROAD " * smoothstep(" TERRAIN_CLOSE_FROM ", " TERRAIN_CLOSE_FULL ",\n" \
+	"        1.0 / max(min(length(across), length(down)) * ledge_ppc, 1e-6));\n" \
+	"    float3 tint = float3(1.0, 1.0, 1.0);\n" \
+	"    [branch] if (weight > 0.0) {\n" \
+	"        float4 nearest = step(max(max(ledge_weight.x, ledge_weight.y), max(ledge_weight.z, ledge_weight.w)), ledge_weight);\n" \
+	"        bool lid = ledge_lid > 0.5 && ledge_lid_rock < 0.5;\n" \
+	"        uint4 origins = lid ? ledge_lids : ledge_rocks;\n" \
+	"        uint origin = nearest.x > 0.0 ? origins.x : nearest.y > 0.0 ? origins.y : nearest.z > 0.0 ? origins.z : origins.w;\n" \
+	"        int ground = origin == 0u ? -1\n" \
+	"            : terrain_close_ground((float2(origin & 0xffffu, origin >> 16) + 0.5) / ledge_atlas, float2(0.0, 0.0));\n" \
+	"        [branch] if (ground >= 0) {\n" \
+	"            float3 facing = abs(ledge_normal);\n" \
+	"            float3 at = ledge_world;\n" \
+	"            float cell = 1.0 / NormalMapParameters.y;\n" \
+	"            bool top = facing.z >= max(facing.x, facing.y);\n" \
+	"            bool east = facing.x > facing.y;\n" \
+	"            float2 plane = top ? at.xy : east ? at.yz : at.xz;\n" \
+	"            float2 plane_across = (top ? across.xy : east ? across.yz : across.xz) * cell;\n" \
+	"            float2 plane_down = (top ? down.xy : east ? down.yz : down.xz) * cell;\n" \
+	"            float3 surface;\n" \
+	"            float4 grain = terrain_close_grain(ground, plane, float2(0.0, 0.0), plane_across, plane_down, surface);\n" \
+	"            tint = lerp(tint, grain.rgb, weight);\n" \
+	"        }\n" \
+	"    }\n" \
+	"    return tint;\n" \
 	"}\n" \
 	"\n"
 #define TERRAIN_RELIEF_SAMPLING \
 	TERRAIN_RELIGHT_HEAD \
 	TERRAIN_RELIEF_FUNCTIONS \
+	TERRAIN_CLOSE_FUNCTIONS \
 	TERRAIN_LEDGE_FUNCTIONS \
 	"float3 terrain_relight(float4 position, float3 base, float2 relief_uv, float2 relief_slope, float rough)\n" \
 	TERRAIN_RELIGHT_NORMAL \
 	"    float open_ground = 1.0 - terrain_ledge_prepare(world.xyz, grid, normal);\n" \
-	"    terrain_shine(position, terrain_relief_bend(normal, world.xyz, relief_uv, relief_slope), rough);\n" \
+	"    float3 shining = terrain_relief_bend(normal, world.xyz, relief_uv, relief_slope);\n" \
+	"    terrain_shine(position, terrain_close_bend(shining, 1.0), rough);\n" \
 	"    normal = terrain_relief_bend(normal, world.xyz, relief_uv, relief_slope * open_ground);\n" \
+	"    normal = terrain_close_bend(normal, open_ground);\n" \
 	TERRAIN_RELIGHT_LIGHT
+// A road under the option: no atlas and no ledges, the drawn ground's grain alone.
+#define TERRAIN_RELIEF_ROAD_RELIGHT \
+	"float3 terrain_relight(float4 position, float3 base)\n" \
+	TERRAIN_RELIGHT_NORMAL \
+	"    terrain_shine(position, terrain_close_bend(normal, 1.0), terrain_close_rough);\n"
+#define TERRAIN_RELIEF_ROAD_SAMPLING \
+	TERRAIN_RELIGHT_HEAD \
+	TERRAIN_RELIEF_FUNCTIONS \
+	TERRAIN_CLOSE_FUNCTIONS \
+	TERRAIN_CLOSE_ROAD_FUNCTIONS \
+	TERRAIN_RELIEF_ROAD_RELIGHT \
+	"    normal = terrain_close_bend(normal, 1.0);\n" \
+	TERRAIN_RELIGHT_LIGHT
+#define TERRAIN_RELIEF_ROAD_APPLY \
+	"    terrain_close_road_prepare(input.Position);\n" \
+	TERRAIN_RELIGHT_APPLY
 // The two layer ground: both tiles and their relief where the ray lands, the height blend, the light
 // from the blended slope.  The opening then blends the two tiles by relief_weight in place of the
 // vertex alpha.
@@ -1145,20 +1205,25 @@ const unsigned NORMAL_MAPPED_LIGHTS = 4;
 	"    texel1 = Texture1.SampleGrad(Sampler1, landed1, along1.xy, along1.zw);\n" \
 	"    float4 relief0 = terrain_relief_texel(landed0, along0.xy, along0.zw);\n" \
 	"    float4 relief1 = terrain_relief_texel(landed1, along1.xy, along1.zw);\n" \
+	"    float2 slope0 = terrain_close_layer(input.Position, landed0, along0, texel0, relief0);\n" \
+	"    float2 slope1 = terrain_close_layer(input.Position, landed1, along1, texel1, relief1);\n" \
 	"    float relief_weight = terrain_relief_blend(relief0.z, relief1.z, input.Diffuse.a);\n" \
+	"    terrain_close_slope = lerp(slope0, slope1, relief_weight);\n" \
 	"    float4 relief = lerp(relief0, relief1, relief_weight);\n" \
 	"    input.Diffuse.rgb = terrain_relight(input.Position, input.Diffuse.rgb, input.TexCoord0, relief.xy, relief.w);\n"
 #define TERRAIN_RELIEF_OPENING "terrain_ledge(lerp(texel0, texel1, relief_weight)) + float4(terrain_sheen, 0.0)"
 // One layer (the 3-way tiles, laid over the ground by their alpha): stage 0's texel's relief, and the
-// alpha masked by its height against a middling ground, which is not read here.  A generated program
-// reads stage 0 after this, where the ray landed; a transcribed one has read it and reads it again.
+// alpha masked by its height against a middling ground, which is not read here.  Stage 0 is read where
+// the ray landed into landed_texel, which the program then takes for its stage 0.
 #define TERRAIN_RELIEF_APPLY_ONE_LAYER \
 	"    float4 along0 = float4(ddx(input.TexCoord0), ddy(input.TexCoord0));\n" \
 	"    float2 landed0 = terrain_parallax(input.Position, input.TexCoord0);\n" \
+	"    float4 landed_texel = Texture0.SampleGrad(Sampler0, landed0, along0.xy, along0.zw);\n" \
 	"    float4 relief0 = terrain_relief_texel(landed0, along0.xy, along0.zw);\n" \
+	"    terrain_close_slope = terrain_close_layer(input.Position, landed0, along0, landed_texel, relief0);\n" \
 	"    input.Diffuse.rgb = terrain_relight(input.Position, input.Diffuse.rgb, input.TexCoord0, relief0.xy, relief0.w);\n" \
 	"    input.Diffuse.a = terrain_relief_blend(0.5, relief0.z, input.Diffuse.a);\n"
-#define TERRAIN_RELIEF_LANDED_TEXEL "Texture0.SampleGrad(Sampler0, landed0, along0.xy, along0.zw)"
+#define TERRAIN_RELIEF_LANDED_TEXEL "landed_texel"
 #define TERRAIN_RELIEF_READ_AGAIN "    texel0 = " TERRAIN_RELIEF_LANDED_TEXEL ";\n"
 #define TERRAIN_RELIEF_ONE_LAYER_TEXEL "(terrain_ledge(texel0) + float4(terrain_sheen, 0.0))"
 
@@ -1253,23 +1318,40 @@ const unsigned NORMAL_MAPPED_LIGHTS = 4;
 #define TERRAIN_RELIEF_SNOW_SAMPLING \
 	TERRAIN_RELIGHT_HEAD \
 	TERRAIN_RELIEF_FUNCTIONS \
+	TERRAIN_CLOSE_FUNCTIONS \
 	TERRAIN_LEDGE_FUNCTIONS \
 	TERRAIN_SNOW_FUNCTIONS \
 	"float3 terrain_relight(float4 position, float3 base, float2 relief_uv, float2 relief_slope, float rough)\n" \
 	TERRAIN_RELIGHT_NORMAL \
 	"    float open_ground = 1.0 - terrain_ledge_prepare(world.xyz, grid, normal);\n" \
-	"    terrain_shine(position, terrain_relief_bend(normal, world.xyz, relief_uv, relief_slope), rough);\n" \
+	"    float3 shining = terrain_relief_bend(normal, world.xyz, relief_uv, relief_slope);\n" \
+	"    terrain_shine(position, terrain_close_bend(shining, 1.0), rough);\n" \
 	"    terrain_snow_prepare(grid, float2(width, height));\n" \
-	"    relief_slope *= open_ground * (1.0 - 0.8 * snow_cover);\n" \
-	"    normal = terrain_relief_bend(normal, world.xyz, relief_uv, relief_slope);\n" \
+	"    float bare = open_ground * (1.0 - 0.8 * snow_cover);\n" \
+	"    normal = terrain_relief_bend(normal, world.xyz, relief_uv, relief_slope * bare);\n" \
+	"    normal = terrain_close_bend(normal, bare);\n" \
+	"    normal = terrain_snow_bend(normal);\n" \
+	TERRAIN_RELIGHT_LIGHT
+#define TERRAIN_RELIEF_ROAD_SNOW_SAMPLING \
+	TERRAIN_RELIGHT_HEAD \
+	TERRAIN_RELIEF_FUNCTIONS \
+	TERRAIN_CLOSE_FUNCTIONS \
+	TERRAIN_CLOSE_ROAD_FUNCTIONS \
+	TERRAIN_SNOW_FUNCTIONS \
+	TERRAIN_RELIEF_ROAD_RELIGHT \
+	"    terrain_snow_prepare(grid, float2(width, height));\n" \
+	"    normal = terrain_close_bend(normal, 1.0 - 0.8 * snow_cover);\n" \
 	"    normal = terrain_snow_bend(normal);\n" \
 	TERRAIN_RELIGHT_LIGHT
 
 // What a ground program declares and defines for the options it takes; NULL for none of them.
-inline const char * Terrain_Ground_Sampling(bool relight, bool relief, bool snow)
+inline const char * Terrain_Ground_Sampling(bool relight, bool relief, bool snow, bool relief_road)
 {
 	if (!relight) {
 		return NULL;
+	}
+	if (relief && relief_road) {
+		return snow ? TERRAIN_RELIEF_ROAD_SNOW_SAMPLING : TERRAIN_RELIEF_ROAD_SAMPLING;
 	}
 	if (relief) {
 		return snow ? TERRAIN_RELIEF_SNOW_SAMPLING : TERRAIN_RELIEF_SAMPLING;

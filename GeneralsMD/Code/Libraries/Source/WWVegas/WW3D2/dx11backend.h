@@ -139,9 +139,18 @@ public:
 	// The Ground Relief option (TERRAIN_RELIEF_SAMPLING): the draws between an on and an off that add
 	// the sun also take the atlas's relief, an RGBA8 texture of the atlas's size given here with its
 	// three mip levels made on the GPU, as the atlas has three.
-	void Set_Terrain_Relief(bool on);
+	// A road's draw, whose texture is no atlas, takes the drawn ground's grain alone.
+	void Set_Terrain_Relief(bool on, bool road);
 	bool Set_Terrain_Relief_Map(const unsigned char * rgba, unsigned width, unsigned height);
 	bool Holds_Terrain_Relief() const { return TerrainReliefView != NULL; }
+	// The drawn grounds the same draws take from close up (terrainclose.h): the two sheets' DXT5 levels,
+	// `grounds` squares of `side` texels a level, once a device; and the calm atlas beside the relief,
+	// RGBA8, once an atlas.  A road says which ground it takes.
+	bool Set_Terrain_Close_Sheets(const unsigned char * colour, const unsigned char * surface,
+		unsigned side, unsigned levels, unsigned grounds);
+	bool Holds_Terrain_Close_Sheets() const { return TerrainCloseViews[1] != NULL; }
+	bool Set_Terrain_Calm_Map(const unsigned char * rgba, unsigned width, unsigned height);
+	void Set_Terrain_Road_Ground(unsigned ground);
 	// And the cliffs' ledges beside it at t11, four 32 bit words a height sample (TerrainLedges in
 	// TerrainRelief.h), read with Load.  Made again whole each time.
 	bool Set_Terrain_Ledges_Map(const unsigned int * texels, unsigned width, unsigned height);
@@ -1148,6 +1157,14 @@ private:
 	// Set_Terrain_Relief and Set_Terrain_Relief_Map's texture; a draw takes the relief only while it
 	// adds the sun as well.
 	bool TerrainReliefOn;
+	bool TerrainReliefRoad;
+	ID3D11Texture2D * TerrainCalmTexture;
+	ID3D11ShaderResourceView * TerrainCalmView;
+	ID3D11Texture2D * TerrainCloseTextures[2];
+	ID3D11ShaderResourceView * TerrainCloseViews[2];
+	ID3D11SamplerState * TerrainCloseSampler;
+	void Release_Terrain_Calm();
+	void Release_Terrain_Close();
 	ID3D11Texture2D * TerrainReliefTexture;
 	ID3D11ShaderResourceView * TerrainReliefView;
 	ID3D11Texture2D * TerrainLedgesTexture;
@@ -1504,6 +1521,10 @@ private:
 		// The atlas's relief at t10 and the cliffs' ledges at t11, for the Ground Relief option.
 		ID3D11ShaderResourceView * TerrainRelief;
 		ID3D11ShaderResourceView * TerrainLedges;
+		// The calm atlas at t9, the drawn grounds at t14 and t15 and their sampler at s7, with the relief.
+		ID3D11ShaderResourceView * TerrainCalm;
+		ID3D11ShaderResourceView * TerrainClose[2];
+		ID3D11SamplerState * TerrainCloseSampler;
 		// The lying snow at t12 and the tracks through it at t13, for the Snow Cover option.
 		ID3D11ShaderResourceView * TerrainDrifts;
 		ID3D11ShaderResourceView * TerrainTracks;

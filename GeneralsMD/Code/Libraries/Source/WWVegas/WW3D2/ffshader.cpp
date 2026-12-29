@@ -301,6 +301,7 @@ static bool generate_combiners(const CombinerDescription & description,
 	// and the snow's tracks over one whose stage 0 is a road.
 	const bool atlas_ground = relight && description.StageCount > 0 && description.Stages[0].TextureBound;
 	const bool relief = atlas_ground && description.PixelPipeline.TerrainRelief;
+	const bool relief_road = relief && description.PixelPipeline.TerrainReliefRoad;
 	const bool snow = atlas_ground && description.PixelPipeline.TerrainSnow;
 	volumetric =volumetric && description.ShadowReceiving;
 	if (description.StageCount == 0 || description.StageCount > MAXIMUM_COMBINER_STAGES) {
@@ -329,7 +330,7 @@ static bool generate_combiners(const CombinerDescription & description,
 			if (register_index >= DECLARED_COORDINATE_SETS) {
 				return false;
 			}
-			if (stage == 0 && relief) {
+			if (stage == 0 && relief && !relief_road) {
 				snprintf(line, sizeof(line), "    texel = " TERRAIN_RELIEF_LANDED_TEXEL ";\n");
 			}
 			else if (target == COMBINER_SHADER_TARGET_D3D11) {
@@ -357,7 +358,8 @@ static bool generate_combiners(const CombinerDescription & description,
 		}
 		// The Ground Relief option's ledges over the atlas's texel, as the two layer ground draws them.
 		if (stage == 0 && relief && source.TextureBound) {
-			body += "    texel = terrain_ledge(texel) + float4(terrain_sheen, 0.0);\n";
+			body += relief_road ? "    texel = terrain_close_road(texel);\n"
+				: "    texel = terrain_ledge(texel) + float4(terrain_sheen, 0.0);\n";
 		}
 		if (stage == 0 && snow) {
 			body += description.PixelPipeline.TerrainSnowRoad ? "    texel = terrain_snow_road(texel);\n"
@@ -494,7 +496,7 @@ static bool generate_combiners(const CombinerDescription & description,
 			hlsl += FIRE_LOOK_SAMPLING;
 		}
 		if (relight) {
-			hlsl += Terrain_Ground_Sampling(relight, relief, snow);
+			hlsl += Terrain_Ground_Sampling(relight, relief, snow, relief_road);
 		}
 	}
 	else {
@@ -542,7 +544,7 @@ static bool generate_combiners(const CombinerDescription & description,
 		"{\n"
 		"    float4 texel;\n";
 	if (relief) {
-		hlsl += TERRAIN_RELIEF_APPLY_ONE_LAYER;
+		hlsl += relief_road ? TERRAIN_RELIEF_ROAD_APPLY : TERRAIN_RELIEF_APPLY_ONE_LAYER;
 	}
 	else if (relight) {
 		hlsl += TERRAIN_RELIGHT_APPLY;
@@ -703,7 +705,7 @@ std::string CombinerShader_Pipeline_Key(const PixelPipelineDescription & pipelin
 		pipeline.FogEnabled ? 1u : 0u,
 		alpha_to_coverage(pipeline) ? ",C" : "",
 		pipeline.TerrainRelight ? ",T" : "",
-		pipeline.TerrainRelight && pipeline.TerrainRelief ? ",N" : "",
+		pipeline.TerrainRelight && pipeline.TerrainRelief ? (pipeline.TerrainReliefRoad ? ",NR" : ",N") : "",
 		pipeline.TerrainRelight && pipeline.TerrainSnow ? (pipeline.TerrainSnowRoad ? ",SR" : ",S") : "");
 	return field;
 }

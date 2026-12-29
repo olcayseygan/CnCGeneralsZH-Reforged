@@ -478,9 +478,9 @@ void TerrainTracksRenderObjClass::addEdgeToTrack(Real x, Real y)
 //=============================================================================
 // TerrainTracksRenderObjClass::layGrassDown
 //=============================================================================
-/** Both treads through the grass along m_way, on to the hull's front: the blades go down before it
-* rather than stand through it.  What crushes more lays them flatter, and they are longer in rising.
-* Uphill they lie less far over, by the climb: as flat as on level ground they would be under the slope.
+/** Both treads through the grass along m_way, and the belly between them more lightly, on to the hull's
+* front: the blades go down before it rather than stand through it.  What crushes more keeps them down
+* longer.  Up a steep slope they lie less far over: as flat as on level ground they would be under it.
 */
 //=============================================================================
 void TerrainTracksRenderObjClass::layGrassDown(const Vector3 &from, const Vector3 &to) const
@@ -492,13 +492,18 @@ void TerrainTracksRenderObjClass::layGrassDown(const Vector3 &from, const Vector
 	const Object *vehicle = m_ownerDrawable->getObject();
 	if (vehicle == NULL)
 		return;
-	const Real STEEPEST = 0.6f;
-	const Real weight = min(1.0f, LIGHTEST + CRUSHER_LEVEL * vehicle->getCrusherLevel())
-		* (1.0f - WWMath::Clamp(m_way.Z, 0.0f, STEEPEST));
+	const Real BELLY = 0.6f;						// of what the treads weigh
+	const Real FLATTENED = 3.5f;				// half a tread's width in the grass: the blades it catches drag their neighbours along
+	const Real GENTLE = 0.1f, STEEP = 0.3f;	// climbs: flat blades clear the first
+	const Real HALF_OVER = 0.3f;				// less than lays them flat (TRODDEN_GRASS_FLAT_FROM)
+	const Real level = min(1.0f, LIGHTEST + CRUSHER_LEVEL * vehicle->getCrusherLevel());
+	const Real steepness = WWMath::Clamp((m_way.Z - GENTLE) / (STEEP - GENTLE), 0.0f, 1.0f);
+	const Real weight = WWMath::Lerp(level, HALF_OVER, steepness);
 	const Vector3 front = to + hullReach(*vehicle) * m_way;
 	const Vector3 out = (m_width * 0.5f - TREAD_HALF_WIDTH) * Vector3(m_way.Y, -m_way.X, 0.0f);
-	TheTerrainRenderObject->pressGrass(from - out, front - out, TREAD_HALF_WIDTH, weight);
-	TheTerrainRenderObject->pressGrass(from + out, front + out, TREAD_HALF_WIDTH, weight);
+	TheTerrainRenderObject->pressGrass(from, front, m_width * 0.5f, weight * BELLY);
+	TheTerrainRenderObject->pressGrass(from - out, front - out, FLATTENED, weight);
+	TheTerrainRenderObject->pressGrass(from + out, front + out, FLATTENED, weight);
 }
 
 //=============================================================================

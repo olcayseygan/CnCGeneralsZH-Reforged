@@ -483,6 +483,7 @@ struct W3DGrassBuffer::BladeBake
 {
 	Slot *slot = NULL;
 	Bool field = FALSE;
+	Bool packsRoots = FALSE;	///< the device's program finds a blade's root in its colour factor (engineshader.cpp)
 	Real share = 1;						///< of its clumps, those to upload
 	Int x0 = 0, y0 = 0;				///< the patch's first cell
 	Vector3 sun;
@@ -742,7 +743,7 @@ void W3DGrassBuffer::press(const Vector3 &from, const Vector3 &to, Real halfWidt
 
 void W3DGrassBuffer::stepTrodden(void)
 {
-	const UnsignedInt RISE_STEP_MS = 45;	// 127 of them: a heavy tank's track is gone in under six seconds
+	const UnsignedInt RISE_STEP_MS = 60;	// 127 of them: the heaviest tank's track is gone in under eight seconds
 	const Int RISING_PATCHES = 24;				// a frame, each eight cells a side; the rest take their turn in the next
 	const Int SENT_PATCHES = 32;
 	const UnsignedInt UNSEEN_MS = 1000;		// a minimised game ticks on and draws nothing: those presses are old
@@ -2047,6 +2048,7 @@ void W3DGrassBuffer::readBlades(BladeBake &bake, Slot &slot, Int key, Bool field
 	const Int x0 = key % across * span, y0 = key / across * span;
 	bake.slot = &slot;
 	bake.field = field;
+	bake.packsRoots = Direct3D11_Present_Is_Enabled();
 	bake.share = field ? 1.0f : GrassDetail::uploaded(m_blades);
 	bake.x0 = x0;
 	bake.y0 = y0;
@@ -2211,6 +2213,12 @@ void W3DGrassBuffer::growBlades(BladeBake &bake) const
 					vertices.emplace_back();
 					putVertex(vertices.back(),blade.p.x,blade.p.y,blade.p.z,sway,z,
 						tinted(c.light,Vector3(light.x,light.y,light.z)),blade.u,blade.v);
+					VertexFormatXYZNDUV1 &corner = vertices.back();
+					if (bake.packsRoots && corner.z != corner.nz) {
+						const Real FURTHEST = 3.9f;	// what packOffset holds
+						corner.ny = GrassArt::Tufts::packOffset(WWMath::Clamp(corner.x-x, -FURTHEST, FURTHEST),
+							WWMath::Clamp(corner.y-y, -FURTHEST, FURTHEST));
+					}
 				}
 				for (unsigned k : clump.indices) indices.push_back(UnsignedShort(first+k));
 			}
@@ -3041,11 +3049,14 @@ void W3DGrassBuffer::beginDraw(const Matrix3D &world, Bool sunPass, Layer layer,
 		Vector4 sway(m_swayDirX * s, m_swayDirY * s, WWMath::Cos(bend) - 1.0f, blades ? s : 0);
 		DX8Wrapper::Set_Vertex_Shader_Constant(9 + k, &sway, 1);
 	}
-	// c22: a world point's place in the map of trodden grass, and whether anything lies.  The bushes and
-	// the stones of the props are wider than a tread and stand.
+	// c22: a world point's place in the map of trodden grass, and 1 for blades that pack their roots
+	// (BladeBake::packsRoots) or 2 once anything lies.  The bushes and the stones of the props are wider
+	// than a tread and stand.
 	Vector4 trodden(0, 0, 0, 0);
-	if ((blades || field) && !m_trodden.isQuiet() && Direct3D11_Holds_Trodden_Grass()) {
-		trodden.Set(1.0f / (m_width * MAP_XY_FACTOR), 1.0f / (m_height * MAP_XY_FACTOR), m_border * MAP_XY_FACTOR, 1.0f);
+	if ((blades || field) && Direct3D11_Present_Is_Enabled()) {
+		trodden.W = 1.0f;
+		if (!m_trodden.isQuiet() && Direct3D11_Holds_Trodden_Grass())
+			trodden.Set(1.0f / (m_width * MAP_XY_FACTOR), 1.0f / (m_height * MAP_XY_FACTOR), m_border * MAP_XY_FACTOR, 2.0f);
 	}
 	DX8Wrapper::Set_Vertex_Shader_Constant(22, &trodden, 1);
 	Vector4 projection(0,0,0,0);

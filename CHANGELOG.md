@@ -456,7 +456,7 @@ Options > Graphics > Buildings Break turns all of it off, faction buildings incl
 
 ## Grass lies down under a tank
 
-Drive a tank across a meadow and the grass goes down under its treads, pressed the way the tank went, in two dark lanes you can follow back to where it came from. Within six seconds the blades are up again. An Overlord lays them flat, a Humvee only bends them, and a parked vehicle keeps down what it stands on until it leaves.
+Drive a tank across a meadow and the grass goes down under its treads, pressed the way the tank went, in a lane that catches the light and leads back to where it came from. A few seconds later the blades are up again. Behind a Humvee they are up soonest, behind an Overlord last, and a parked vehicle keeps down what it stands on until it leaves.
 
 This is drawn and never counted: no unit is slower for it, and an enemy you cannot see bends no grass you can see. It needs Foliage Quality at Medium or higher and Direct3D 11.
 

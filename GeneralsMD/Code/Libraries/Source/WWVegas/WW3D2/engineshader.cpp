@@ -191,12 +191,14 @@ static void write_unused_coordinates(std::string & hlsl, unsigned first)
 ** needles in the ground-cover batch use the same leaf weights as map trees.
 **
 ** Trodden grass lies along the two channels of its map (TerrainSnow::Tracks): the longer of them
-** says how flat, half way being none.  It stays down until the map has walked a tenth of the way
-** back, so a heavy tread's track holds for a moment before it rises.
+** says how flat, half way being none.  It lies flat from two fifths of the way on, so a heavy
+** tread's track holds for a moment before it rises.  A clump goes down as one, by the map at its root:
+** corner by corner, one half in the track, it stretched into a green triangle.
 */
-#define TRODDEN_GRASS_ANGLE "1.35"		// radians from upright: flat, and clear of the ground it lies on
-#define TRODDEN_GRASS_FLAT_FROM "0.9"
-#define TRODDEN_GRASS_SHADE "0.22"		// the light lying blades lose
+#define TRODDEN_GRASS_ANGLE "1.45"		// radians from upright: flat, and clear of the ground it lies on
+#define TRODDEN_GRASS_FLAT_FROM "0.4"
+#define TRODDEN_GRASS_SHEEN "0.3"			// the light lying blades gain, their flats to the sky
+#define OFFSET_FROM_ROOT "float2(floor(input.Sway.y)/64.0, (frac(input.Sway.y)-0.5)*8.0)"	// GrassArt::Tufts::packOffset
 
 static void write_trees(std::string & hlsl, bool grass = false, bool trodden = false)
 {
@@ -229,8 +231,15 @@ static void write_trees(std::string & hlsl, bool grass = false, bool trodden = f
 	if (trodden) {
 		hlsl +=
 			"    float laid = 0.0;\n"
-			"    if (c[22].w > 0.0) {\n"
-			"        float2 place = (input.Position.xy + c[22].z) * c[22].xy;\n"
+			"    float2 root = input.Position.xy;\n"
+			"    if (c[20].w > 0.0) root -= " OFFSET_FROM_ROOT ";\n"
+			// a blade above its root has no shade of its own, and keeps its offset there
+			"    else if (c[22].w > 0.0 && height != 0.0) {\n"
+			"        root -= " OFFSET_FROM_ROOT ";\n"
+			"        input.Sway.y = 1.0;\n"
+			"    }\n"
+			"    if (c[22].w > 1.0) {\n"
+			"        float2 place = (root + c[22].z) * c[22].xy;\n"
 			"        float2 way = (TroddenGrass.SampleLevel(TroddenGrassSampler, place, 0.0) * 255.0 - 128.0) / 127.0;\n"
 			"        laid = smoothstep(0.0, " TRODDEN_GRASS_FLAT_FROM ", max(abs(way.x), abs(way.y)));\n"
 			"        if (laid > 0.001) {\n"
@@ -246,17 +255,17 @@ static void write_trees(std::string & hlsl, bool grass = false, bool trodden = f
 		// Grow their footprint when the field hits its triangle budget.
 		hlsl +=
 			"    if (c[20].w > 0.0) {\n"
-			"        float2 side = float2(floor(input.Sway.y)/64.0, (frac(input.Sway.y)-0.5)*8.0);\n"
+			"        float2 side = " OFFSET_FROM_ROOT ";\n"
 			"        swayed.xy += side*c[20].x + c[19].xy*step(0.001, height);\n"
 			// Field vertex colours store half the terrain tint to allow gains above one.
 			"        input.Sway.y = 2.0;\n"
 			"    }\n";
 	}
 	if (trodden) {
-		// a lying tuft does not lean toward the eye, and it shows the shade between the blades
+		// a lying tuft does not lean toward the eye
 		hlsl +=
 			"    if (c[20].w > 0.0) swayed.xy -= c[19].xy*step(0.001, height)*laid;\n"
-			"    input.Sway.y *= 1.0 - " TRODDEN_GRASS_SHADE "*laid;\n";
+			"    input.Sway.y *= 1.0 + " TRODDEN_GRASS_SHEEN "*laid;\n";
 	}
 	hlsl +=
 		"    output.Diffuse = input.Diffuse * float4(input.Sway.yyy, 1.0);\n"

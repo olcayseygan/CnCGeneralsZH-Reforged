@@ -423,6 +423,7 @@ TEST(ffshadercompile_each_draw_effect_compiles_on_d3d11_and_sdl)
 				CHECK(eleven.find(effect == DRAW_EFFECT_DISSOLVE ? "effect_dissolve(current, input.Position, 1.0)"
 					: "effect_dissolve(current, input.Position, 0.0)") != std::string::npos);
 			}
+			CHECK((eleven.find("float4 effect_wreck(") != std::string::npos) == (effect == DRAW_EFFECT_WRECK));
 			if (effect == DRAW_EFFECT_CLOAK) {
 				// fade 0 must be the unit's own paint, or cloak-in pops to glass: both mixes start at it
 				CHECK(eleven.find("glass = lerp(lerp(current.rgb, veil, going * saturate(2.0 * glass_on)), glass,") != std::string::npos);
@@ -457,6 +458,58 @@ TEST(ffshadercompile_each_draw_effect_compiles_on_d3d11_and_sdl)
 	if (compile == NULL) {
 		printf("  d3dcompiler_47.dll not present, skipping the compile\n");
 	}
+}
+
+// What lies on the paint is a program of its own on Direct3D 11 alone: the soot on the bare paint, the
+// snow over it and before the shade, and on a wreck the snow comes back over the ash.
+TEST(ffshadercompile_snow_and_soot_lie_on_the_paint_before_the_shade)
+{
+	D3DCompileFunction compile = load_compiler();
+	CombinerDescription description;
+	memset(&description, 0, sizeof(description));
+	description.StageCount = 1;
+	description.Stages[0] = one_stage(D3DTOP_MODULATE, D3DTA_TEXTURE, D3DTA_DIFFUSE,
+		D3DTOP_MODULATE, D3DTA_TEXTURE, D3DTA_DIFFUSE, 0, true);
+	description.ShadowReceiving = true;
+	const std::string plain_key = CombinerShader_Key(description);
+
+	const unsigned paints[] = { DRAW_PAINT_SNOW, DRAW_PAINT_SNOW_BUILDING, DRAW_PAINT_SOOT, DRAW_PAINT_SOOT_RUIN,
+		DRAW_PAINT_SOOT | DRAW_PAINT_SNOW_BUILDING, DRAW_PAINT_SOOT_RUIN | DRAW_PAINT_SNOW_BUILDING };
+	const unsigned effects[] = { DRAW_EFFECT_NONE, DRAW_EFFECT_OUTAGE, DRAW_EFFECT_CAPTURE, DRAW_EFFECT_WRECK };
+	for (unsigned paint : paints) {
+		for (unsigned effect : effects) {
+			description.Paint = paint;
+			description.DrawEffect = effect;
+			std::string eleven;
+			std::string nine;
+			std::string sdl;
+			CHECK(CombinerShader_Generate(description, COMBINER_SHADER_TARGET_D3D11, eleven));
+			CHECK(CombinerShader_Generate(description, COMBINER_SHADER_TARGET_D3D9, nine));
+			CHECK(CombinerShader_Generate(description, COMBINER_SHADER_TARGET_SDL3_GPU, sdl));
+			const size_t soot = eleven.find("paint_hurt(paint_at");
+			const size_t snow = eleven.find("paint_snow(paint_at");
+			const size_t shade = eleven.rfind("light_reaching(input.Position)");
+			CHECK((soot != std::string::npos) == ((paint & DRAW_PAINT_SOOTS) != 0));
+			CHECK((snow != std::string::npos) == ((paint & DRAW_PAINT_SNOWS) != 0));
+			CHECK(soot == std::string::npos || soot < shade);
+			CHECK(snow == std::string::npos || (snow < shade && (soot == std::string::npos || soot < snow)));
+			CHECK((eleven.find("lerp(current.rgb, snowed, snow.a)") != std::string::npos)
+				== (snow != std::string::npos && effect == DRAW_EFFECT_WRECK));
+			CHECK(nine.find("paint_at") == std::string::npos);
+			CHECK(sdl.find("paint_at") == std::string::npos);
+			CombinerDescription shadowless = description;		// a player with the shadows off
+			shadowless.ShadowReceiving = false;
+			std::string shadowless_eleven;
+			CHECK(CombinerShader_Generate(shadowless, COMBINER_SHADER_TARGET_D3D11, shadowless_eleven));
+			if (compile != NULL) {
+				CHECK(compiles(compile, eleven, D3D11_PROFILE));
+				CHECK(compiles(compile, shadowless_eleven, D3D11_PROFILE));
+			}
+		}
+	}
+	description.DrawEffect = DRAW_EFFECT_NONE;
+	description.Paint = DRAW_PAINT_SNOW;
+	CHECK(CombinerShader_Key(description) == plain_key + ":P100");
 }
 
 // The stealth looks' w packed as chooseDrawEffect packs it comes back out of stealth_unpack's own

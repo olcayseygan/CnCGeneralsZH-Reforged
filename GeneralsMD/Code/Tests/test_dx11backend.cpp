@@ -1254,6 +1254,109 @@ TEST(dx11backend_a_units_contrast_keeps_an_orange_team_orange)
 	backend.Shutdown();
 }
 
+// Snow lies on white paint that looks at the sky and on nothing that looks away from it, with the
+// Hemispheric Ambient option off, whose up it borrows.  Soot is on both, a blended draw takes neither,
+// and the plain draw after them has the paint as it was.  Both are greyer than the white they lie on.
+TEST(dx11backend_snow_lies_on_what_looks_up_and_soot_on_all_of_it)
+{
+	DX11DeviceClass device;
+	CHECK(device.Create_Offscreen());
+	ID3D11Device * d3d = device.Get_Device();
+
+	DX11BackendClass backend;
+	CHECK(backend.Initialise(&device));
+
+	D3D11_TEXTURE2D_DESC target_description;
+	memset(&target_description, 0, sizeof(target_description));
+	target_description.Width = TARGET_SIZE;
+	target_description.Height = TARGET_SIZE;
+	target_description.MipLevels = 1;
+	target_description.ArraySize = 1;
+	target_description.Format = DXGI_FORMAT_B8G8R8A8_UNORM;
+	target_description.SampleDesc.Count = 1;
+	target_description.Usage = D3D11_USAGE_DEFAULT;
+	target_description.BindFlags = D3D11_BIND_RENDER_TARGET;
+	ID3D11Texture2D * target = NULL;
+	CHECK(SUCCEEDED(d3d->CreateTexture2D(&target_description, NULL, &target)));
+	D3D11_TEXTURE2D_DESC staging_description = target_description;
+	staging_description.Usage = D3D11_USAGE_STAGING;
+	staging_description.BindFlags = 0;
+	staging_description.CPUAccessFlags = D3D11_CPU_ACCESS_READ;
+	ID3D11Texture2D * staging = NULL;
+	CHECK(SUCCEEDED(d3d->CreateTexture2D(&staging_description, NULL, &staging)));
+	ID3D11RenderTargetView * target_view = NULL;
+	CHECK(SUCCEEDED(d3d->CreateRenderTargetView(target, NULL, &target_view)));
+	device.Get_Context()->OMSetRenderTargets(1, &target_view, NULL);
+
+	backend.Set_Viewport(0, 0, TARGET_SIZE, TARGET_SIZE);
+	configure_unlit_pass_through(backend);
+	backend.Set_Render_State(D3DRS_SRCBLEND, D3DBLEND_ONE);
+	backend.Set_Render_State(D3DRS_DESTBLEND, D3DBLEND_ZERO);
+
+	// A yard forty units to a side, so the noise has room to turn on it.
+	const float HALF_YARD = 20.0f;
+	BackendVertex yard[4];
+	memcpy(yard, QUAD_VERTICES, sizeof(yard));
+	for (BackendVertex & vertex : yard) {
+		vertex.Diffuse = 0xffffffff;
+		vertex.Position[0] *= HALF_YARD;
+		vertex.Position[1] *= HALF_YARD;
+	}
+	float looks_up[16];
+	set_identity(looks_up);
+	looks_up[0] = looks_up[5] = 1.0f / HALF_YARD;
+	float looks_down[16];
+	memcpy(looks_down, looks_up, sizeof(looks_down));
+	looks_down[5] = -looks_down[5];
+	looks_down[10] = -1.0f;
+	looks_down[14] = 1.0f;
+
+	ID3D11Buffer * vertices = NULL;
+	CHECK(DX11Resource_Create_Vertex_Buffer(d3d, sizeof(yard), D3DPOOL_MANAGED, 0, yard, &vertices));
+	ID3D11Buffer * indices = NULL;
+	CHECK(DX11Resource_Create_Index_Buffer(d3d, sizeof(QUAD_INDICES), D3DPOOL_MANAGED, 0,
+		QUAD_INDICES, &indices));
+	backend.Set_Stream_Source(vertices, sizeof(BackendVertex), 0);
+	backend.Set_Indices(indices, DXGI_FORMAT_R16_UINT);
+
+	const float no_numbers[4] = { 0.0f, 0.0f, 0.0f, 0.0f };
+	struct Case { unsigned Tag; const float * World; DWORD Blend; bool IsCovered; };
+	const Case cases[] = {
+		{ DRAW_PAINT_SNOW, looks_up, FALSE, true },
+		{ DRAW_PAINT_SNOW, looks_down, FALSE, false },
+		{ DRAW_EFFECT_UNIT | DRAW_PAINT_SNOW_BUILDING, looks_up, FALSE, true },
+		{ DRAW_PAINT_SOOT_RUIN, looks_down, FALSE, true },
+		{ DRAW_PAINT_SOOT_RUIN | DRAW_PAINT_SNOW_BUILDING, looks_up, TRUE, false },
+		{ DRAW_EFFECT_NONE, looks_up, FALSE, false },
+	};
+	for (const Case & drawn : cases) {
+		backend.Set_Draw_Effect(drawn.Tag, no_numbers);
+		backend.Set_Transform(D3DTS_WORLD, drawn.World);
+		backend.Set_Render_State(D3DRS_ALPHABLENDENABLE, drawn.Blend);
+		CHECK(backend.Draw_Indexed_Triangles(6, 0, 0));
+
+		device.Get_Context()->CopyResource(staging, target);
+		D3D11_MAPPED_SUBRESOURCE mapped;
+		CHECK(SUCCEEDED(device.Get_Context()->Map(staging, 0, D3D11_MAP_READ, 0, &mapped)));
+		unsigned covered = 0;
+		for (unsigned row = 0; row < TARGET_SIZE; ++row) {
+			const unsigned char * texels = static_cast<const unsigned char *>(mapped.pData) + mapped.RowPitch * row;
+			for (unsigned column = 0; column < TARGET_SIZE; ++column) {
+				covered += texels[column * 4 + 2] < 245;
+			}
+		}
+		device.Get_Context()->Unmap(staging, 0);
+		CHECK(drawn.IsCovered ? covered > TARGET_SIZE * TARGET_SIZE / 10 : covered == 0);
+	}
+
+	indices->Release();
+	vertices->Release();
+	target_view->Release();
+	staging->Release();
+	target->Release();
+	backend.Shutdown();
+}
+
 // A night sheet's lit window goes past white, which is what the bloom takes; its dark wall, the sheet as
 // paint in the sun's light, a blended draw and every sheet by day keep the colour they had.
 TEST(dx11backend_a_lit_window_gives_light_and_a_painted_wall_does_not)

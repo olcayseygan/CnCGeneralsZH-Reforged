@@ -431,7 +431,7 @@ public:
 	// four numbers: wall clock seconds, strength, a per-object seed and the object's opacity.  The
 	// mesh renderer sets it around one object's draws and puts DRAW_EFFECT_NONE back after them.
 	// A draw it does not suit takes none (Draw_Effect).
-	void Set_Draw_Effect(unsigned effect, const float parameters[4]);
+	void Set_Draw_Effect(unsigned tag, const float parameters[4]);
 
 	// The look Set_Draw_Effect last asked for and its numbers (zeros with none), for the sorting
 	// pool: a sorted mesh is drawn after its object's draws have put the look back to none.
@@ -1051,11 +1051,15 @@ private:
 	unsigned SelfLitKindBound;
 	float SelfLitGain;
 	bool Self_Lit() const;
+	bool Takes_Unit_Paint() const;
 	bool Unit_Contrast() const;
+	unsigned Paint() const;
+	bool Paint_Space() const;
 	// Set_Hemi_Ambient.
 	bool HemiAmbient;
 	// Set_Draw_Effect's look and numbers, and the look the current draw takes after the checks.
 	unsigned DrawEffect;
+	unsigned DrawPaint;			// the tag's DRAW_PAINT_* bits
 	float DrawEffectNumbers[4];
 	bool DrawEffectHeldBack;	// only inside Resolve_Without_Effect
 	unsigned Draw_Effect() const;

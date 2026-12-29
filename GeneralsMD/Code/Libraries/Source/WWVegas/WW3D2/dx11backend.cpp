@@ -493,6 +493,7 @@ DX11BackendClass::DX11BackendClass()
 	DepthResolveStale = true;
 	DepthResolveRefused = false;
 	DrawEffect = DRAW_EFFECT_NONE;
+	DrawPaint = 0;
 	memset(DrawEffectNumbers, 0, sizeof(DrawEffectNumbers));
 	SceneColourCopy = NULL;
 	SceneColourCopyView = NULL;
@@ -2139,7 +2140,7 @@ void DX11BackendClass::Set_Self_Lit(unsigned kind)
 {
 	if (SelfLitKindBound != kind) {
 		SelfLitKindBound = kind;
-		if (SelfLitGain > 0.0f) {
+		if (SelfLitGain > 0.0f || DrawPaint != 0) {
 			PipelineChanged = true;
 		}
 	}
@@ -2157,12 +2158,33 @@ void DX11BackendClass::Set_Self_Lit_Gain(float gain)
 /** A unit's opaque fixed-function draw, a mirror and a filter's target included so a unit keeps one
 		paint in all of them.  A blended draw is left alone: the shroud's pass over the unit multiplies,
 		a glow card adds, and neither is paint. */
-bool DX11BackendClass::Unit_Contrast() const
+bool DX11BackendClass::Takes_Unit_Paint() const
 {
-	return DrawEffect == DRAW_EFFECT_UNIT && SoftParticlesAllowed && !ShadowMapBound
+	return SoftParticlesAllowed && !ShadowMapBound
 		&& VertexProgram == ENGINE_SHADER_NONE && PixelProgram == ENGINE_SHADER_NONE
 		&& (VertexFormat & D3DFVF_XYZRHW) == 0
 		&& RenderStates.Get_Render_State(D3DRS_ALPHABLENDENABLE) == FALSE;
+}
+
+bool DX11BackendClass::Unit_Contrast() const
+{
+	return DrawEffect == DRAW_EFFECT_UNIT && Takes_Unit_Paint();
+}
+
+/** The snow and the soot on the current draw: the paint's own terms, and never a night sheet or a
+		lamp, whose light nothing covers. */
+unsigned DX11BackendClass::Paint() const
+{
+	return DrawPaint != 0 && !DrawEffectHeldBack && SelfLitKindBound == SELF_LIT_NONE
+		&& Takes_Unit_Paint() && Paint_Space() ? DrawPaint : 0;
+}
+
+/** Whether the vertices can hand on the paint's own space: a lit mesh of at most two stages. */
+bool DX11BackendClass::Paint_Space() const
+{
+	return (VertexFormat & D3DFVF_NORMAL) != 0 && (VertexFormat & D3DFVF_XYZRHW) == 0
+		&& (StageStates[0][D3DTSS_COLOROP] == D3DTOP_DISABLE || StageStates[1][D3DTSS_COLOROP] == D3DTOP_DISABLE
+			|| StageStates[2][D3DTSS_COLOROP] == D3DTOP_DISABLE);
 }
 
 /** Which way a fire billboard wears its look: through the colour for a blend that adds it
@@ -2220,8 +2242,14 @@ bool DX11BackendClass::Additive_Glow() const
 		&& RenderStates.Get_Render_State(D3DRS_BLENDOP) == D3DBLENDOP_ADD;
 }
 
-void DX11BackendClass::Set_Draw_Effect(unsigned effect, const float parameters[4])
+void DX11BackendClass::Set_Draw_Effect(unsigned tag, const float parameters[4])
 {
+	const unsigned paint = tag & DRAW_PAINTS;
+	if (DrawPaint != paint) {
+		DrawPaint = paint;
+		PipelineChanged = true;
+	}
+	unsigned effect = tag & ~DRAW_PAINTS;
 	if (effect >= DRAW_EFFECT_COUNT && !Is_Tree_Draw(effect) && effect != DRAW_EFFECT_UNIT) {
 		effect = DRAW_EFFECT_NONE;
 	}
@@ -2254,7 +2282,7 @@ unsigned DX11BackendClass::Requested_Draw_Effect(float parameters[4]) const
 	} else {
 		memcpy(parameters, DrawEffectNumbers, sizeof(DrawEffectNumbers));
 	}
-	return DrawEffect;
+	return DrawEffect | DrawPaint;
 }
 
 bool DX11BackendClass::Draws_Into_Scene() const
@@ -4148,6 +4176,7 @@ bool DX11BackendClass::Build_Combiner_Description(CombinerDescription & descript
 	description.TeamGlow = Team_Glow();
 	description.SelfLit = Self_Lit();
 	description.UnitContrast = Unit_Contrast();
+	description.Paint = Paint();
 	return description.StageCount > 0;
 }
 
@@ -4255,6 +4284,7 @@ bool DX11BackendClass::Build_Vertex_Description(VertexPipelineDescription & desc
 	description.Instanced = Draws_Instanced();
 	description.TreeCanopy = Tree_Draw() && DrawEffect != DRAW_EFFECT_TREE_LEAVES;
 	description.LeafLighting = Tree_Leaves();
+	description.PaintSpace = Paint() != 0 || (Draw_Effect() == DRAW_EFFECT_WRECK && Paint_Space());
 	return true;
 }
 
@@ -4292,7 +4322,7 @@ bool DX11BackendClass::Draws_Instanced() const
 		A draw wearing neither has nothing to leave out, and waits as before. */
 bool DX11BackendClass::Resolve_Without_Effect(Pipeline & pipeline)
 {
-	if (Draw_Effect() == DRAW_EFFECT_NONE && !Self_Lit()) {
+	if (Draw_Effect() == DRAW_EFFECT_NONE && !Self_Lit() && Paint() == 0) {
 		++DrawsWaitedForProgram;
 		return false;
 	}
@@ -4710,11 +4740,8 @@ void DX11BackendClass::Upload_Vertex_Constants()
 	memcpy(vertex_block.MaterialSpecular, MaterialSpecular, sizeof(MaterialSpecular));
 	memcpy(vertex_block.MaterialEmissive, MaterialEmissive, sizeof(MaterialEmissive));
 	vertex_block.MaterialPower[0] = MaterialPower;
-	if (HemiAmbient) {
-		// The world's up through the view, for the HemiAmbient programs.  Without the option these
-		// stay nought, so the block's bytes are what they always were.
-		memcpy(&vertex_block.MaterialPower[1], &View[8], sizeof(float) * 3);
-	}
+	// The world's up through the view, for the HemiAmbient and the PaintSpace programs.
+	memcpy(&vertex_block.MaterialPower[1], &View[8], sizeof(float) * 3);
 
 	const DWORD ambient = RenderStates.Get_Render_State(D3DRS_AMBIENT);
 	vertex_block.GlobalAmbient[0] = static_cast<float>((ambient >> 16) & 0xff) / 255.0f;

@@ -32,6 +32,7 @@
 #include "Common/AsciiString.h"
 #include "Common/UnicodeString.h"
 #include "GameNetwork/NetworkDefs.h"
+#include "GameClient/TankSkin.h"
 
 class GameSpyPeerMessageQueueInterface;
 class GameSpyBuddyMessageQueueInterface;
@@ -479,8 +480,8 @@ enum OnlineSkinsState
 	ONLINE_SKINS_FAILED,
 };
 void OnlineRequestSkins( void );
-void OnlineSaveSkins( UnsignedInt64 wear );
-OnlineSkinsState OnlineGetSkins( UnsignedInt64 &owned, AsciiString &error );
+void OnlineSaveSkins( const SkinLoadout &wear );
+OnlineSkinsState OnlineGetSkins( SkinLoadout &owned, AsciiString &error );
 
 /* A seat of an online match that went silent is held for its player to come back instead of dropped after
 	 NetworkSilentPlayerDropTime: the match stays frozen on the disconnect screen, at most this long counted

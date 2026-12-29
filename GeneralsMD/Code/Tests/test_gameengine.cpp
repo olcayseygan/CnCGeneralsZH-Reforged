@@ -34844,10 +34844,26 @@ TEST(skin_loadout_rides_the_slot_entry_and_an_old_string_reads_as_none)
 	const SkinLoadout oneAndThree = ( (SkinLoadout)1 << 1 ) | ( (SkinLoadout)1 << 3 );
 	CHECK_STR( TankSkin_slotField( 0 ).str(), "" );
 	CHECK_STR( TankSkin_slotField( oneAndThree ).str(), ",K1.3" );
-	CHECK_STR( TankSkin_slotField( (SkinLoadout)1 << TANK_SKIN_MAX_ID ).str(), ",K63" );
+	CHECK_STR( TankSkin_slotField( TankSkin_alone( TANK_SKIN_MAX_ID ) ).str(), ",K1023" );
 	CHECK( TankSkin_fromSlotField( "K1.3" ) == oneAndThree );
-	CHECK( TankSkin_fromSlotField( "K63" ) == (SkinLoadout)1 << TANK_SKIN_MAX_ID );
-	static const char *const refused[] = { "", "K", "K0", "K64", "K1..3", "K1.", "K1,3", "x", "100", "k1" };
+	CHECK( TankSkin_fromSlotField( "K1023" ) == TankSkin_alone( TANK_SKIN_MAX_ID ) );
+	CHECK( TankSkin_fromSlotField( "KXa" ) == oneAndThree );
+	// a wardrobe of many is written in hexadecimal, never longer than all of it, and comes back whole
+	SkinLoadout old, wardrobe;
+	for( Int id = 1; id <= TANK_SKIN_V6_MAX_ID; ++id )
+		old.set( id );
+	for( Int id = 49; id <= 148; ++id )
+		wardrobe.set( id );
+	CHECK( strncmp( TankSkin_slotField( old ).str(), ",K1.2.3.", 8 ) == 0 );		// v6 reads all of its own
+	CHECK( TankSkin_fromSlotField( TankSkin_slotField( old ).str() + 1 ) == old );
+	CHECK_STR( TankSkin_slotField( wardrobe ).str(), ",KX1ffffffffffffffffffffffffe000000000000" );		// the server's tests write the same
+	const SkinLoadout every = ~TankSkin_alone( 1 ) & ~SkinLoadout( 1 );
+	CHECK_EQ( TankSkin_slotField( every ).getLength(), 3 + ( TANK_SKIN_MAX_ID + 1 ) / 4 );
+	CHECK( TankSkin_fromSlotField( TankSkin_slotField( every ).str() + 1 ) == every );
+	AsciiString tooLong( TankSkin_slotField( every ).str() + 1 );
+	tooLong.concat( "0" );
+	CHECK( TankSkin_fromSlotField( tooLong.str() ) == 0 );
+	static const char *const refused[] = { "", "K", "K0", "K1024", "K1..3", "K1.", "K1,3", "x", "100", "k1", "KX", "KX1", "KXg0", "KXF0", "KX2.4" };
 	for( Int r = 0; r < (Int)ARRAY_SIZE( refused ); ++r )
 		CHECK( TankSkin_fromSlotField( refused[r] ) == 0 );
 	CHECK( TankSkin_fromSlotField( NULL ) == 0 );
@@ -35148,7 +35164,7 @@ TEST(skins_table_dresses_each_unit_once_with_rebuilt_and_retail_sheets)
 
 	CHECK( TankSkin_setLocalLoadout( "1 2 3" ) == all );
 	CHECK( TankSkin_localLoadout() == all );
-	CHECK( TankSkin_setLocalLoadout( "3,99.1" ) == ( ( (SkinLoadout)1 << 1 ) | ( (SkinLoadout)1 << 3 ) ) );
+	CHECK( TankSkin_setLocalLoadout( "3,1099.1" ) == ( ( (SkinLoadout)1 << 1 ) | ( (SkinLoadout)1 << 3 ) ) );
 	CHECK( TankSkin_setLocalLoadout( "40 1" ) == ( ( (SkinLoadout)1 << 40 ) | ( (SkinLoadout)1 << 1 ) ) );	// a newer build's skin rides along
 	// one supporter grade a unit, whichever comes first; both dozers at once
 	CHECK( TankSkin_setLocalLoadout( "7 4 15 10 16 17" ) == ( ( (SkinLoadout)1 << 7 ) | ( (SkinLoadout)1 << 15 )

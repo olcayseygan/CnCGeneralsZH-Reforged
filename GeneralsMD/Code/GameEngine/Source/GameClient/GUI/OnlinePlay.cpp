@@ -704,7 +704,7 @@ static void launchMatched( const PeerResponse &resp )
 		slot->setColor( resp.qmStatus.color[ i ] );
 		slot->setPlayerTemplate( resp.qmStatus.side[ i ] );
 		slot->setNATBehavior( (FirewallHelperClass::FirewallBehaviorType)resp.qmStatus.nat[ i ] );
-		slot->setSkins( resp.qmStatus.skins[ i ] );	// the server's word for every seat, its own included
+		slot->setSkins( resp.qmSkins[ i ] );	// the server's word for every seat, its own included
 		slot->setLocale( "" );
 		slot->setTeamNumber( i / teamSeats );
 		if (i == 0)

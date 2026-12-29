@@ -1151,12 +1151,12 @@ void closeSet(ShowcaseSet &set)
 	DEBUG_LOG(("SHOWCASE: closed, %d prototypes let go (none left means the map's purge took them)\n", (Int)names.size()));
 }
 
-const UnsignedInt64 EVERY_SKIN = ~(UnsignedInt64)0;
+const SkinLoadout EVERY_SKIN = ~SkinLoadout();
 
 /// the skin a loadout puts in that slot of the template's default model, 0 for none
-Int skinWorn(const AsciiString &templateName, UnsignedInt64 skins, TankSkinSlot slot = TANK_SKIN_LOOK)
+Int skinWorn(const AsciiString &templateName, const SkinLoadout &skins, TankSkinSlot slot = TANK_SKIN_LOOK)
 {
-	const ThingTemplate *tmpl = skins ? findBuilt(templateName) : NULL;
+	const ThingTemplate *tmpl = skins.any() ? findBuilt(templateName) : NULL;
 	Int skin = 0;
 	for (Int i = 0; tmpl && skin == 0 && i < tmpl->getDrawModuleInfo().getCount(); ++i)
 	{
@@ -3593,7 +3593,7 @@ Int textureCount()
 
 // W3DDisplay::openUnitStage ===================================================
 //=============================================================================
-Bool W3DDisplay::openUnitStage( const AsciiString &templateName, UnsignedInt64 skins, TankSkinSlot shown )
+Bool W3DDisplay::openUnitStage( const AsciiString &templateName, SkinLoadout skins, TankSkinSlot shown )
 {
 	const Int skin = skinWorn( templateName, skins ), engineSkin = skinWorn( templateName, skins, TANK_SKIN_ENGINE );
 	const Int abilitySkin = skinWorn( templateName, skins, TANK_SKIN_ABILITY );

@@ -402,7 +402,7 @@ static void drawReveal( const OnlineBoard &board, Real landed )
 	if (landed < KEYS_FROM)
 		return;
 	const IRegion2D wear = board.at( LEFT, KEYS_TOP, WEAR_RIGHT, KEYS_FOOT );
-	if (TankSkin_localLoadout() & TankSkin_alone( s_skin.id ))
+	if ((TankSkin_localLoadout() & TankSkin_alone( s_skin.id )).any())
 	{
 		homeMark( board.at( LEFT, KEYS_TOP, LEFT + TICK_WIDE, KEYS_FOOT ), HOME_MARK_YES, UIStyle::ACTIVE, TICK_LARGER );
 		board.words( LEFT + TICK_ROOM, ( KEYS_TOP + KEYS_FOOT ) / 2, TheGameText->fetch( "GUI:UnitEquipped" ), KEY_TEXT, UIStyle::ACTIVE, TRUE,

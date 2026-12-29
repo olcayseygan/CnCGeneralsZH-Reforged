@@ -85,7 +85,7 @@ static UnsignedInt s_changedAt = 0;
 struct SkinsAnswer
 {
 	OnlineSkinsState state;
-	UnsignedInt64 owned;
+	SkinLoadout owned;
 	AsciiString error;
 
 	Bool isSignedOut( void ) const { return error == "signedout"; }

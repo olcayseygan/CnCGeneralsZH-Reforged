@@ -17,7 +17,7 @@
 #include "WW3D2/skinshader.h"
 
 #include <algorithm>
-#include <atomic>
+#include <mutex>
 #include <vector>
 
 namespace
@@ -498,7 +498,10 @@ namespace
 	};
 
 	std::vector<SkinDef> theSkins;
-	std::atomic<SkinLoadout> theLocalLoadout( 0 );		// set by the online session's thread, read by the lobby
+	std::mutex theLocalLoadoutLock;		// set by the online session's thread, read by the lobby
+	SkinLoadout theLocalLoadout;
+	const Int BITS_IN_DIGIT = 4;
+	const Int MOST_DIGITS = ( TANK_SKIN_MAX_ID + 1 ) / BITS_IN_DIGIT;
 
 	SkinDef *findSkin( Int id )
 	{
@@ -518,7 +521,10 @@ namespace
 		return lenA == lenB && strncasecmp( a, b, lenA ) == 0;
 	}
 
-	SkinLoadout bit( Int id ) { return (SkinLoadout)1 << id; }
+	SkinLoadout bit( Int id ) { return SkinLoadout( 1 ) << id; }
+
+	/// how much of the table a loadout has to be held against: none of it for an empty one, most players'
+	size_t skinsFor( const SkinLoadout &loadout ) { return loadout.any() ? theSkins.size() : 0; }
 
 	Bool dressesBuildings( const SkinDef &skin ) { return skin.slot == TANK_SKIN_STEAM || skin.slot == TANK_SKIN_FIRE; }
 }
@@ -721,8 +727,8 @@ const char *TankSkin_replacementParticles( Int id, const AsciiString &particles,
 template <typename Dresses>
 static Int skinWorn( SkinLoadout loadout, Dresses dresses )
 {
-	for( size_t i = 0; loadout != 0 && i < theSkins.size(); ++i )
-		if( ( loadout & bit( theSkins[i].id ) ) && dresses( theSkins[i] ) )
+	for( size_t i = 0, count = skinsFor( loadout ); i < count; ++i )
+		if( loadout[ theSkins[i].id ] && dresses( theSkins[i] ) )
 			return theSkins[i].id;
 	return 0;
 }
@@ -742,10 +748,10 @@ static Int commonEffectWorn( SkinLoadout loadout, const AsciiString &particles )
 void TankSkin_effectsOf( SkinLoadout loadout, const AsciiString &name, std::vector<Int> &ids )
 {
 	ids.clear();
-	for( size_t i = 0; loadout != 0 && i < theSkins.size(); ++i )
+	for( size_t i = 0, count = skinsFor( loadout ); i < count; ++i )
 	{
 		const SkinDef &skin = theSkins[i];
-		if( skin.slot != TANK_SKIN_EFFECT || ( loadout & bit( skin.id ) ) == 0 )
+		if( skin.slot != TANK_SKIN_EFFECT || !loadout[ skin.id ] )
 			continue;
 		if( isListed( skin.weapons, name.str() ) )
 			ids.insert( ids.begin(), skin.id );
@@ -787,8 +793,8 @@ UnsignedInt TankSkin_burnsLit( Int id, const ModelConditionFlags &conditions, Re
 void TankSkin_burningOnAll( SkinLoadout loadout, std::vector<Int> &ids )
 {
 	ids.clear();
-	for( size_t i = 0; loadout != 0 && i < theSkins.size(); ++i )
-		if( ( loadout & bit( theSkins[i].id ) ) && theSkins[i].dressesAll() && theSkins[i].burnsOrGlows() )
+	for( size_t i = 0, count = skinsFor( loadout ); i < count; ++i )
+		if( loadout[ theSkins[i].id ] && theSkins[i].dressesAll() && theSkins[i].burnsOrGlows() )
 			ids.push_back( theSkins[i].id );
 }
 
@@ -810,10 +816,10 @@ const TankSkinCover *TankSkin_coverOn( SkinLoadout loadout, const AsciiString &n
 	Real height, const UpgradeMaskType &completed, UnsignedInt doing )
 {
 	const TankSkinCover *chosen = NULL;
-	for( size_t i = 0; loadout != 0 && i < theSkins.size(); ++i )
+	for( size_t i = 0, count = skinsFor( loadout ); i < count; ++i )
 	{
 		const SkinDef &skin = theSkins[i];
-		if( ( loadout & bit( skin.id ) ) == 0 || skin.covers.empty() || !( skin.weapons.empty() ? isBuilding : isListed( skin.weapons, name.str() ) ) )
+		if( !loadout[ skin.id ] || skin.covers.empty() || !( skin.weapons.empty() ? isBuilding : isListed( skin.weapons, name.str() ) ) )
 			continue;
 		for( size_t j = 0; j < skin.covers.size(); ++j )
 		{
@@ -829,26 +835,26 @@ const TankSkinCover *TankSkin_coverOn( SkinLoadout loadout, const AsciiString &n
 void TankSkin_marksAt( SkinLoadout loadout, TankSkinMarkPlace place, std::vector<const TankSkinMark *> &marks )
 {
 	marks.clear();
-	for( size_t i = 0; loadout != 0 && i < theSkins.size(); ++i )
-		for( size_t j = 0; ( loadout & bit( theSkins[i].id ) ) != 0 && j < theSkins[i].marks.size(); ++j )
+	for( size_t i = 0, count = skinsFor( loadout ); i < count; ++i )
+		for( size_t j = 0; loadout[ theSkins[i].id ] && j < theSkins[i].marks.size(); ++j )
 			if( theSkins[i].marks[j].place == place )
 				marks.push_back( &theSkins[i].marks[j] );
 }
 
 Bool TankSkin_wearsScreen( SkinLoadout loadout, SkinScreenLook look )
 {
-	for( size_t i = 0; loadout != 0 && i < theSkins.size(); ++i )
-		if( theSkins[i].screen == look && ( loadout & bit( theSkins[i].id ) ) != 0 )
+	for( size_t i = 0, count = skinsFor( loadout ); i < count; ++i )
+		if( theSkins[i].screen == look && loadout[ theSkins[i].id ] )
 			return TRUE;
 	return FALSE;
 }
 
 Bool TankSkin_holdsBack( SkinLoadout loadout, const AsciiString &name, const AsciiString &wreck, Real &seconds )
 {
-	for( size_t i = 0; loadout != 0 && i < theSkins.size(); ++i )
+	for( size_t i = 0, count = skinsFor( loadout ); i < count; ++i )
 	{
 		const SkinDef &skin = theSkins[i];
-		if( ( loadout & bit( skin.id ) ) == 0 || !( skin.weapons.empty() || isListed( skin.weapons, name.str() ) ) )
+		if( !loadout[ skin.id ] || !( skin.weapons.empty() || isListed( skin.weapons, name.str() ) ) )
 			continue;
 		for( size_t j = 0; j < skin.wrecks.size(); ++j )
 			if( isListed( skin.wrecks[j].names, wreck.str() ) )
@@ -862,10 +868,10 @@ Bool TankSkin_holdsBack( SkinLoadout loadout, const AsciiString &name, const Asc
 
 TankSkinFall TankSkin_fallOf( SkinLoadout loadout, const AsciiString &name )
 {
-	for( size_t i = 0; loadout != 0 && i < theSkins.size(); ++i )
+	for( size_t i = 0, count = skinsFor( loadout ); i < count; ++i )
 	{
 		const SkinDef &skin = theSkins[i];
-		if( ( loadout & bit( skin.id ) ) != 0 && skin.fall != TANK_SKIN_FALLS_PLAINLY && ( skin.weapons.empty() || isListed( skin.weapons, name.str() ) ) )
+		if( loadout[ skin.id ] && skin.fall != TANK_SKIN_FALLS_PLAINLY && ( skin.weapons.empty() || isListed( skin.weapons, name.str() ) ) )
 			return (TankSkinFall)skin.fall;
 	}
 	return TANK_SKIN_FALLS_PLAINLY;
@@ -1000,12 +1006,10 @@ TankSkinSlot TankSkin_slot( Int id )
 void TankSkin_ofUnit( const AsciiString &unit, TankSkinSlot slot, std::vector<Int> &ids )
 {
 	ids.clear();
-	for( Int id = 1; id <= TANK_SKIN_MAX_ID; ++id )
-	{
-		const SkinDef *skin = findSkin( id );
-		if( skin && skin->slot == slot && skin->unit.compareNoCase( unit ) == 0 )
-			ids.push_back( id );
-	}
+	for( size_t i = 0; i < theSkins.size(); ++i )
+		if( theSkins[i].slot == slot && theSkins[i].unit.compareNoCase( unit ) == 0 )
+			ids.push_back( theSkins[i].id );
+	std::sort( ids.begin(), ids.end() );
 }
 
 Int TankSkin_worn( SkinLoadout loadout, const AsciiString &unit, TankSkinSlot slot )
@@ -1013,7 +1017,7 @@ Int TankSkin_worn( SkinLoadout loadout, const AsciiString &unit, TankSkinSlot sl
 	std::vector<Int> ids;
 	TankSkin_ofUnit( unit, slot, ids );
 	for( size_t i = 0; i < ids.size(); ++i )
-		if( loadout & bit( ids[i] ) )
+		if( loadout[ ids[i] ] )
 			return ids[i];
 	return 0;
 }
@@ -1038,7 +1042,7 @@ Int TankSkin_forModel( SkinLoadout loadout, const char *modelName, TankSkinSlot 
 		return 0;
 	for( Int id = 1; id <= TANK_SKIN_MAX_ID; ++id )
 	{
-		if( ( loadout & bit( id ) ) == 0 )
+		if( !loadout[ id ] )
 			continue;
 		const SkinDef *skin = findSkin( id );
 		if( skin == NULL )
@@ -1077,25 +1081,58 @@ const char *TankSkin_replacementModel( Int id, const char *modelName )
 	return NULL;
 }
 
+static AsciiString wideSlotField( const SkinLoadout &loadout )
+{
+	AsciiString field = ",KX";
+	Bool isLeading = TRUE;
+	for( Int digit = MOST_DIGITS - 1; digit >= 0; --digit )
+	{
+		Int value = 0;
+		for( Int bitOfDigit = BITS_IN_DIGIT - 1; bitOfDigit >= 0; --bitOfDigit )
+			value = value * 2 + loadout[ digit * BITS_IN_DIGIT + bitOfDigit ];
+		isLeading = isLeading && value == 0;
+		if( !isLeading )
+			field.concat( "0123456789abcdef"[ value ] );
+	}
+	return field;
+}
+
+static SkinLoadout fromWideDigits( const char *digits )
+{
+	const size_t count = strlen( digits );
+	if( count == 0 || count > (size_t)MOST_DIGITS || strspn( digits, "0123456789abcdef" ) != count )
+		return 0;
+	SkinLoadout loadout;
+	for( const char *digit = digits; *digit; ++digit )
+		loadout = loadout << BITS_IN_DIGIT | SkinLoadout( *digit <= '9' ? *digit - '0' : *digit - 'a' + 10 );
+	return loadout[ 0 ] ? 0 : loadout;		// no skin has id 0
+}
+
 AsciiString TankSkin_slotField( SkinLoadout loadout )
 {
+	if( loadout.none() )
+		return AsciiString::TheEmptyString;
 	AsciiString field;
 	for( Int id = 1; id <= TANK_SKIN_MAX_ID; ++id )
 	{
-		if( ( loadout & bit( id ) ) == 0 )
+		if( !loadout[ id ] )
 			continue;
 		AsciiString one;
 		one.format( field.isEmpty() ? ",K%d" : ".%d", id );
 		field.concat( one );
 	}
-	return field;
+	const AsciiString wide = wideSlotField( loadout );
+	const Bool isForAnyBuild = ( loadout >> ( TANK_SKIN_V6_MAX_ID + 1 ) ).none();
+	return isForAnyBuild || field.getLength() <= wide.getLength() ? field : wide;
 }
 
 SkinLoadout TankSkin_fromSlotField( const char *field )
 {
 	if( field == NULL || field[0] != 'K' )
 		return 0;
-	SkinLoadout loadout = 0;
+	if( field[1] == 'X' )
+		return fromWideDigits( field + 2 );
+	SkinLoadout loadout;
 	const char *p = field + 1;
 	while( *p )
 	{
@@ -1111,7 +1148,7 @@ SkinLoadout TankSkin_fromSlotField( const char *field )
 
 SkinLoadout TankSkin_setLocalLoadout( const char *ids )
 {
-	SkinLoadout kept = 0;
+	SkinLoadout kept;
 	const char *p = ids ? ids : "";
 	while( *p )
 	{
@@ -1131,12 +1168,14 @@ SkinLoadout TankSkin_setLocalLoadout( const char *ids )
 			continue;
 		kept |= bit( (Int)id );
 	}
-	theLocalLoadout.store( kept );
+	const std::lock_guard<std::mutex> lock( theLocalLoadoutLock );
+	theLocalLoadout = kept;
 	return kept;
 }
 
 SkinLoadout TankSkin_localLoadout( void )
 {
+	const std::lock_guard<std::mutex> lock( theLocalLoadoutLock );
 	return theLocalLoadout;
 }
 

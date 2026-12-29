@@ -11,6 +11,7 @@
 #ifndef __TANKSKIN_H__
 #define __TANKSKIN_H__
 
+#include <bitset>
 #include <vector>
 
 #include "Lib/BaseType.h"
@@ -23,10 +24,12 @@
 
 class Object;
 
+/** The online server's MAX_SKIN_ID too, and what our hello says as skinMax: a server gives a build only the ids it can read.
+	* Builds to v6 read 63 of them, dotted, and nothing at all of a slot field with an id past that. */
+// ponytail: owned and worn ids go as plain numbers in one ONLINE_MAX_LINE; a table past this needs them shorter first
+enum { TANK_SKIN_V6_MAX_ID = 63, TANK_SKIN_MAX_ID = 1023 };
 /// A loadout: bit n set for skin id n.
-// ponytail: ids 1 to 63 fit; a 64th skin needs a list in its place, in the slot field as well.
-typedef UnsignedInt64 SkinLoadout;
-enum { TANK_SKIN_MAX_ID = 63 };
+typedef std::bitset<TANK_SKIN_MAX_ID + 1> SkinLoadout;
 
 /** What a skin changes on its unit, the INI's Slot; a unit wears one skin in each.  Steam and Fire are buildings',
 	* Effect is what the unit shoots, lights, leaves behind it and goes up in. */
@@ -55,9 +58,10 @@ const char *TankSkin_replacementSheet( Int id, const char *sheet, const char *mo
 	* same skeleton and has the same parts; the unit's bones are always read off its own model. */
 const char *TankSkin_replacementModel( Int id, const char *modelName );
 
-/// ",K1.2.3" for a loadout, nothing for an empty one; the dots keep it short for the LAN packet
+/** ",K1.2.3" for a loadout, nothing for an empty one.  With an id past v6's in it, ",KX" and the whole of it in hexadecimal
+	* where that is shorter: a hundred dotted ids a seat would not fit the server's options string. */
 AsciiString TankSkin_slotField( SkinLoadout loadout );
-/// back from "K1.2.3"; NULL, empty, anything else and ids past TANK_SKIN_MAX_ID read as nothing
+/// back from either; NULL, empty, anything else and ids past TANK_SKIN_MAX_ID read as nothing
 SkinLoadout TankSkin_fromSlotField( const char *field );
 
 /** The one way in for this player's own loadout, the ids his zerohour.gg account wears, which the

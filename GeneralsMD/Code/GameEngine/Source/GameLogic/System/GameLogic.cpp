@@ -319,6 +319,7 @@ GameLogic::GameLogic( void )
 	m_autoTunneling = TRUE;
 	m_unitRepeat = TRUE;
 	m_lateIncomeCap = FALSE;
+	m_cheatsAllowed = FALSE;
 	m_supplyRegrow = TRUE;
 	m_loadedRandomPending = FALSE;
 	m_loadedSleepyPending = FALSE;
@@ -589,6 +590,7 @@ void GameLogic::reset( void )
 	m_autoTunneling = TRUE;	// the same
 	m_unitRepeat = TRUE;	// the same
 	m_lateIncomeCap = FALSE;	// the same
+	m_cheatsAllowed = FALSE;	// the same
 	DayNight_resetPicture();	// the shadow's darkness back; the next map keeps its own light
 
 	// a load that failed part way must not hand its stream or heap order to the next one
@@ -1868,6 +1870,8 @@ void GameLogic::startNewGame( Bool loadingSaveGame )
       m_unitRepeat = TheGameInfo->getUnitRepeat();
       // the host's box; -lateincomecap reaches it the same way
       m_lateIncomeCap = TheGameInfo->getLateIncomeCap();
+      // the host's box; -cheats reaches it as every copy's own string in a -netgame
+      m_cheatsAllowed = TheGameInfo->getCheats();
     }
     else
     {
@@ -1886,6 +1890,7 @@ void GameLogic::startNewGame( Bool loadingSaveGame )
       m_autoTunneling = TRUE;
       m_unitRepeat = TRUE;
       m_lateIncomeCap = FALSE;
+      m_cheatsAllowed = FALSE;
     }
 
     /* Pro Rules hold in the modes people play each other in, when the lobby's check box is ticked,
@@ -7969,13 +7974,14 @@ void GameLogic::prepareLogicForObjectLoad( void )
 	* 33: xfer m_autoTunneling and m_unitRepeat
 	* 34: xfer m_lateIncomeCap
 	* 35: xfer m_openingHold
+	* 36: xfer m_cheatsAllowed
 	*/
 // ------------------------------------------------------------------------------------------------
 void GameLogic::xfer( Xfer *xfer )
 {
 
 	// version
-	const XferVersion currentVersion = 35;
+	const XferVersion currentVersion = 36;
 	XferVersion version = currentVersion;
 	xfer->xferVersion( &version, currentVersion );
 
@@ -8562,6 +8568,11 @@ void GameLogic::xfer( Xfer *xfer )
   const Bool playsOn = TheNetwork || ( TheRecorder && TheRecorder->getMode() == RECORDERMODETYPE_PLAYBACK );
   if ( xfer->getXferMode() == XFER_LOAD && ( version < 35 || !playsOn ) )
     m_openingHold = 0;
+
+  if ( version >= 36 )
+    xfer->xferBool( &m_cheatsAllowed );
+  else if ( xfer->getXferMode() == XFER_LOAD )
+    m_cheatsAllowed = FALSE;
 
 }  // end xfer
 

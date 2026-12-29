@@ -1179,6 +1179,8 @@ static const RoomRuleRow theRoomRules[ ROOM_RULES ] =
 		[]( GameInfo *game, Int on ) { game->setUnitRepeat( on ); } },
 	{ "GUI:ProRules", TRUE, []( const GameInfo *game ) { return (Int)game->getProRules(); },
 		[]( GameInfo *game, Int on ) { game->setProRules( on ); } },
+	{ "GUI:CheatPanelTitle", TRUE, []( const GameInfo *game ) { return (Int)game->getCheats(); },
+		[]( GameInfo *game, Int on ) { game->setCheats( on ); } },
 	{ "GUI:LimitArmies", TRUE, []( const GameInfo *game ) { return (Int)game->oldFactionsOnly(); }, NULL },
 	{ "GUI:UseStats", TRUE, []( const GameInfo *game ) { return game->getUseStats(); }, NULL },
 	{ "GUI:ExtremeAI", TRUE, []( const GameInfo *game ) { return (Int)game->getExtremeAI(); },
@@ -1352,26 +1354,27 @@ std::vector<Int> RoomRuleChoices( const GameInfo *game, RoomRule rule )
 	return choices;
 }
 
+/// the cheats among them: a skirmish has the trainer without asking anybody
 static Bool isRuleForPeople( RoomRule rule )
 {
-	return rule == ROOM_RULE_PEACE || rule == ROOM_RULE_PRO || rule == ROOM_RULE_ORIGINAL_ARMIES || rule == ROOM_RULE_STATS;
+	return rule == ROOM_RULE_PEACE || rule == ROOM_RULE_PRO || rule == ROOM_RULE_CHEATS || rule == ROOM_RULE_ORIGINAL_ARMIES || rule == ROOM_RULE_STATS;
 }
 
 static std::vector<RoomRule> networkRulesOfMode( const GameInfo *game )
 {
 	if (IsDirectStrikeMap( game->getMap() ))
-		return { ROOM_RULE_SPEED, ROOM_RULE_TEAM_SIZE, ROOM_RULE_MIXED };
+		return { ROOM_RULE_SPEED, ROOM_RULE_TEAM_SIZE, ROOM_RULE_MIXED, ROOM_RULE_CHEATS };
 	if (IsAodMap( game->getMap() ))
-		return { ROOM_RULE_SPEED, ROOM_RULE_AOD_LEVEL, ROOM_RULE_STATS, ROOM_RULE_ORIGINAL_ARMIES };
+		return { ROOM_RULE_SPEED, ROOM_RULE_AOD_LEVEL, ROOM_RULE_CHEATS, ROOM_RULE_STATS, ROOM_RULE_ORIGINAL_ARMIES };
 	if (IsApocalypseMap( game->getMap() ))
-		return { ROOM_RULE_SPEED, ROOM_RULE_CASH, ROOM_RULE_SUPERWEAPONS, ROOM_RULE_INCOME, ROOM_RULE_STATS, ROOM_RULE_ORIGINAL_ARMIES };
+		return { ROOM_RULE_SPEED, ROOM_RULE_CASH, ROOM_RULE_SUPERWEAPONS, ROOM_RULE_INCOME, ROOM_RULE_CHEATS, ROOM_RULE_STATS, ROOM_RULE_ORIGINAL_ARMIES };
 	// a Deathmatch pins the rules the hill pins (FitDeathmatchRoom), so it shows the same ones
 	if (IsKothMap( game->getMap() ) || game->getDeathmatchTarget() > 0)
 		return { ROOM_RULE_SPEED, ROOM_RULE_CASH, ROOM_RULE_POINTS, ROOM_RULE_MINUTES, ROOM_RULE_SUPERWEAPONS, ROOM_RULE_INCOME,
-			ROOM_RULE_UNITS, ROOM_RULE_TUNNELING, ROOM_RULE_REPEAT, ROOM_RULE_EXTREME_AI };
+			ROOM_RULE_UNITS, ROOM_RULE_TUNNELING, ROOM_RULE_REPEAT, ROOM_RULE_CHEATS, ROOM_RULE_EXTREME_AI };
 	return { ROOM_RULE_CASH, ROOM_RULE_INCOME, ROOM_RULE_PILE, ROOM_RULE_TECH, ROOM_RULE_REGROW, ROOM_RULE_LATE_INCOME, ROOM_RULE_DAY_NIGHT, ROOM_RULE_SPEED,
 		ROOM_RULE_SUPERWEAPONS, ROOM_RULE_PEACE, ROOM_RULE_UNITS, ROOM_RULE_TUNNELING, ROOM_RULE_REPEAT, ROOM_RULE_PRO,
-		ROOM_RULE_ORIGINAL_ARMIES, ROOM_RULE_STATS,
+		ROOM_RULE_CHEATS, ROOM_RULE_ORIGINAL_ARMIES, ROOM_RULE_STATS,
 		ROOM_RULE_EXTREME_AI, ROOM_RULE_SURRENDER, ROOM_RULE_FEARLESS };
 }
 
@@ -1407,7 +1410,7 @@ static std::vector< std::pair<RoomRule, Int> > roomPresetValues( const GameInfo 
 	std::vector< std::pair<RoomRule, Int> > values = { { ROOM_RULE_SPEED, RETAIL_GAME_SPEED_PERCENT }, { ROOM_RULE_CASH, row.cash }, { ROOM_RULE_SUPERWEAPONS, row.superweapons },
 		{ ROOM_RULE_PEACE, row.peace }, { ROOM_RULE_PRO, row.pro }, { ROOM_RULE_DAY_NIGHT, row.dayNight }, { ROOM_RULE_PILE, 0 },
 		{ ROOM_RULE_TECH, 0 }, { ROOM_RULE_INCOME, INCOME_SHARING_OFF }, { ROOM_RULE_UNITS, UNIT_LIMIT_OFF }, { ROOM_RULE_REGROW, TRUE },
-		{ ROOM_RULE_LATE_INCOME, FALSE }, { ROOM_RULE_TUNNELING, TRUE }, { ROOM_RULE_REPEAT, TRUE },
+		{ ROOM_RULE_LATE_INCOME, FALSE }, { ROOM_RULE_CHEATS, FALSE }, { ROOM_RULE_TUNNELING, TRUE }, { ROOM_RULE_REPEAT, TRUE },
 		{ ROOM_RULE_EXTREME_AI, FALSE }, { ROOM_RULE_SURRENDER, TRUE }, { ROOM_RULE_FEARLESS, FALSE } };
 	if (isSkirmishRoom( game ))
 		values.erase( std::remove_if( values.begin(), values.end(),
@@ -7765,6 +7768,7 @@ void LobbyChangeLog::diffAndUpdate( const GameInfo *game, std::vector<UnicodeStr
 	const Bool curAutoTunneling = game->getAutoTunneling();
 	const Bool curUnitRepeat = game->getUnitRepeat();
 	const Bool curLateIncomeCap = game->getLateIncomeCap();
+	const Bool curCheats = game->getCheats();
 	const Bool curCaptain = game->getCaptain();
 	const Bool curSmallMap = game->getSmallMap();
 	const Bool curDSMixed = game->getDirectStrikeMixed();
@@ -7875,6 +7879,11 @@ void LobbyChangeLog::diffAndUpdate( const GameInfo *game, std::vector<UnicodeStr
 		if (curLateIncomeCap != m_lateIncomeCap)
 		{
 			line.format( TheGameText->fetch( "GUI:LobbyChangeToggle" ), TheGameText->fetch( "GUI:LateIncomeCap" ).str(), (curLateIncomeCap ? onStr : offStr).str() );
+			outLines.push_back( line );
+		}
+		if (curCheats != m_cheats)
+		{
+			line.format( TheGameText->fetch( "GUI:LobbyChangeToggle" ), TheGameText->fetch( "GUI:CheatPanelTitle" ).str(), (curCheats ? onStr : offStr).str() );
 			outLines.push_back( line );
 		}
 		if (curCaptain != m_captain)
@@ -8012,6 +8021,7 @@ void LobbyChangeLog::diffAndUpdate( const GameInfo *game, std::vector<UnicodeStr
 	m_autoTunneling = curAutoTunneling;
 	m_unitRepeat = curUnitRepeat;
 	m_lateIncomeCap = curLateIncomeCap;
+	m_cheats = curCheats;
 	m_captain = curCaptain;
 	m_smallMap = curSmallMap;
 	m_directStrikeMixed = curDSMixed;

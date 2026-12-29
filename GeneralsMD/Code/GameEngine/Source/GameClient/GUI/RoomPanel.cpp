@@ -734,10 +734,10 @@ static UnicodeString ruleWords( RoomRule rule )
 	return RoomRuleWords( rule, RoomRuleValue( s_facts.game, rule ) );
 }
 
-/// the rules in two lines: what is played for and how fast, then what sets this room apart most
-static void ruleLines( UnicodeString &first, UnicodeString &second )
+static const WideChar *const DOT = u" \u00B7 ";
+
+static void modeRuleLines( UnicodeString &first, UnicodeString &second )
 {
-	static const WideChar *const DOT = u" \u00B7 ";
 	const GameInfo *game = s_facts.game;
 	const AsciiString map = game->getMap();
 	if (isDirectStrike())
@@ -761,6 +761,16 @@ static void ruleLines( UnicodeString &first, UnicodeString &second )
 		second = TheGameText->fetch( game->getSuperweaponRestriction() == SUPERWEAPONS_NONE ? "GUI:SuperweaponsNone" : "GUI:SuperweaponsLimit" );
 	else
 		second = TheGameText->fetch( game->getProRules() ? "GUI:ProRules" : "GUI:SuperweaponsAllow" );
+}
+
+/// the rules in two lines: what is played for and how fast, then what sets this room apart most, cheats before all
+static void ruleLines( UnicodeString &first, UnicodeString &second )
+{
+	modeRuleLines( first, second );
+	if (!s_facts.game->getCheats())
+		return;
+	const UnicodeString cheats = TheGameText->fetch( "GUI:CheatPanelTitle" );
+	second = second.isEmpty() ? cheats : joined( cheats, DOT, second );
 }
 
 static void pressPlayers( Int )

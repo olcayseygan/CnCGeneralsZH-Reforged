@@ -65,6 +65,7 @@
 #include "Common/Player.h"
 #include "Common/PlayerList.h"
 #include "GameLogic/Object.h"
+#include "GameLogic/TerrainLogic.h"
 #include "GameLogic/WeaponSet.h"
 #include "GameLogic/FPUControl.h"
 #include "GameLogic/Module/AIUpdate.h"
@@ -5392,6 +5393,15 @@ void W3DModelDraw::moveRenderObject()
 }
 
 //-------------------------------------------------------------------------------------------------
+Bool W3DModelDraw::isWading() const
+{
+	const Object *obj = getDrawable()->getObject();
+	const Coord3D *pos = getDrawable()->getPosition();
+	return TheTerrainLogic->getWadeDepth() > 0.0f && obj != NULL && obj->getLayer() == LAYER_GROUND
+		&& TheTerrainLogic->isUnderwater( pos->x, pos->y );
+}
+
+//-------------------------------------------------------------------------------------------------
 Bool W3DModelDraw::leavesNothingBehind() const
 {
 	const Drawable *draw = getDrawable();
@@ -5440,7 +5450,7 @@ void W3DModelDraw::reactToTransformChange( const Matrix3D* oldMtx,
 			// asked only on seats that see the tank, and from the tick's flush as often as from the draw:
 			// the height is measured, never stored in the logic object (Thing::CachePeek)
 			Thing::CachePeek trackReadLeavesNoCache;
-			if (obj && obj->isSignificantlyAboveTerrain())
+			if (obj->isSignificantlyAboveTerrain() || isWading())
 			{
 				m_trackRenderObject->setAirborne();
 			}

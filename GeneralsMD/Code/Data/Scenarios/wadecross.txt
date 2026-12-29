@@ -1,37 +1,34 @@
 # Shallow water a map opens with its wadeDepth key (TerrainLogic::isTooDeepToWade).
 #
-# The map is Flash Effect with wadeDepth 4 added. Its inland channels are 3 deep, so foot, tracks and
-# the two units that already travel on water all stand in the channel at 2175,1900 and then cross it.
-# On the map as shipped nothing but the amphibious pair reaches the channel's middle.
+# The map is a copy of Flash Effect with wadeDepth 4 added and the author's cliff bits taken off the
+# flat ground in and beside the water: the key opens water, never a cell painted impassable, and most
+# shipped maps paint their shallows. Its inland channels are 3 deep, so foot, tracks and the amphibious
+# transport stand in the channel at 2175,1900 and then cross it. On the map as shipped only the
+# transport reaches the channel's middle.
 #
 #   generals.exe -headless -quickstart -noshellmap -observer -multiInstance -noFPSLimit
 #     -map <the map> -autoskirmish 2 -takeover -seed 3 -maxframes 1800
 #     -scenario wadecross -logPrefix wade_
 #
-# then grep the log for HEADLESS ARRIVE and HEADLESS TALLY. The dozer's order is for a spot in the
-# water and has to be refused.
+# then grep the log for HEADLESS ARRIVE and HEADLESS EXPECT. The power plant is for a spot in the
+# water and has to be refused with LBC_RESTRICTED_TERRAIN.
 
-30    spawn      0  AmericaInfantryRanger     8  1900 1900  20
-30    spawn      0  AmericaTankCrusader       6  1850 1980  40
-30    spawn      0  AmphibiousTransport       2  1850 1780  60
-30    spawn      0  AmericaVehicleSpyDrone    2  1900 1720  30
-30    spawn      0  AmericaVehicleDozer       1  1950 2050
-60    move       0  AmericaInfantryRanger        2175 1900
-60    move       0  AmericaTankCrusader          2175 1900
-60    move       0  AmphibiousTransport          2175 1900
-60    move       0  AmericaVehicleSpyDrone       2175 1900
-60    construct  0  AmericaPowerPlant            2175 1900
-60    arrive     0  AmericaInfantryRanger        2175 1900  60
-60    arrive     0  AmericaTankCrusader          2175 1900  110
-60    arrive     0  AmphibiousTransport          2175 1900  110
-60    arrive     0  AmericaVehicleSpyDrone       2175 1900  110
-900   move       0  AmericaInfantryRanger        2450 1850
-900   move       0  AmericaTankCrusader          2450 1850
-900   move       0  AmphibiousTransport          2450 1850
-900   move       0  AmericaVehicleSpyDrone       2450 1850
-900   arrive     0  AmericaInfantryRanger        2450 1850  120
-900   arrive     0  AmericaTankCrusader          2450 1850  160
-900   arrive     0  AmphibiousTransport          2450 1850  160
-900   arrive     0  AmericaVehicleSpyDrone       2450 1850  160
-1700  tally      0  AmericaInfantryRanger     8
-1700  tally      0  AmericaTankCrusader       6
+30    spawn   0  AmericaInfantryRanger     8  1900 1900  20
+30    spawn   0  AmericaTankCrusader       6  1850 1980  40
+30    spawn   0  AmphibiousTransport       2  1850 1780  60
+30    spawn   0  AmericaPowerPlant         1  2175 1900
+60    move    0  AmericaInfantryRanger        2175 1900
+60    move    0  AmericaTankCrusader          2175 1900
+60    move    0  AmphibiousTransport          2175 1900
+60    arrive  0  AmericaInfantryRanger        2175 1900  60
+60    arrive  0  AmericaTankCrusader          2175 1900  110
+60    arrive  0  AmphibiousTransport          2175 1900  110
+900   move    0  AmericaInfantryRanger        2450 1850
+900   move    0  AmericaTankCrusader          2450 1850
+900   move    0  AmphibiousTransport          2450 1850
+900   arrive  0  AmericaInfantryRanger        2450 1850  120
+900   arrive  0  AmericaTankCrusader          2450 1850  160
+900   arrive  0  AmphibiousTransport          2450 1850  160
+1700  tally   0  AmericaInfantryRanger     8
+1700  tally   0  AmericaTankCrusader       6
+1700  tally   0  AmericaPowerPlant         0

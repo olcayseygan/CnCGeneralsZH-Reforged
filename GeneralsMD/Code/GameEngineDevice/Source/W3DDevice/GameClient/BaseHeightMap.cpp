@@ -258,6 +258,8 @@ void BaseHeightMapRenderObjClass::drawCraters(void)
 	// made with the map's first frame and not at its first big blast, which has enough to draw
 	if (!m_craterTexture) {
 		m_craterTexture = NEW CraterTextureClass;
+	} else if (m_craters.empty()) {
+		return;
 	}
 	Vector3 sun(-TheGlobalData->m_terrainLightPos[0].x, -TheGlobalData->m_terrainLightPos[0].y, -TheGlobalData->m_terrainLightPos[0].z);
 	if (sun.Length2() <= 0.0f) {
@@ -298,16 +300,15 @@ void BaseHeightMapRenderObjClass::drawCraters(void)
 			if (crater.radius <= 0.0f) {
 				continue;	// a bigger one dug over it
 			}
-			// ponytail: one 16-bit pair holds about 55 craters of radius 12 but only 5 of a nuke's 53 on the
+			// ponytail: one 16-bit pair holds about 30 craters of radius 16 but only 5 of a nuke's 53 on the
 			// subdivided ground, so the second half of it goes to craters already paling.  A second pair (as
 			// the scorches have) if a match with many superweapons loses too many.
 			const Real room = 2.0f * (1.0f - (Real)m_craterIndices / MAX_SCORCH_INDEX);
 			const Real strength = min(GroundMarks::craterStrength(i), room);
 			const Int diffuse = (REAL_TO_INT(255.0f * strength) << 24) | 0x00FFFFFF;
-			// which shape and how far turned by where it is, so a spot always looks the same
+			// which shape by where it is, so a spot always looks the same
 			const UnsignedInt spot = GroundMarks::craterSpotHash(crater.x, crater.y);
 			const Int shape = (Int)(spot % GroundMarks::CRATER_VARIANTS);
-			const Real turn = (Real)((spot >> 8) & 1023) * (2.0f * PI / 1024.0f);
 			// in uv before the divide a disc is one unit; its slot starts (SLOT - DISC)/2 texels before it
 			const Int slotsPerRow = GroundMarks::CRATER_TEXTURE_SIDE / GroundMarks::CRATER_SLOT_SIDE;
 			const Real disc = (Real)GroundMarks::CRATER_DISC_SIDE;
@@ -318,8 +319,7 @@ void BaseHeightMapRenderObjClass::drawCraters(void)
 			const Real drawRadius = crater.radius * GroundMarks::CRATER_DRAW_SCALE * (0.85f + 0.3f * GroundMarks::craterUnit(spot >> 20));
 			// one that finds no room is left out, and smaller ones after it still go in
 			writeGroundDisc(vb, ib, m_craterVertices, m_craterIndices, Vector3(crater.x, crater.y, 0.0f),
-				drawRadius, uOffset, vOffset, GroundMarks::CRATER_TEXTURE_SIDE / disc,
-				diffuse, (Real)cos(turn), (Real)sin(turn));
+				drawRadius, uOffset, vOffset, GroundMarks::CRATER_TEXTURE_SIDE / disc, diffuse);
 		}
 		// drawn the other way round, so a fresh crater's earth lies on an old one's and never under it
 		std::reverse(firstTriangle, (Triangle *)ib);
@@ -2223,8 +2223,7 @@ void BaseHeightMapRenderObjClass::updateScorches(void)
 // BaseHeightMapRenderObjClass::writeGroundDisc
 //=============================================================================
 Int BaseHeightMapRenderObjClass::writeGroundDisc(VertexFormatXYZDUV1 *&curVb, UnsignedShort *&curIb, Int &bufferVertices, Int &bufferIndices,
-	const Vector3 &loc, Real radius, Real uOffset, Real vOffset, Real uvDivisor, Int vertexDiffuse,
-	Real turnCos, Real turnSin)
+	const Vector3 &loc, Real radius, Real uOffset, Real vOffset, Real uvDivisor, Int vertexDiffuse)
 {
 		Real amtToFloat = 0;
 		amtToFloat = MAP_HEIGHT_SCALE/10;
@@ -2269,11 +2268,8 @@ Int BaseHeightMapRenderObjClass::writeGroundDisc(VertexFormatXYZDUV1 *&curVb, Un
 				theZ = amtToFloat+drawnHalfZ(x2, y2);
 				Real X = (x2 - 2*border)*(0.5f*MAP_XY_FACTOR);
 				Real Y = (y2 - 2*border)*(0.5f*MAP_XY_FACTOR);
-				// unturned (1, 0) these are the scorches' old sums exactly: 1*d - 0*e is d
-				const Real d = (X - loc.X)/(2*radius);
-				const Real e = (Y - loc.Y)/(2*radius);
-				curVb->u1 = (uOffset + 0.5f + (turnCos*d - turnSin*e)) / uvDivisor;
-				curVb->v1 = (vOffset + 0.5f + (turnSin*d + turnCos*e)) / uvDivisor;
+				curVb->u1 = (uOffset + 0.5f + (X - loc.X)/(2*radius)) / uvDivisor;
+				curVb->v1 = (vOffset + 0.5f + (Y - loc.Y)/(2*radius)) / uvDivisor;
 				curVb->x = X;
 				curVb->y = Y;
 				curVb->z = theZ;

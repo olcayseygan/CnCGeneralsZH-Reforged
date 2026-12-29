@@ -89,8 +89,9 @@ TEST(a_bomb_digs_over_a_missiles_crater_and_not_the_other_way)
 TEST(a_tank_shell_digs_nothing_and_a_big_blast_digs_a_hole_and_not_a_pit)
 {
 	CHECK_EQ(craterRadius(0.0f), 0.0f);
-	CHECK_EQ(craterRadius(10.0f), 0.0f);
-	CHECK_NEAR(craterRadius(12.0f), 10.4f, 0.1f);
+	CHECK_EQ(craterRadius(15.0f), 0.0f);	// a tank shell and a jet's missile
+	CHECK_EQ(craterRadius(18.0f), 0.0f);	// a tank blowing up
+	CHECK_NEAR(craterRadius(30.0f), 16.4f, 0.1f);
 	CHECK_NEAR(craterRadius(250.0f), 47.4f, 0.1f);
 }
 
@@ -120,7 +121,7 @@ TEST(the_crater_picture_is_lit_earth_in_the_bowl_and_nothing_at_its_rim)
 			farWall += (float)((craterTexel(craterEarth(-r, 0.0f, shape), s, 0.0f, s) >> 16) & 255);
 		}
 		CHECK(farWall > 1.3f * nearWall);
-		// no texel of a disc's border holds any earth: the slot past it is empty too, and the turned grid reads there
+		// no texel of a disc's border holds any earth: the slot past it is empty too, and the grid reads there
 		const int side = CRATER_DISC_SIDE;
 		const float edge = 2.0f * (side - 0.5f) / side - 1.0f;
 		for (int i = 0; i < side; ++i) {
@@ -162,15 +163,14 @@ TEST(each_crater_shape_is_lumpy_and_its_own)
 	CHECK_NE(craterSpotHash(1660.0f, 3800.0f), craterSpotHash(1660.0f, 3540.0f));
 }
 
-TEST(a_turned_crater_grid_never_reaches_the_next_slots_rim)
+TEST(a_crater_grid_never_reaches_the_next_slots_rim)
 {
-	// the smallest crater (drawn at its smallest size) on a grid overhanging 9.99 units each way, turned 45
-	// degrees: its corner in discs from the middle, against the next slot's middle less that shape's 0.97
-	// half-disc rim
-	const float drawn = craterRadius(12.0f) * CRATER_DRAW_SCALE * 0.85f;
-	const float corner = (drawn + 9.99f) / (2.0f * drawn) * 1.41421356f;
+	// the smallest crater (drawn at its smallest size) on a grid overhanging 9.99 units each way: its edge in
+	// discs from the middle, against the next slot's middle less that shape's 0.97 half-disc rim
+	const float drawn = craterRadius(30.0f) * CRATER_DRAW_SCALE * 0.85f;
+	const float edge = (drawn + 9.99f) / (2.0f * drawn);
 	const float nextRim = (float)CRATER_SLOT_SIDE / CRATER_DISC_SIDE - 0.5f * 0.97f;
-	CHECK(corner < nextRim);
+	CHECK(edge < nextRim);
 }
 
 TEST(a_ring_of_spent_marks_says_so)

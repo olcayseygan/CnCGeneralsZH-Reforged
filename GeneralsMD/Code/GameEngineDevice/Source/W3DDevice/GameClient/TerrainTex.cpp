@@ -53,6 +53,7 @@
 #include "Lib/Clock.h"
 #include "ffactory.h"
 #include "Common/Debug.h"
+#include "Common/JobSystem.h"
 #include "W3DDevice/GameClient/CloudShadowBake.h"
 #include "W3DDevice/GameClient/GroundMarks.h"
 #include "WW3D2/surfaceclass.h"
@@ -1481,23 +1482,26 @@ void ScorchTextureClass::Apply(unsigned int stage)
 						CraterTextureClass
 ******************************************************************************/
 CraterTextureClass::CraterTextureClass(void) :
-	TextureClass( GroundMarks::CRATER_TEXTURE_SIDE, GroundMarks::CRATER_TEXTURE_SIDE, WW3D_FORMAT_A8R8G8B8, MIP_LEVELS_1,
+	TextureClass( GroundMarks::CRATER_TEXTURE_SIDE, GroundMarks::CRATER_TEXTURE_SIDE, WW3D_FORMAT_A8R8G8B8, MIP_LEVELS_ALL,
 		POOL_MANAGED, false, false ),
 	m_sun(0.0f, 0.0f, 0.0f)
 {
 }
 
-/// The earth of every shape's disc, one after the other: 20 ms of work, done once however often it is lit.
+static const Int CRATER_ROWS = GroundMarks::CRATER_VARIANTS * GroundMarks::CRATER_DISC_SIDE;
+static const Int CRATER_ROWS_A_JOB = 32;
+
+/// The earth of every shape's disc, one after the other, worked out once however often it is lit.
 static const std::vector<GroundMarks::CraterEarth> &craterShapes(void)
 {
 	static const std::vector<GroundMarks::CraterEarth> shapes = [] {
-		const Int disc = GroundMarks::CRATER_DISC_SIDE;
-		std::vector<GroundMarks::CraterEarth> earth;
-		earth.reserve(GroundMarks::CRATER_VARIANTS * disc * disc);
-		for (Int shape = 0; shape < GroundMarks::CRATER_VARIANTS; ++shape)
-			for (Int y = 0; y < disc; ++y)
-				for (Int x = 0; x < disc; ++x)
-					earth.push_back(GroundMarks::craterEarth(2.0f * (x + 0.5f) / disc - 1.0f, 2.0f * (y + 0.5f) / disc - 1.0f, shape));
+		std::vector<GroundMarks::CraterEarth> earth(CRATER_ROWS * GroundMarks::CRATER_DISC_SIDE);
+		JobSystem::parallel_for(CRATER_ROWS, CRATER_ROWS_A_JOB, [](Int row, void *context) {
+			const Int disc = GroundMarks::CRATER_DISC_SIDE;
+			GroundMarks::CraterEarth *texels = (GroundMarks::CraterEarth *)context + row * disc;
+			for (Int x = 0; x < disc; ++x)
+				texels[x] = GroundMarks::craterEarth(2.0f * (x + 0.5f) / disc - 1.0f, 2.0f * (row % disc + 0.5f) / disc - 1.0f, row / disc);
+		}, &earth[0]);
 		return earth;
 	}();
 	return shapes;
@@ -1505,32 +1509,35 @@ static const std::vector<GroundMarks::CraterEarth> &craterShapes(void)
 
 void CraterTextureClass::bake(const Vector3 &sun)
 {
-	const Real SUN_STOOD_STILL = 0.9994f;	// the cosine of two degrees: the day and night cycle turns it all the time
+	const Real SUN_STOOD_STILL = 0.9976f;	// the cosine of four degrees: the day and night cycle turns it all the time
 	if (Vector3::Dot_Product(sun, m_sun) > SUN_STOOD_STILL)
 		return;
 	SurfaceClass *surface = Get_Surface_Level(0);
 	if (!surface)
 		return;
-	Int pitch;
-	char *bits = (char *)surface->Lock(&pitch);
-	if (bits) {
+	struct Lighting { const GroundMarks::CraterEarth *earth; char *bits; Int pitch; Vector3 sun; };
+	Lighting lighting = { &craterShapes()[0], NULL, 0, sun };
+	lighting.bits = (char *)surface->Lock(&lighting.pitch);
+	if (lighting.bits) {
 		const Int side = GroundMarks::CRATER_TEXTURE_SIDE;
-		const Int slot = GroundMarks::CRATER_SLOT_SIDE;
-		const Int disc = GroundMarks::CRATER_DISC_SIDE;
-		const Int margin = (slot - disc) / 2;
 		for (Int row = 0; row < side; ++row)
-			memset(bits + row * pitch, 0, side * sizeof(UnsignedInt));
-		const GroundMarks::CraterEarth *earth = &craterShapes()[0];
-		for (Int shape = 0; shape < GroundMarks::CRATER_VARIANTS; ++shape) {
-			const Int left = (shape % (side / slot)) * slot + margin;
-			const Int top = (shape / (side / slot)) * slot + margin;
-			for (Int y = 0; y < disc; ++y) {
-				UnsignedInt *texels = (UnsignedInt *)(bits + (top + y) * pitch) + left;
-				for (Int x = 0; x < disc; ++x)
-					texels[x] = GroundMarks::craterTexel(*earth++, sun.X, sun.Y, sun.Z);
-			}
-		}
+			memset(lighting.bits + row * lighting.pitch, 0, side * sizeof(UnsignedInt));
+		JobSystem::parallel_for(CRATER_ROWS, CRATER_ROWS_A_JOB, [](Int row, void *context) {
+			const Lighting &light = *(const Lighting *)context;
+			const Int slot = GroundMarks::CRATER_SLOT_SIDE;
+			const Int slotsPerRow = GroundMarks::CRATER_TEXTURE_SIDE / slot;
+			const Int disc = GroundMarks::CRATER_DISC_SIDE;
+			const Int margin = (slot - disc) / 2;
+			const Int shape = row / disc;
+			const Int top = (shape / slotsPerRow) * slot + margin + row % disc;
+			UnsignedInt *texels = (UnsignedInt *)(light.bits + top * light.pitch) + (shape % slotsPerRow) * slot + margin;
+			const GroundMarks::CraterEarth *earth = light.earth + row * disc;
+			for (Int x = 0; x < disc; ++x)
+				texels[x] = GroundMarks::craterTexel(earth[x], light.sun.X, light.sun.Y, light.sun.Z);
+		}, &lighting);
 		surface->Unlock();
+		// a small crater, or one seen from high up, is drawn at half the picture's size and its grit would crawl
+		DX8_ErrorCode(D3DXFilterTexture(Peek_D3D_Texture(), NULL, 0, D3DX_FILTER_BOX));
 		m_sun = sun;
 	}
 	REF_PTR_RELEASE(surface);
@@ -1541,7 +1548,7 @@ void CraterTextureClass::Apply(unsigned int stage)
 	TextureClass::Apply(stage);
 	DX8Wrapper::Set_DX8_Texture_Stage_State(stage, D3DSAMP_MINFILTER, D3DTEXF_LINEAR);
 	DX8Wrapper::Set_DX8_Texture_Stage_State(stage, D3DSAMP_MAGFILTER, D3DTEXF_LINEAR);
-	DX8Wrapper::Set_DX8_Texture_Stage_State(stage, D3DSAMP_MIPFILTER, D3DTEXF_POINT);
+	DX8Wrapper::Set_DX8_Texture_Stage_State(stage, D3DSAMP_MIPFILTER, D3DTEXF_LINEAR);
 	DX8Wrapper::Set_DX8_Texture_Stage_State( 0, D3DTSS_TEXTURETRANSFORMFLAGS, D3DTTFF_DISABLE);
 	DX8Wrapper::Set_DX8_Texture_Stage_State( 0, D3DSAMP_ADDRESSU, D3DTADDRESS_CLAMP);
 	DX8Wrapper::Set_DX8_Texture_Stage_State( 0, D3DSAMP_ADDRESSV, D3DTADDRESS_CLAMP);

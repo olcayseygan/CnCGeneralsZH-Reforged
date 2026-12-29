@@ -118,17 +118,17 @@ private:
 // spot gets one: a blast near a crater adds nothing, so a gun firing at one spot never deepens or stacks it,
 // and only a much bigger blast digs over it.  The ring is fixed: each new crater pales the oldest ones a
 // step, so the one whose place is taken had all but gone.
-// The texture is two by two slots of 256 texels, each a shape whose disc is the middle 112: the grid a crater
-// lies on reaches up to two map cells past its rim and is turned, which for the smallest crater (radius 10,
-// drawn 19 across its half) is 1.07 discs from the middle at worst, and the next slot's rim starts 1.80 out.
-enum { CRATER_CAPACITY = 64, CRATER_PALING = 24, CRATER_TEXTURE_SIDE = 512, CRATER_SLOT_SIDE = 256, CRATER_DISC_SIDE = 112 };
+// The texture is two by two slots of 512 texels, each a shape whose disc is the middle 320: the grid a crater
+// lies on reaches up to a map cell past its rim, which for the smallest crater (radius 16, drawn 31 across its
+// half) is 0.66 discs from the middle, and the next slot's rim starts 1.12 out.
+enum { CRATER_CAPACITY = 64, CRATER_PALING = 24, CRATER_TEXTURE_SIDE = 1024, CRATER_SLOT_SIDE = 512, CRATER_DISC_SIDE = 320 };
 
-/** How wide a crater a blast digs, from the reach its effects give it: none for a tank shell or a rocket (10),
-	* 10 for a jet's missile (12), 15 for a Scud (24), 47 for a MOAB (250).  The root, because EA's scorches run
-	* to 250 where a hole that wide would swallow a base. */
+/** How wide a crater a blast digs, from the reach its effects give it: none for a tank shell or a jet's missile
+	* (15) or a tank blowing up (18), 16 for a truck bomb (30), 33 for a Daisy Cutter (120), 47 for a MOAB (250).
+	* The root, because EA's scorches run to 250 where a hole that wide would swallow a base. */
 inline float craterRadius(float blastRadius)
 {
-	const float SMALLEST_BLAST = 12.0f;
+	const float SMALLEST_BLAST = 30.0f;
 	return blastRadius < SMALLEST_BLAST ? 0.0f : 3.0f * sqrtf(blastRadius);
 }
 
@@ -194,7 +194,7 @@ private:
 	int m_held;
 };
 
-/// An integer hash: the craters' shapes, turns and flecks come from it, never from a random stream.
+/// An integer hash: the craters' shapes and flecks come from it, never from a random stream.
 inline unsigned int craterHash(unsigned int a)
 {
 	a ^= a >> 16; a *= 0x7feb352dU; a ^= a >> 15; a *= 0x846ca68bU; a ^= a >> 16;
@@ -202,7 +202,8 @@ inline unsigned int craterHash(unsigned int a)
 }
 inline float craterUnit(unsigned int a) { return (float)(craterHash(a) & 0xFFFF) / 65535.0f; }
 
-/// The crater texture holds CRATER_VARIANTS shapes, two by two; each picks one and a turn by where it is.
+/// The crater texture holds CRATER_VARIANTS shapes, two by two, and where a crater is picks one.  They are not
+/// turned: the sun is in the picture, and a turned one is lit from the wrong side.
 enum { CRATER_VARIANTS = 4 };
 inline unsigned int craterSpotHash(float x, float y) { return craterHash((unsigned int)(int)x * 73856093U ^ (unsigned int)(int)y * 19349663U); }
 
@@ -226,9 +227,9 @@ inline float craterNoise(float x, float y, unsigned int seed)
 // earth thins out over the rest.  Lengths are in disc radii.
 const float CRATER_DRAW_SCALE = 2.2f;
 const float CRATER_BOWL = 0.42f;			///< the bowl's edge
-const float CRATER_DEPTH = 0.17f;
-const float CRATER_LIP = 0.05f;				///< the rim's height
-const float CRATER_LUMPS = 0.022f;		///< and that of the clods all over it
+const float CRATER_DEPTH = 0.11f;
+const float CRATER_LIP = 0.04f;				///< the rim's height
+const float CRATER_LUMPS = 0.016f;		///< and that of the clods all over it
 
 inline float craterClamp(float value) { return value < 0.0f ? 0.0f : (value > 1.0f ? 1.0f : value); }
 
@@ -253,7 +254,8 @@ inline float craterHeight(float u, float v, unsigned int seed, float *bowlShare 
 	if (angle)
 		*angle = a;
 	const float rim = (rr - CRATER_BOWL) / 0.09f;
-	const float lumps = craterNoise(u * 13.0f, v * 13.0f, seed + 23) + 0.5f * craterNoise(u * 27.0f, v * 27.0f, seed + 31);
+	const float lumps = craterNoise(u * 13.0f, v * 13.0f, seed + 23) + 0.6f * craterNoise(u * 27.0f, v * 27.0f, seed + 31)
+		+ 0.35f * craterNoise(u * 61.0f, v * 61.0f, seed + 37);
 	return (share < 1.0f ? -CRATER_DEPTH * (1.0f - share * share) : 0.0f) + CRATER_LIP * expf(-rim * rim)
 		+ CRATER_LUMPS * lumps * (0.35f + 0.65f * craterClamp(share));
 }
@@ -276,14 +278,17 @@ inline CraterEarth craterEarth(float u, float v, unsigned int seed)
 		const CraterEarth none = { 0.0f, 0.0f, 1.0f, 0.0f };
 		return none;
 	}
-	const float STEP = 1.0f / 64.0f;
+	const float STEP = 2.0f / CRATER_DISC_SIDE;	// one texel
 	CraterEarth earth;
 	float share = 1.0f, a = 0.0f;
-	craterHeight(u, v, seed, &share, &a);
-	earth.slopeX = (craterHeight(u + STEP, v, seed) - craterHeight(u - STEP, v, seed)) / (2.0f * STEP);
-	earth.slopeY = (craterHeight(u, v + STEP, seed) - craterHeight(u, v - STEP, seed)) / (2.0f * STEP);
+	const float height = craterHeight(u, v, seed, &share, &a);
+	earth.slopeX = (craterHeight(u + STEP, v, seed) - height) / STEP;
+	earth.slopeY = (craterHeight(u, v + STEP, seed) - height) / STEP;
+	// patches, clods and grit: smooth earth reads as clay
+	const float soil = 0.45f * craterNoise(u * 7.0f, v * 7.0f, seed + 41) + 0.35f * craterNoise(u * 31.0f, v * 31.0f, seed + 43)
+		+ 0.4f * craterNoise(u * 83.0f, v * 83.0f, seed + 47);
 	const float sootFall = share / 0.75f;
-	earth.tone = (0.8f + 0.4f * craterNoise(u * 8.0f, v * 8.0f, seed + 41)) * (1.0f - 0.45f * expf(-sootFall * sootFall));
+	earth.tone = (0.5f + 0.85f * soil) * (1.0f - 0.6f * expf(-sootFall * sootFall));
 
 	const float out = craterClamp((share - 1.0f) / (1.0f / CRATER_BOWL - 1.0f));	// 0 at the rim, 1 at the disc's edge
 	const float rays = 0.5f + 0.5f * (0.6f * sinf(7.0f * a + 6.283f * craterUnit(seed * 8 + 6))
@@ -301,7 +306,7 @@ inline CraterEarth craterEarth(float u, float v, unsigned int seed)
 /// That texel's picture as 0xAARRGGBB, its earth lit from sun (a unit vector toward it, z up).
 inline unsigned int craterTexel(const CraterEarth &earth, float sunX, float sunY, float sunZ)
 {
-	const float EARTH[3] = { 116.0f, 84.0f, 56.0f };
+	const float EARTH[3] = { 88.0f, 72.0f, 53.0f };	// about the maps' own dirt roads; any redder reads as clay beside them
 	const float AMBIENT = 0.35f;
 	const float lit = craterClamp((-earth.slopeX * sunX - earth.slopeY * sunY + sunZ)
 		/ sqrtf(earth.slopeX * earth.slopeX + earth.slopeY * earth.slopeY + 1.0f));

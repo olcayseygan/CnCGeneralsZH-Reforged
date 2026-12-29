@@ -1773,10 +1773,12 @@ void FXList::leaveBlastMark(const Coord3D *at) const
 		return;
 	// any higher is a blast in the air or on a roof, and nothing of it lands
 	const Real MAX_HEIGHT_OVER_GROUND = 15.0f;
-	if (at->z - TheTerrainLogic->getGroundHeight(at->x, at->y) > MAX_HEIGHT_OVER_GROUND)
-		return;
-	TheGameClient->addCrater(at, m_diggingRadius);
-	if (m_markRadius <= 0.0f)
+	// unless it is as big as a Daisy Cutter (120), whose gas goes off forty up
+	const Real REACH_DOWN = 0.5f;
+	const Real height = at->z - TheTerrainLogic->getGroundHeight(at->x, at->y);
+	if (height <= max(MAX_HEIGHT_OVER_GROUND, REACH_DOWN * m_diggingRadius))
+		TheGameClient->addCrater(at, m_diggingRadius);
+	if (m_markRadius <= 0.0f || height > MAX_HEIGHT_OVER_GROUND)
 		return;
 	// which burn by where it fell, not the client's random stream: a run with the option on plays
 	// every other client-random effect as a run with it off does

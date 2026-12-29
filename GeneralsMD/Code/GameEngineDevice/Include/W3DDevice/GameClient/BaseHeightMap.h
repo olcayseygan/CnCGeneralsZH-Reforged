@@ -381,10 +381,9 @@ protected:
 	UnsignedInt m_cratersRevision;	///< m_drawnRevision they were laid on
 
 	/// One mark's grid on the drawn ground, the scorches' and the craters' alike, whole or not at all:
-	/// 1 written, 0 off the map, -1 no room left.  turnCos, turnSin turn the picture about its middle.
+	/// 1 written, 0 off the map, -1 no room left.
 	Int writeGroundDisc(VertexFormatXYZDUV1 *&vb, UnsignedShort *&ib, Int &vertices, Int &indices,
-		const Vector3 &loc, Real radius, Real uOffset, Real vOffset, Real uvDivisor, Int diffuse,
-		Real turnCos = 1.0f, Real turnSin = 0.0f);
+		const Vector3 &loc, Real radius, Real uOffset, Real vOffset, Real uvDivisor, Int diffuse);
 	void drawCraters(void);
 	void updateGroundMarks(void);	 ///<Decide whether this frame rebuilds the buffers for the marks.
 	void updateScorches(void);	 ///<Update m_vertexScorch and m_indexScorch so all scorches will be drawn.

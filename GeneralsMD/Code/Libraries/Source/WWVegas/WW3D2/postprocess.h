@@ -88,6 +88,10 @@ struct DX11PostWarp
 	// The front lies on the ground, so the camera's pitch flattens it: its depth on screen over its
 	// width, one looking straight down.
 	float RingSquash;
+	// The thin bright shock that runs ahead of a big blast's front: how far out it is and what is left
+	// of it.  A strength of nought draws none.
+	float ShockRadius;
+	float ShockStrength;
 };
 
 // Four blasts on one screen at once is already more than anyone can read.
@@ -100,7 +104,8 @@ struct PostProcessConstants
 	float TexelSize[4];
 
 	// The step a separable blur takes, already in texture coordinates. Haze aliases
-	// this unused slot to its optional water-surface enable, tint gain and shore depth.
+	// this unused slot to its optional water-surface enable, tint gain and shore depth. The warp
+	// pass reads its waves' shock radii here, one a component, and their strengths in Tuning.
 	float BlurDirection[4];
 
 	// Bloom: threshold, intensity, tone knee, soft knee. Chain AO: near, far, radius, spread.

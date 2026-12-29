@@ -5026,9 +5026,8 @@ void W3DView::shake( const Coord3D *epicenter, CameraShakeType shakeType )
 
 //-------------------------------------------------------------------------------------------------
 /** A blast's pressure wave.  Only the post chain draws it: under Direct3D 9 the warps are handed over
-	* all the same and no pass reads them.  A crowded fight has more blasts than the pass has room for,
-	* and the big ones are the ones worth seeing: a wave on a full list takes the smallest one's place,
-	* or is left out when it is the smallest itself. */
+	* all the same and no pass reads them.  The big blasts are the ones worth seeing: a wave on a full
+	* list takes the smallest one's place, or is left out when it is the smallest itself. */
 //-------------------------------------------------------------------------------------------------
 void W3DView::addScreenDistortion( const Coord3D *epicenter, const ScreenDistortionInfo &info )
 {
@@ -5054,7 +5053,7 @@ void W3DView::addScreenDistortion( const Coord3D *epicenter, const ScreenDistort
 			smallest = i;
 	}
 
-	if (m_distortionCount == MAX_SCREEN_DISTORTIONS)
+	if (m_distortionCount == MAX_BLASTS_KEPT)
 	{
 		if (info.m_radius < m_distortions[smallest].m_info.m_radius)
 			return;
@@ -5076,6 +5075,13 @@ static const Real WAVE_FULL_STRENGTH = 0.11f;		///< a WaveStrength this large or
 static const Real WAVE_YOUNG_WIDTH = 0.45f;			///< the front's width at birth, over its WaveWidth
 static const Real WAVE_SPREAD = 0.75f;					///< and how much of it the front gains by its end
 
+/** A blast this wide in world units (a fuel air bomb's is 180, a Scud's 80) sends a thin bright shock
+	* ahead of its front.  Under a barrage of small ones the lines would only flicker. */
+static const Real SHOCK_SMALLEST_RADIUS = 100.0f;
+static const Real SHOCK_LIFE = 0.45f;						///< how much of the wave's life it lasts
+static const Real SHOCK_TRAVEL = 2.4f;					///< how far it runs in that time, over the blast's radius
+static const Real SHOCK_SLOWING = 0.75f;				///< its WAVE_SLOWING: it hardly slows before it is gone
+
 /// Where the front is ragged: the blast's own spot, so the wave keeps its shape from frame to frame.
 static Real waveSeed( const Coord3D &epicenter )
 {
@@ -5091,7 +5097,8 @@ static Real waveSeed( const Coord3D &epicenter )
 	* no air does that, and the wait took the wave off the flash.
 	* The world radius becomes a screen one by projecting the blast and a point a radius away along
 	* the camera's right vector, which is square to the line of sight and so gives the same size
-	* whichever way the camera is turned. */
+	* whichever way the camera is turned.  The pass takes four waves, and gets the four largest that
+	* reach into the picture: a bombardment elsewhere on the map takes no wave from the fight on screen. */
 //-------------------------------------------------------------------------------------------------
 void W3DView::updateScreenDistortions( void )
 {
@@ -5137,6 +5144,23 @@ void W3DView::updateScreenDistortions( void )
 		const Real screenRadius = sqrtf(dx * dx + dy * dy);
 		if (screenRadius < 1.0f)
 			continue;
+		const Bool shocks = info.m_radius >= SHOCK_SMALLEST_RADIUS;
+		const Real reach = screenRadius * (shocks ? SHOCK_TRAVEL : WAVE_TRAVEL);
+		if (centre.x + reach < 0.0f || centre.x - reach > displayWidth || centre.y + reach < 0.0f || centre.y - reach > displayHeight)
+			continue;
+
+		Int slot = warpCount;
+		if (warpCount == MAX_SCREEN_DISTORTIONS)
+		{
+			slot = 0;
+			for (Int j = 1; j < MAX_SCREEN_DISTORTIONS; ++j)
+				if (warps[j].Radius < warps[slot].Radius)
+					slot = j;
+			if (warps[slot].Radius * displayHeight >= screenRadius)
+				continue;
+		}
+		else
+			++warpCount;
 
 		// The front lies on the ground: a radius along the camera's backward direction laid flat, which
 		// the pitch shortens on screen.  Looking straight down there is no such direction and the
@@ -5160,7 +5184,7 @@ void W3DView::updateScreenDistortions( void )
 			}
 		}
 
-		auto &warp = warps[warpCount++];
+		auto &warp = warps[slot];
 		warp.CentreX = (Real)centre.x / displayWidth;
 		warp.CentreY = (Real)centre.y / displayHeight;
 		warp.Radius = screenRadius / displayHeight;
@@ -5169,6 +5193,9 @@ void W3DView::updateScreenDistortions( void )
 		warp.RingWidth = warp.Radius * info.m_waveWidth * (WAVE_YOUNG_WIDTH + WAVE_SPREAD * passed);
 		warp.RingStrength = left * left * min(1.0f, passed / WAVE_RISE) * min(1.0f, info.m_waveStrength / WAVE_FULL_STRENGTH);
 		warp.RingSquash = squash;
+		const Real shockPassed = min(1.0f, passed / SHOCK_LIFE);
+		warp.ShockRadius = warp.Radius * SHOCK_TRAVEL * powf(shockPassed, SHOCK_SLOWING);
+		warp.ShockStrength = shocks ? 1.0f - shockPassed : 0.0f;
 	}
 	m_distortionCount = kept;
 #if defined(_WIN32)

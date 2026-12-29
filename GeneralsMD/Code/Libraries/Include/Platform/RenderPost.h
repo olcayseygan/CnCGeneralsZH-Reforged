@@ -35,6 +35,7 @@ bool EnvironmentAvailable(); // stable hardware capability, independent of curre
 void Sky();
 struct Warp {
 	float CentreX, CentreY, Radius, Seed, RingRadius, RingWidth, RingStrength, RingSquash;
+	float ShockRadius, ShockStrength;
 };
 bool DistortionAvailable();
 void SetWarps(const Warp *, unsigned);

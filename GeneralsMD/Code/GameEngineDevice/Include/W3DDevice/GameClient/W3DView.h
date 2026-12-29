@@ -334,13 +334,14 @@ private:
 	Vector3 m_shakerAngles;													//WST 11/12/2002 new multiple instance camera shaker system
 
 	enum { MAX_SCREEN_DISTORTIONS = 4 };						///< the post chain's warp limit
+	enum { MAX_BLASTS_KEPT = 16 };									///< blasts aged at once, in the picture or out of it
 	struct ScreenDistortion
 	{
 		Coord3D m_epicenter;
 		UnsignedInt m_startFrame;											///< client frame the blast went off on
 		ScreenDistortionInfo m_info;
 	};
-	ScreenDistortion m_distortions[MAX_SCREEN_DISTORTIONS];
+	ScreenDistortion m_distortions[MAX_BLASTS_KEPT];
 	Int m_distortionCount;
 	void updateScreenDistortions( void );						///< age the blasts and hand the live ones to the post chain in screen terms
 

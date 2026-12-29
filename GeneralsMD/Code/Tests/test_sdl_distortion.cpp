@@ -113,7 +113,8 @@ static void gpu()
 
     for (auto warps : {std::vector<DX11PostWarp>{},std::vector<DX11PostWarp>{{.5f,.5f,.4f,1.7f,0,.1f,0,1}},
         std::vector<DX11PostWarp>{a},std::vector<DX11PostWarp>{a,{-.1f,.65f,.9f,4.2f,.3f,.08f,.4f,1}},
-        std::vector<DX11PostWarp>{{.5f,.43f,.4f,1.7f,.23f,.055f,.9f,1}}}) {
+        std::vector<DX11PostWarp>{{.5f,.43f,.4f,1.7f,.23f,.055f,.9f,1}},
+        std::vector<DX11PostWarp>{a,{.5f,.5f,1.2f,1.7f,.2f,.055f,.6f,.7f,.38f,.8f}}}) {
         p=begin();key=identity(*frame,scene);
         CHECK(module.Prepare_Blast_Warps(*frame,post,scene,output,key,warps.data(),unsigned(warps.size())));
         // Camera/producer arrays can change as soon as Prepare returns.

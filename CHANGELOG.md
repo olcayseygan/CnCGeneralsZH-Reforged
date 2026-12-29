@@ -82,7 +82,7 @@ It belongs to the Firelight option and needs Direct3D 11. Gun flashes, decoy fla
 
 ## Explosions push the air, not a ring
 
-The wave an explosion sent across the ground was three perfect circles laid over each other: a bend in the picture, a ring of shimmer and a white disc from 2003. Now it is one wave with a ragged front. It leaves with the flash, slows as it spreads and dies away, and it lifts dust in the color of the ground it crosses, sand on sand and white on snow. A shell gets a short, faint one and a nuke gets the big one. When a lot goes off at once, only the largest four on your screen are drawn. Tanks still die without a wave. Direct3D 9 draws the dust and the flash but no wave. Thanks to sleepyguy_92.
+The wave an explosion sent across the ground was three perfect circles laid over each other: a bend in the picture, a ring of shimmer and a white disc from 2003. Now it is one wave with a ragged front. It leaves with the flash, slows as it spreads and dies away, and it lifts dust in the color of the ground it crosses, sand on sand and white on snow. A shell gets a short, faint one and a nuke gets the big one, with a thin bright shock racing out ahead of the dust. The nuke's flat orange disc is gone, and a fuel air bomb's smoke tears out in uneven tongues where it used to lie on the ground like a doughnut. When a lot goes off at once, only the largest four on your screen are drawn. Tanks still die without a wave. Direct3D 9 draws the dust and the flash but no wave. Thanks to sleepyguy_92.
 
 ## Photo mode stops the war for you
 

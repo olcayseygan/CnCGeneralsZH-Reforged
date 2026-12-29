@@ -2847,6 +2847,10 @@ void DX11PostProcessClass::Draw_Pass(const PassSetup & pass)
 		block.WarpRing[index][1] = warp.RingWidth;
 		block.WarpRing[index][2] = warp.RingStrength;
 		block.WarpRing[index][3] = warp.RingSquash;
+		if (pass.Shader == WarpShader) {
+			block.BlurDirection[index] = warp.ShockRadius;
+			block.Tuning[index] = (index < WarpCount) ? warp.ShockStrength : 0.0f;
+		}
 	}
 	block.Grade[0] = pass.Ungraded ? 0.0f : GradeAmount;
 	block.Grade[1] = GRADE_CONTRAST;

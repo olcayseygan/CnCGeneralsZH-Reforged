@@ -119,7 +119,7 @@ TEST(postprocess_constant_layout_matches_shader_registers)
 	CHECK(std::is_trivial<PostProcessConstants>::value);
 	CHECK(std::is_standard_layout<DX11PostWarp>::value);
 	CHECK(std::is_trivial<DX11PostWarp>::value);
-	CHECK_EQ(32u, sizeof(DX11PostWarp));
+	CHECK_EQ(40u, sizeof(DX11PostWarp));
 	CHECK_EQ(352u, sizeof(PostProcessConstants));
 	CHECK_EQ(0u, offsetof(PostProcessConstants, TexelSize));
 	CHECK_EQ(16u, offsetof(PostProcessConstants, BlurDirection));

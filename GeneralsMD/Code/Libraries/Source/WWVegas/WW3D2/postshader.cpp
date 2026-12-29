@@ -795,6 +795,11 @@ static const char * const BLOOM_COMPOSITE_WIDE_SHADER_BODY =
 // the ground's own colour, blurred and lighter, stands as dust.  Taking it off the ground is what keeps
 // it sand on sand, white on snow and green on grass, and it is never the white ring EA drew.
 //
+// A big blast has a shock ahead of that: one thin bright line that leaves the front behind, brighter on
+// two sides of the turn than on the others and bent by the same waves, so it is no drawn circle.  Its
+// radii are in BlurDirection and its strengths in Tuning, one component a wave.  This pass reads
+// neither for anything else, and a field more in the prologue would change every program's cache key.
+//
 // The shift dies away over the last 8% of the frame toward every edge.  A read past the edge comes
 // back as the edge's own texel, and on film that drew the border out into streaks.
 static const char * const WARP_SHADER_BODY =
@@ -804,6 +809,7 @@ static const char * const WARP_SHADER_BODY =
 	"    float2 shift = float2(0.0, 0.0);\n"
 	"    float dust = 0.0;\n"
 	"    float light = 1.0;\n"
+	"    float glow = 0.0;\n"
 	"    for (int index = 0; index < 4; ++index)\n"
 	"    {\n"
 	"        if (index >= (int)WarpInfo.x) break;\n"
@@ -811,13 +817,28 @@ static const char * const WARP_SHADER_BODY =
 	"        float4 ring = WarpRing[index];\n"
 	"        float squash = max(ring.w, 0.05);\n"
 	"        float2 ground = (input.Texture - centre.xy) * float2(aspect, 1.0 / squash);\n"
-	"        float behind = (ring.x - length(ground)) / max(ring.y, 0.0001);\n"
-	"        if (ring.z <= 0.0 || behind < -3.0 || behind > 9.0) continue;\n"
+	"        float apart = length(ground);\n"
+	"        float behind = (ring.x - apart) / max(ring.y, 0.0001);\n"
+	"        float inside = (BlurDirection[index] - apart) / max(centre.z * 0.02, 0.0015);\n"
+	"        bool front = ring.z > 0.0 && behind >= -3.0 && behind <= 9.0;\n"
+	"        bool shock = Tuning[index] > 0.0 && inside >= -4.0 && inside <= 14.0;\n"
+	"        if (!front && !shock) continue;\n"
 	"        float seed = centre.w;\n"
 	"        float turn = atan2(ground.y, ground.x + 0.000001);\n"
-	"        float2 spot = ground * (7.0 / max(centre.z, 0.0001));\n"
 	"        float rough = 0.5 * sin(turn * 3.0 + seed) + 0.3 * sin(turn * 7.0 + seed * 2.3)\n"
 	"            + 0.2 * sin(turn * 13.0 + seed * 4.1);\n"
+	"        float2 outward = float2(ground.x, ground.y / squash);\n"
+	"        outward /= max(length(outward), 0.0001);\n"
+	"        if (shock)\n"
+	"        {\n"
+	"            inside += 1.2 * rough;\n"
+	"            float edge = exp(-inside * inside * ((inside < 0.0) ? 4.0 : 1.0));\n"
+	"            float bright = Tuning[index] * (0.65 + 0.35 * sin(turn * 2.0 + seed * 1.7));\n"
+	"            glow += bright * (edge + 0.2 * exp(-0.35 * abs(inside)) * ((inside < 0.0) ? edge : 1.0));\n"
+	"            shift -= outward * bright * min(centre.z * 0.03, 0.006) * edge;\n"
+	"        }\n"
+	"        if (!front) continue;\n"
+	"        float2 spot = ground * (7.0 / max(centre.z, 0.0001));\n"
 	"        float clump = sin(spot.x + 1.7 * sin(spot.y * 0.8 + seed))\n"
 	"            * sin(spot.y + 1.7 * sin(spot.x * 0.9 - seed));\n"
 	"        float grain = sin(spot.x * 3.1 + 1.5 * sin(spot.y * 2.3 - seed))\n"
@@ -826,8 +847,7 @@ static const char * const WARP_SHADER_BODY =
 	"        float patchy = saturate(0.5 + 0.4 * clump + 0.3 * grain);\n"
 	"        float crest = exp(-behind * behind * ((behind < 0.0) ? 9.0 : 1.5));\n"
 	"        float push = ring.z * min(centre.z * 0.08, 0.016) * crest * (0.55 + 0.45 * patchy);\n"
-	"        float2 outward = float2(ground.x, ground.y / squash);\n"
-	"        shift -= outward / max(length(outward), 0.0001) * push;\n"
+	"        shift -= outward * push;\n"
 	"        float trail = max(behind, 0.0) * exp(1.0 - behind);\n"
 	"        dust += 1.4 * ring.z * trail * patchy;\n"
 	"        float thinned = behind - 0.8;\n"
@@ -848,7 +868,7 @@ static const char * const WARP_SHADER_BODY =
 	"            + Source.SampleLevel(Sampler, from + reach * float2(-0.4, 1.0), 0.0).rgb;\n"
 	"        colour = lerp(colour, lifted * 0.355, dust);\n"
 	"    }\n"
-	"    return float4(colour * light, 1.0);\n"
+	"    return float4(colour * light + glow * float3(0.4, 0.38, 0.34), 1.0);\n"
 	"}\n";
 
 // -heathaze.  Every flame particle is a splat, six vertices made out of SV_VertexID like the full

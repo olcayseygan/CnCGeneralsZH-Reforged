@@ -75,7 +75,11 @@ void Direct3D11_Set_Terrain_Relight(bool) {}
 void Direct3D11_Set_Terrain_Light(const float *) {}
 bool Direct3D11_Set_Terrain_Heights(const unsigned char *, unsigned, unsigned) { return false; }
 bool Direct3D11_Holds_Terrain_Heights() { return false; }
-void Direct3D11_Set_Terrain_Relief(bool) {}
+void Direct3D11_Set_Terrain_Relief(bool, bool) {}
+bool Direct3D11_Set_Terrain_Close_Sheets(const unsigned char *, const unsigned char *, unsigned, unsigned, unsigned) { return false; }
+bool Direct3D11_Holds_Terrain_Close_Sheets() { return false; }
+bool Direct3D11_Set_Terrain_Calm_Map(const unsigned char *, unsigned, unsigned) { return false; }
+void Direct3D11_Set_Terrain_Road_Ground(unsigned) {}
 bool Direct3D11_Set_Terrain_Relief_Map(const unsigned char *, unsigned, unsigned) { return false; }
 bool Direct3D11_Holds_Terrain_Relief() { return false; }
 bool Direct3D11_Set_Terrain_Ledges_Map(const unsigned int *, unsigned, unsigned) { return false; }

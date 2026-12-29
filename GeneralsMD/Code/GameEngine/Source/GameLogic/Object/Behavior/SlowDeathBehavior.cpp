@@ -811,6 +811,17 @@ void SlowDeathBehavior::beginSlowDeath(const DamageInfo *damageInfo)
 		const SlowDeathBehaviorModuleData* d = getSlowDeathBehaviorModuleData();
 		Object* obj = getObject();
 
+		// for the wreck's look alone: the drawing reads it, logic never does.  A hulk dies too, of its own
+		// lifetime, and keeps the blow its machine took
+		if (damageInfo && obj->getDrawable() && !obj->isKindOf(KINDOF_HULK))
+		{
+			Drawable::KillingBlow blow;
+			blow.machine = obj->getID();
+			blow.share = damageInfo->out.m_actualDamageDealt / max( obj->getBodyModule()->getMaxHealth(), 1.0f );
+			blow.frame = TheGameLogic->getFrame();
+			obj->getDrawable()->setKillingBlow( blow );
+		}
+
 		if (d->m_sinkRate && obj->isKindOf(KINDOF_INFANTRY))
 		{
 

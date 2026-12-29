@@ -483,6 +483,19 @@ public:
 	Real getDissolveForDraw( void ) const { return m_dissolveStartFrame ? m_dissolve : -1.0f; }
 	Real getDissolveFootForDraw( void ) const { return m_dissolveZ; }
 
+	/** The blow that killed a machine: its object, the damage as a share of its full health, and the frame.  Logic
+		* hands it one way, to the dying machine's drawable and from there to its hulk and to the pieces
+		* thrown off it, and the draw modules choose by it what the wreck has lost.  Not saved: a wreck
+		* loaded from a save is drawn as if the heaviest blow had made it. */
+	struct KillingBlow
+	{
+		UnsignedInt machine = 0;
+		Real share = 1.0f;
+		UnsignedInt frame = 0;
+	};
+	void setKillingBlow( const KillingBlow &blow ) { m_killingBlow = blow; }
+	const KillingBlow &getKillingBlow( void ) const { return m_killingBlow; }
+
 	/** The Wrecks Stay option (KeptWreck.h): a vehicle's body that takeDissolve left lying where it
 		* stood instead of burning.  It outlives its object, and GameClient::update's sync walk asks
 		* walkWreck every pass what becomes of it: FALSE once the client is to destroy it. */
@@ -989,6 +1002,7 @@ private:
 	UnsignedInt		m_dissolveFrames;						///< and how many it lasts
 	Real					m_dissolveZ;								///< where it stood: the last height before the sink
 	Real					m_dissolve;									///< how far it has burned, the draw's
+	KillingBlow		m_killingBlow;							///< see setKillingBlow
 	std::unique_ptr<KeptWreck> m_wreck;				///< a wreck that stays, see isKeptWreck
 
 	DrawableLocoInfo*	m_locoInfo;	// lazily allocated

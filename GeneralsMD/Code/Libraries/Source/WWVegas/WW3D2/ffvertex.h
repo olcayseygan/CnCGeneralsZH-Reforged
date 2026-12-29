@@ -163,6 +163,12 @@ struct VertexPipelineDescription
 	// Refused on an unlit or a pretransformed draw.
 	bool HemiAmbient = false;
 
+	// Snow and soot lie in the paint's own space (CombinerDescription::Paint, the wreck look): the
+	// vertex as the art has it in TexCoord2 and TexCoord3.x, and in TexCoord3.y how far its normal looks
+	// up, by MaterialPower.yzw.  Refused without a normal, on a pretransformed draw, or with a third
+	// stage, whose coordinates those outputs are.
+	bool PaintSpace = false;
+
 	// Drawn once per instance (DX11BackendClass::Set_Instances): the three matrices the block holds
 	// come instead from the instance stream, INSTANCE_ROWS rows of INSTANCE0 on, made on the CPU by
 	// the same products, so a position is the uninstanced one to the bit.

@@ -429,7 +429,7 @@ DX11BackendClass::DX11BackendClass()
 	RayCutTextureCount = 0;
 	RayCutCopies = 0;
 	RayCutTexturesLeftOut = 0;
-	memset(RayCaptureStamp, 0, sizeof(RayCaptureStamp));
+	memset(&RayCaptureHeld, 0, sizeof(RayCaptureHeld));
 	RayCutCoordinates = NULL;
 	RayCutCoordinatesView = NULL;
 	RayCutAlpha = NULL;
@@ -5924,7 +5924,9 @@ void DX11BackendClass::Take_Frame_Constant_Writes(unsigned & writes, unsigned & 
 ** alone and as much again in switching depth targets.)  The 3D grid's rays, which cross no map,
 ** do take them: a cut caster textured at stage 0 is streamed on a second draw with its texture
 ** coordinates, its texture's slice of a per-pass alpha copy and its alpha reference, its stamp
-** negated so the sun's grid passes it over (RAY_CAPTURE_WRITTEN, cut_capture_source).
+** negated so the sun's grid passes it over (RAY_CAPTURE_WRITTEN, cut_capture_source).  Only the
+** triangles in the 3D grid's box go out: the trees and the foliage are drawn ahead of the solid
+** casters, and those out of the camera's reach alone filled every slot under Ultra foliage.
 **
 ** The ray starts at the scene's depth.  A hit is a triangle the pixel falls inside, in x and y,
 ** whose depth at that point is nearer the sun than the pixel by more than a bias, or a cut texel
@@ -6023,9 +6025,9 @@ struct RayConstantBlock
 // caster's (Cut_Capture_Source) is its texture coordinates, its slice of the cut alpha and its alpha
 // reference, and its corners carry the stamp negated, which keeps it out of the sun's 2D grid: the
 // sun has the map's stencil for those.  Stamp is the pass's stamp, then a cut draw's slice and
-// reference.
+// reference; the box is the 3D grid's, which a cut caster's triangle outside it would never enter.
 static const char RAY_CAPTURE_WRITTEN[] =
-	"cbuffer Capture : register(b0) { float4 Stamp; };\n"
+	"cbuffer Capture : register(b0) { float4 Stamp; float4 KeepLow; float4 KeepHigh; };\n"
 	"struct Written { float4 Position : SV_Position; float4 Sun : TEXCOORD0; float4 Cut : TEXCOORD1; };\n";
 static const UINT RAY_CAPTURE_STREAMS = 2;
 static const D3D11_SO_DECLARATION_ENTRY RAY_CAPTURE_STREAM[RAY_CAPTURE_STREAMS] = {
@@ -6129,15 +6131,19 @@ static std::string cut_capture_source(const std::vector<unsigned char> & code)
 		if (position < 0 || coordinate < 0) {
 			return std::string();
 		}
-		char body[512];
+		char body[1024];
 		snprintf(body, sizeof(body),
 			"[maxvertexcount(3)]\n"
 			"void main(triangle Corner corner[3], inout TriangleStream<Written> stream)\n"
 			"{\n"
+			"    float3 sun[3];\n"
+			"    [unroll] for (int j = 0; j < 3; ++j) sun[j] = corner[j].e%d.xyz / corner[j].e%d.w;\n"
+			"    if (any(max(sun[0], max(sun[1], sun[2])) < KeepLow.xyz)\n"
+			"        || any(min(sun[0], min(sun[1], sun[2])) > KeepHigh.xyz)) return;\n"
 			"    [unroll] for (int i = 0; i < 3; ++i) {\n"
 			"        Written written;\n"
 			"        written.Position = corner[i].e%d;\n"
-			"        written.Sun = float4(corner[i].e%d.xyz / corner[i].e%d.w, -Stamp.x);\n"
+			"        written.Sun = float4(sun[i], -Stamp.x);\n"
 			"        written.Cut = float4(corner[i].e%d.xy, Stamp.y, Stamp.z);\n"
 			"        stream.Append(written);\n"
 			"    }\n"
@@ -6434,8 +6440,9 @@ static const char RAY_TRACE_PROGRAM[] =
 	"    float facing = dot(normal, Sun.xyz);\n"
 	"    float bias = (Tuning.x + sqrt(saturate(1.0 - facing * facing)) / max(facing, 0.1) * Cut.y * 1.5) / Sun.w;\n"
 	"    // Triangles or references past their buffers: this frame's solid casters come from the map.\n"
+	"    // The last slot is as likely a cut caster's, whose stamp is negated.\n"
 	"    bool overflowed = Blocks[GRID * GRID / 1024] > (uint)Tuning.z\n"
-	"        || Corners[((uint)Bin.y - 1) * 3].w == Bin.x;\n"
+	"        || abs(Corners[((uint)Bin.y - 1) * 3].w) == Bin.x;\n"
 	"    // What the map would have said at the same point, one texel, for the report's comparison.\n"
 	"    if (inside) {\n"
 	"        int2 texel = int2(floor(map_texel(sun) + 0.5));\n"
@@ -6706,7 +6713,7 @@ bool DX11BackendClass::Make_Ray_Shadows()
 		corners_read.Buffer.NumElements = RAY_TRIANGLE_SLOTS * 3;
 		D3D11_BUFFER_DESC constants;
 		memset(&constants, 0, sizeof(constants));
-		constants.ByteWidth = 4 * sizeof(float);
+		constants.ByteWidth = sizeof(RayCaptureBlock);
 		constants.Usage = D3D11_USAGE_DEFAULT;
 		constants.BindFlags = D3D11_BIND_CONSTANT_BUFFER;
 		D3D11_TEXTURE2D_DESC alpha;
@@ -6902,10 +6909,10 @@ void DX11BackendClass::Begin_Ray_Capture()
 
 	// 2^23 stamps before one repeats, all of them exact in a float.
 	RayStamp = (RayStamp % 0x7fffffu) + 1;
-	RayCaptureStamp[0] = static_cast<float>(RayStamp);
-	RayCaptureStamp[1] = 0.0f;
-	RayCaptureStamp[2] = 0.0f;
-	context->UpdateSubresource(RayCaptureConstants, 0, NULL, RayCaptureStamp, 0, 0);
+	RayCaptureHeld.Stamp[0] = static_cast<float>(RayStamp);
+	RayCaptureHeld.Stamp[1] = 0.0f;
+	RayCaptureHeld.Stamp[2] = 0.0f;
+	context->UpdateSubresource(RayCaptureConstants, 0, NULL, &RayCaptureHeld, 0, 0);
 	context->GSSetConstantBuffers(0, 1, &RayCaptureConstants);
 	ID3D11Buffer * const streams[RAY_CAPTURE_STREAMS] = { RayCorners, RayCutCoordinates };
 	const UINT offsets[RAY_CAPTURE_STREAMS] = { 0, 0 };
@@ -7039,10 +7046,17 @@ bool DX11BackendClass::Begin_Ray_Cut_Copy(unsigned cut_capture, ID3D11ShaderReso
 		return false;
 	}
 	ID3D11DeviceContext * context = Device->Get_Context();
-	if (RayCaptureStamp[1] != static_cast<float>(slice) || RayCaptureStamp[2] != reference) {
-		RayCaptureStamp[1] = static_cast<float>(slice);
-		RayCaptureStamp[2] = reference;
-		context->UpdateSubresource(RayCaptureConstants, 0, NULL, RayCaptureStamp, 0, 0);
+	const bool first_of_the_pass = RayCutCopies == 0;
+	if (first_of_the_pass) {
+		// The sun's camera is set after the capture begins and stays as it is until the pass ends.
+		float sun_from_world[16];
+		multiply(View, Projection, sun_from_world);
+		Ray_Grid_Box(sun_from_world, RayCaptureHeld.KeepLow, RayCaptureHeld.KeepHigh);
+	}
+	if (first_of_the_pass || RayCaptureHeld.Stamp[1] != static_cast<float>(slice) || RayCaptureHeld.Stamp[2] != reference) {
+		RayCaptureHeld.Stamp[1] = static_cast<float>(slice);
+		RayCaptureHeld.Stamp[2] = reference;
+		context->UpdateSubresource(RayCaptureConstants, 0, NULL, &RayCaptureHeld, 0, 0);
 	}
 	context->GSSetShader(program, NULL, 0);
 	context->PSSetShader(NULL, NULL, 0);
@@ -7220,6 +7234,21 @@ static bool ray_grid_keep(const float view[16], const float projection[16], cons
 	return true;
 }
 
+/* The 3D grid's box in the sun's clip space, the sun's whole box while no camera is known.  The
+	 camera is the last frame's: this one's is handed over after the caster pass, and the margin
+	 covers a frame of its movement. */
+void DX11BackendClass::Ray_Grid_Box(const float sun_from_world[16], float low[3], float high[3]) const
+{
+	const float highest_ground = static_cast<float>(TerrainHeightsHighest) * TerrainLight[35];
+	if (SceneViewKnown && SceneProjection[11] != 0.0f
+			&& ray_grid_keep(SceneView, SceneProjection, sun_from_world, highest_ground, low, high)) {
+		return;
+	}
+	low[0] = low[1] = -1.0f;
+	low[2] = 0.0f;
+	high[0] = high[1] = high[2] = 1.0f;
+}
+
 void DX11BackendClass::End_Ray_Capture()
 {
 	ID3D11DeviceContext * context = Device->Get_Context();
@@ -7240,8 +7269,8 @@ void DX11BackendClass::End_Ray_Capture()
 		context->CSSetConstantBuffers(0, 1, &RayCaptureConstants);
 		context->CSSetUnorderedAccessViews(0, 1, &RayCutAlphaWrite, NULL);
 		for (unsigned slice = 0; slice < RayCutTextureCount; ++slice) {
-			RayCaptureStamp[1] = static_cast<float>(slice);
-			context->UpdateSubresource(RayCaptureConstants, 0, NULL, RayCaptureStamp, 0, 0);
+			RayCaptureHeld.Stamp[1] = static_cast<float>(slice);
+			context->UpdateSubresource(RayCaptureConstants, 0, NULL, &RayCaptureHeld, 0, 0);
 			context->CSSetShaderResources(0, 1, &RayCutTextures[slice]);
 			context->Dispatch(RAY_CUT_SIZE / 8, RAY_CUT_SIZE / 8, 1);
 		}
@@ -7306,17 +7335,10 @@ void DX11BackendClass::End_Ray_Capture()
 	context->End(frame.Binned);
 	RayCaptured = Sun_Depth_Scale() > 0.0f;
 	if (RayCaptured) {
-		// The camera is the last frame's: this one's is handed over after the caster pass, and the
-		// margin covers a frame of its movement.
 		float keep_low[3];
 		float keep_high[3];
-		const float highest_ground = static_cast<float>(TerrainHeightsHighest) * TerrainLight[35];
-		if (SceneViewKnown && SceneProjection[11] != 0.0f
-				&& ray_grid_keep(SceneView, SceneProjection, SunViewProjection, highest_ground, keep_low, keep_high)) {
-			RayGrid.Set_Keep(keep_low, keep_high);
-		} else {
-			RayGrid.Keep_Whole();
-		}
+		Ray_Grid_Box(SunViewProjection, keep_low, keep_high);
+		RayGrid.Set_Keep(keep_low, keep_high);
 		RayGrid.Build(*this, Device->Get_Device(), context, RayCornersView, RayStamp, RAY_TRIANGLE_SLOTS, SunViewProjection);
 	}
 }

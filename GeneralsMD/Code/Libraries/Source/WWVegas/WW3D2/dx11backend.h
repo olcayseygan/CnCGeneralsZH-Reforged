@@ -918,7 +918,14 @@ private:
 	unsigned RayCutTextureCount;
 	unsigned RayCutCopies;			///< the last caster pass's second draws of cut casters
 	unsigned RayCutTexturesLeftOut;	///< and of those refused a slice
-	float RayCaptureStamp[4];		///< what RayCaptureConstants holds
+	struct RayCaptureBlock
+	{
+		float Stamp[4];		///< the pass's stamp, then a cut draw's slice and alpha reference
+		float KeepLow[4];	///< the 3D grid's box, outside which a cut caster's triangle takes no slot
+		float KeepHigh[4];
+	};
+	RayCaptureBlock RayCaptureHeld;	///< what RayCaptureConstants holds
+	void Ray_Grid_Box(const float sun_from_world[16], float low[3], float high[3]) const;
 	ID3D11Buffer * RayCutCoordinates;
 	ID3D11ShaderResourceView * RayCutCoordinatesView;
 	ID3D11Texture2D * RayCutAlpha;

@@ -87,6 +87,9 @@ void Direct3D11_Set_Terrain_Snow(bool, bool) {}
 bool Direct3D11_Set_Terrain_Snow_Maps(const unsigned char *, unsigned, unsigned, const unsigned char *, unsigned, unsigned) { return false; }
 void Direct3D11_Update_Terrain_Tracks(const unsigned char *, unsigned, unsigned, unsigned, unsigned, unsigned) {}
 bool Direct3D11_Holds_Terrain_Snow() { return false; }
+bool Direct3D11_Set_Trodden_Grass_Map(const unsigned char *, unsigned, unsigned) { return false; }
+void Direct3D11_Update_Trodden_Grass(const unsigned char *, unsigned, unsigned, unsigned, unsigned, unsigned) {}
+bool Direct3D11_Holds_Trodden_Grass() { return false; }
 void Direct3D11_Set_Soft_Particles(bool) {}
 void Direct3D11_Take_Scene_Depth() {}
 void Direct3D11_Allow_Soft_Particles(bool) {}

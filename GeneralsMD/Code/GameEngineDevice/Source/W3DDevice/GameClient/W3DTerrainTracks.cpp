@@ -81,6 +81,15 @@ static Int clampTrackEdges(Int edges)
 	return edges;
 }
 
+static const Real TREAD_HALF_WIDTH = 2.0f;	// half the width computeTrackSpacing gives a tread
+
+// From the middle of a hull to its front plate, short of the radius a gun barrel is counted in.
+static Real hullReach(const Object &vehicle)
+{
+	const Real HULL_SHARE = 0.8f;
+	return HULL_SHARE * vehicle.getGeometryInfo().getMajorRadius();
+}
+
 // The vertex buffer counts its vertices in an unsigned short: every track at full length has to fit.
 #define MAX_TRACK_MODULES	(65535/(MAX_TRACK_EDGE_COUNT*2))
 //=============================================================================
@@ -102,6 +111,7 @@ TerrainTracksRenderObjClass::TerrainTracksRenderObjClass(void)
 {
 	m_stageZeroTexture=NULL;
 	m_lastAnchor=Vector3(0,1,2.25);
+	m_way=Vector3(0,0,0);
 	m_haveAnchor=false;
 	m_haveCap=true;
 	m_topIndex=0;
@@ -186,6 +196,7 @@ void TerrainTracksRenderObjClass::init( Real width, Real length, const Char *tex
 	m_boundingBox.Extent.Set(400.0f*MAP_XY_FACTOR, 400.0f*MAP_XY_FACTOR, 1.0f);
 	m_width=width;
 	m_length=length;
+	m_way.Set(0.0f, 0.0f, 0.0f);
 	//no sense culling these things since they have very irregular shape and fade
 	//out over time.
 	Set_Force_Visible(TRUE);
@@ -348,6 +359,7 @@ void TerrainTracksRenderObjClass::addEdgeToTrack(Real x, Real y)
 		else
 			m_lastAnchor=Vector3(x,y,TheTerrainLogic->getGroundHeight(x,y));
 
+		m_way.Set(0.0f, 0.0f, 0.0f);	// it may have turned where nobody saw it
 		m_haveAnchor=true;
 		m_airborne = true;
 		m_haveCap = true;	//single segment tracks are always capped because nothing is drawn.
@@ -442,20 +454,70 @@ void TerrainTracksRenderObjClass::addEdgeToTrack(Real x, Real y)
 	}
 
 	// the same stretch through lying snow, a furrow for each tread; a bridge's deck has none
-	if (!m_airborne && TheTerrainRenderObject != NULL && TheTerrainRenderObject->snowLies()
-			&& (m_ownerDrawable == NULL || m_ownerDrawable->getObject()->getLayer() == LAYER_GROUND))
+	const Bool onGround = m_ownerDrawable == NULL || m_ownerDrawable->getObject()->getLayer() == LAYER_GROUND;
+	if (!m_airborne && TheTerrainRenderObject != NULL && onGround && TheTerrainRenderObject->snowLies())
 	{
-		const Real TREAD_HALF_WIDTH = 2.0f;	// half the width computeTrackSpacing gives a tread
 		const Vector3 out = (m_width * 0.5f - TREAD_HALF_WIDTH) * vX;
 		TheTerrainRenderObject->pressSnow(m_lastAnchor - out, vPos - out, TREAD_HALF_WIDTH, 1.0f);
 		TheTerrainRenderObject->pressSnow(m_lastAnchor + out, vPos + out, TREAD_HALF_WIDTH, 1.0f);
 	}
+	const Real SHORTEST_LEVEL = 1.0f;	// off a bridge's end the stretch may be all height
+	const Vector3 stretch = vPos - m_lastAnchor;
+	m_way = vDir;
+	m_way.Z = stretch.Z / max(SHORTEST_LEVEL, Vector3::Dot_Product(stretch, vDir));
+	if (!m_airborne && onGround)
+		layGrassDown(m_lastAnchor, vPos);
 	m_airborne = false;
 
 	m_lastAnchor=vPos;
 	m_activeEdgeCount++;
 	m_totalEdgesAdded++;
 	m_topIndex++;	//make space for new edge
+}
+
+//=============================================================================
+// TerrainTracksRenderObjClass::layGrassDown
+//=============================================================================
+/** Both treads through the grass along m_way, on to the hull's front: the blades go down before it
+* rather than stand through it.  What crushes more lays them flatter, and they are longer in rising.
+* Uphill they lie less far over, by the climb: as flat as on level ground they would be under the slope.
+*/
+//=============================================================================
+void TerrainTracksRenderObjClass::layGrassDown(const Vector3 &from, const Vector3 &to) const
+{
+	const Real LIGHTEST = 0.55f;				// a vehicle that crushes nothing
+	const Real CRUSHER_LEVEL = 0.15f;		// and each level more, an Overlord's three making it 1
+	if (TheTerrainRenderObject == NULL || !TheTerrainRenderObject->grassLiesDown() || m_ownerDrawable == NULL)
+		return;
+	const Object *vehicle = m_ownerDrawable->getObject();
+	if (vehicle == NULL)
+		return;
+	const Real STEEPEST = 0.6f;
+	const Real weight = min(1.0f, LIGHTEST + CRUSHER_LEVEL * vehicle->getCrusherLevel())
+		* (1.0f - WWMath::Clamp(m_way.Z, 0.0f, STEEPEST));
+	const Vector3 front = to + hullReach(*vehicle) * m_way;
+	const Vector3 out = (m_width * 0.5f - TREAD_HALF_WIDTH) * Vector3(m_way.Y, -m_way.X, 0.0f);
+	TheTerrainRenderObject->pressGrass(from - out, front - out, TREAD_HALF_WIDTH, weight);
+	TheTerrainRenderObject->pressGrass(from + out, front + out, TREAD_HALF_WIDTH, weight);
+}
+
+//=============================================================================
+// TerrainTracksRenderObjClass::holdGrassDown
+//=============================================================================
+/** The grass under a vehicle that has stopped, as far as the player sees it standing there. */
+//=============================================================================
+void TerrainTracksRenderObjClass::holdGrassDown(void) const
+{
+	if (!m_bound || m_haveCap || m_ownerDrawable == NULL || m_way.Length2() == 0.0f
+			|| m_ownerDrawable->isDrawableEffectivelyHidden())	// inside a tunnel or a transport
+		return;
+	const Object *vehicle = m_ownerDrawable->getObject();
+	if (vehicle == NULL || vehicle->getLayer() != LAYER_GROUND || vehicle->testStatus(OBJECT_STATUS_STEALTHED)
+			|| !BaseHeightMapRenderObjClass::isInSight(m_lastAnchor.X, m_lastAnchor.Y))
+		return;
+	Thing::CachePeek heightReadLeavesNoCache;
+	if (!vehicle->isSignificantlyAboveTerrain())
+		layGrassDown(m_lastAnchor - hullReach(*vehicle) * m_way, m_lastAnchor);
 }
 
 //=============================================================================
@@ -842,6 +904,18 @@ void TerrainTracksRenderObjClassSystem::update()
 	}  // end while
 }
 
+
+//=============================================================================
+// TerrainTracksRenderObjClassSystem::holdGrassDown
+//=============================================================================
+/** At the render's sync point, outside the logic window: it reads the vehicles.  Every frame, or the
+grass under a parked one twitches as it starts to rise and is pressed again. */
+//=============================================================================
+void TerrainTracksRenderObjClassSystem::holdGrassDown(void)
+{
+	for (const TerrainTracksRenderObjClass *track = m_usedModules; track != NULL; track = track->m_nextSystem)
+		track->holdGrassDown();
+}
 
 //=============================================================================
 // TerrainTracksRenderObjClassSystem::flush

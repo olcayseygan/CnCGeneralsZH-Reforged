@@ -217,6 +217,9 @@ public:
 	/// weight of its depth down.
 	virtual Bool snowLies(void) const { return FALSE; }
 	virtual void pressSnow(const Vector3 &, const Vector3 &, Real, Real) {}
+	/// 3D Grass: whether a vehicle lays the grass of this map down, and a tread through it, as pressSnow's.
+	Bool grassLiesDown(void) const;
+	void pressGrass(const Vector3 &from, const Vector3 &to, Real halfWidth, Real weight);
 	/// The option, and a picture that draws it: Direct3D 11 and not Classic.
 	static Bool groundMarksOn(void);
 	/// Everything added so far came with the map and is not to be thrown away to make room.

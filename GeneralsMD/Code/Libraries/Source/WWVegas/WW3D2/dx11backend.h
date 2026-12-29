@@ -164,6 +164,12 @@ public:
 	void Update_Terrain_Tracks(const unsigned char * texels, unsigned pitch, unsigned x, unsigned y,
 		unsigned width, unsigned height);
 	bool Holds_Terrain_Snow() const { return TerrainTracksView != NULL; }
+	// The grass under treads: two bytes a texel, the way it lies (TerrainSnow::LEAN_CHANNELS), read by the
+	// grass program's vertices at TRODDEN_GRASS_SLOT.  No texels releases it.
+	bool Set_Trodden_Grass_Map(const unsigned char * texels, unsigned width, unsigned height);
+	void Update_Trodden_Grass(const unsigned char * texels, unsigned pitch, unsigned x, unsigned y,
+		unsigned width, unsigned height);
+	bool Holds_Trodden_Grass() const { return TroddenGrassView != NULL; }
 	// The heights for a post pass that wants the ground (the sun shafts tell casters from terrain by it),
 	// and how a world point finds its texel: cells a world unit, the border in cells, world units a byte.
 	ID3D11ShaderResourceView * Terrain_Heights_View() const { return TerrainHeightsView; }
@@ -1192,6 +1198,10 @@ private:
 	ID3D11ShaderResourceView * TerrainTracksView;
 	bool Terrain_Snow() const;
 	void Release_Terrain_Snow();
+	ID3D11Texture2D * TroddenGrassTexture;
+	ID3D11ShaderResourceView * TroddenGrassView;
+	ID3D11SamplerState * TroddenGrassSampler;
+	void Release_Trodden_Grass();
 	// Set_Soft_Particles, and which fade the current draw takes (a SOFT_PARTICLE_* value).
 	bool SoftParticles;
 	bool SoftParticlesAllowed;
@@ -1539,6 +1549,8 @@ private:
 		// The lying snow at t12 and the tracks through it at t13, for the Snow Cover option.
 		ID3D11ShaderResourceView * TerrainDrifts;
 		ID3D11ShaderResourceView * TerrainTracks;
+		// The trodden grass in the vertex stage, with its sampler.
+		ID3D11ShaderResourceView * TroddenGrass;
 		ID3D11InputLayout * Layout;
 		ID3D11Buffer * VertexBuffer;
 		UINT VertexStride;

@@ -1123,6 +1123,21 @@ static unsigned chooseDrawEffect( const Drawable *draw, Bool translucentPass, fl
 	return effect;
 }
 
+// four places in the noise a wreck may have burnt in, too far apart to be told for one another
+const UnsignedInt WRECK_PATTERNS = 4;
+const Real WRECK_PATTERN_APART = 37.0f;
+// how long a wreck stays too warm for the snow; only one the Wrecks Stay option keeps gets there
+const Real WRECK_COLD_AFTER_SECONDS = 25.0f;
+
+//=============================================================================
+/** The looks that leave the paint to be seen, for the snow and the soot on it; the stealth ones and
+	* the burn-away replace it. */
+//=============================================================================
+static Bool wearsShaderPaint( unsigned look )
+{
+	return look != DRAW_EFFECT_CLOAK && look != DRAW_EFFECT_REVEALED && look != DRAW_EFFECT_DISSOLVE && !Is_Tree_Draw( look );
+}
+
 //=============================================================================
 /** The Unit Contrast option's draws: every living soldier, vehicle and aircraft, a neutral car too,
 	* since it can be taken.  A wreck or a body goes back to the ground's own look. */
@@ -1230,6 +1245,19 @@ void RTS3DScene::renderOneObject(RenderInfoClass &rinfo, RenderObjClass *robj, I
 		// a burning wreck the frame cannot burn (the mirror, a filter's target) goes at half, as its shadow does
 		if ( rinfo.drawEffect == DRAW_EFFECT_NONE && draw->getDissolveForDraw() >= 0.5f )
 			return;
+		// ponytail: the shroud's multiplying pass skips this look, so the last second's burnt-off holes
+		// darken what is behind them in the fog's edge; a clip twin like the dissolve's would end that
+		if ( ( rinfo.drawEffect == DRAW_EFFECT_NONE || rinfo.drawEffect == DRAW_EFFECT_DISSOLVE )
+			&& isShaderWreck( *draw, *robj ) )
+		{
+			// where no look is drawn (the mirror, a filter's target) the soot alone keeps it from standing there new
+			rinfo.drawEffect = RenderEffects::TakesDrawEffect( DRAW_EFFECT_WRECK ) ? DRAW_EFFECT_WRECK : DRAW_PAINT_SOOT_RUIN;
+			const Real sinceDeath = (Real)( TheGameLogic->getFrame() - draw->getKillingBlow().frame ) / LOGICFRAMES_PER_SECOND;
+			rinfo.drawEffectParameters[0] = max( (Real)draw->getDissolveForDraw(), 0.0f );
+			rinfo.drawEffectParameters[1] = min( sinceDeath / WRECK_COLD_AFTER_SECONDS, 1.0f );
+			rinfo.drawEffectParameters[2] = robj->Get_Transform().Get_Translation().Z;
+			rinfo.drawEffectParameters[3] = (float)( draw->getID() % WRECK_PATTERNS ) * WRECK_PATTERN_APART;
+		}
 		// Palms and some other map trees are ordinary model draws. Pass the whole
 		// crown's range to each submesh, independent of decals and shadow quality.
 		const bool canopy = TheGlobalData->m_enhancedTrees;
@@ -1340,7 +1368,9 @@ void RTS3DScene::renderOneObject(RenderInfoClass &rinfo, RenderObjClass *robj, I
 		{	//Must be ghost object because we don't fog normal things.  Fogged objects always have a predefined
 			//lighting environment applied which emulates the look of fog.
 			rinfo.light_environment = &m_foggedLightEnv;
+			rinfo.drawEffect = shaderPaint( NULL, *robj );		// what a building was seen in stays on its ghost
 			robj->Render(rinfo);
+			rinfo.drawEffect = DRAW_EFFECT_NONE;
 			rinfo.light_environment = NULL;
 			return;
 		}
@@ -1393,6 +1423,8 @@ void RTS3DScene::renderOneObject(RenderInfoClass &rinfo, RenderObjClass *robj, I
 
 		if (drawInfo)
 		{
+			if ( m_customPassMode == SCENE_PASS_DEFAULT && wearsShaderPaint( rinfo.drawEffect ) )
+				rinfo.drawEffect |= shaderPaint( draw, *robj );
 #if defined(_DEBUG) || defined(_INTERNAL)
 			if (!TheGlobalData->m_shroudOn)
 				ss = OBJECTSHROUD_CLEAR;

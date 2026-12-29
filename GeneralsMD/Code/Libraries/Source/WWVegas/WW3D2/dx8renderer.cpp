@@ -1898,15 +1898,17 @@ bool same_group(const InstanceCandidate & left, const InstanceCandidate & right)
 }
 
 // A mesh this pass draws as nothing but its world and its light: no camera facing, no skin, no sorting,
-// no look but a unit's contrast, which carries no number of its own, no alpha or material override.
+// no look but a unit's contrast and what lies on its paint, which carry no number of their own, no alpha
+// or material override.
 bool fill_instance_candidate(MeshClass * mesh, DX8PolygonRendererClass * renderer, InstanceCandidate & candidate,
 	unsigned long long & group_hash)
 {
 	MeshModelClass * model = mesh->Peek_Model();
 	const unsigned draw_effect = mesh->Get_Draw_Effect();
+	const unsigned look = draw_effect & ~DRAW_PAINTS;
 	if (model->Get_Flag(MeshModelClass::ALIGNED) || model->Get_Flag(MeshModelClass::ORIENTED)
 		|| model->Get_Flag(MeshModelClass::SKIN) || model->Get_Flag(MeshGeometryClass::SORT)
-		|| (draw_effect != DRAW_EFFECT_NONE && draw_effect != DRAW_EFFECT_UNIT)
+		|| (look != DRAW_EFFECT_NONE && look != DRAW_EFFECT_UNIT)
 		|| mesh->Get_Alpha_Override() != 1.0f
 		|| (mesh->Get_User_Data() != NULL && *(int *)mesh->Get_User_Data() == RenderObjClass::USER_DATA_MATERIAL_OVERRIDE)
 		|| mesh->Get_Base_Vertex_Offset() == VERTEX_BUFFER_OVERFLOW) {

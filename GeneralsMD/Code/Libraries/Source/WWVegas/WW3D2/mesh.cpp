@@ -848,13 +848,33 @@ void MeshClass::Render(RenderInfoClass & rinfo)
 }
 
 
+// By the art's own part names: gun barrels, coals and the pits they burn in.
+static bool Is_Too_Warm_For_Snow(const char * mesh_name)
+{
+	static const char * const WARM_PARTS[] = { "BARREL", "MUZZLE", "COALS", "FIREPIT" };
+	const char * dot = strrchr(mesh_name, '.');
+	const char * part = dot != NULL ? dot + 1 : mesh_name;
+	for (const char * warm : WARM_PARTS) {
+		if (strncasecmp(part, warm, strlen(warm)) == 0) {
+			return true;
+		}
+	}
+	return false;
+}
+
 void MeshClass::Take_Draw_Effect(const RenderInfoClass & rinfo)
 {
 	m_drawEffect = rinfo.drawEffect;
-	// A sorted mesh blends, which a unit's contrast leaves alone, and a tag would only hold it out of
-	// the sorting pool's batches (Run_Stays_In_Order).
-	if (m_drawEffect == DRAW_EFFECT_UNIT && Model->Get_Flag(MeshGeometryClass::SORT)) {
-		m_drawEffect = DRAW_EFFECT_NONE;
+	// A sorted mesh blends, which a unit's contrast and what lies on its paint leave alone, and a tag
+	// would only hold it out of the sorting pool's batches (Run_Stays_In_Order).
+	if (Model->Get_Flag(MeshGeometryClass::SORT)) {
+		m_drawEffect &= ~DRAW_PAINTS;
+		if (m_drawEffect == DRAW_EFFECT_UNIT) {
+			m_drawEffect = DRAW_EFFECT_NONE;
+		}
+	}
+	if ((m_drawEffect & DRAW_PAINT_SNOWS) != 0 && Is_Too_Warm_For_Snow(Model->Get_Name())) {
+		m_drawEffect &= ~DRAW_PAINT_SNOWS;
 	}
 	for (int i = 0; i < 4; ++i) {
 		m_drawEffectParameters[i] = rinfo.drawEffectParameters[i];

@@ -1087,6 +1087,7 @@ public:
 	~FractureRenderObjClass();
 
 	virtual RenderObjClass *Clone( void ) const { return NULL; }		///< never copied: a ghost copies the model
+	virtual const char *Get_Name( void ) const { return m_modelName.str(); }		///< the model's it stands or stood for, whose snow and soot it wears (shaderPaint)
 	virtual void Render( RenderInfoClass &rinfo );
 	virtual bool Cast_Ray( RayCollisionTestClass &raytest );
 	virtual void Get_Obj_Space_Bounding_Sphere( SphereClass &sphere ) const;
@@ -1194,7 +1195,8 @@ private:
 	Drawable *m_drawable;
 	W3DModelDraw *m_modelDraw;						///< the drawable's draw it stands in for (pickModelDraw), NULL once orphaned
 	RenderObjClass *m_model;
-	std::vector<TextureClass *> m_look;		///< per material: the texture the live model wears there, NULL for the file's own (takeLook)
+	AsciiString m_modelName;
+	std::vector<TextureClass *> m_look;	///< per material: the texture the live model wears there, NULL for the file's own (takeLook)
 	std::vector<Int> m_garrison;					///< the meshes of the live model's finest level that a garrison brought (takeGarrison)
 	std::vector<Fracture::Leaning> m_garrisonLeans;	///< and what each leans on
 	std::vector<Int> m_modelBones;				///< per slot, in m_model
@@ -1439,6 +1441,8 @@ void FractureRenderObjClass::follow( void )
 	if( model != m_model )
 	{
 		REF_PTR_SET( m_model, model );
+		if( model )
+			m_modelName = model->Get_Name();
 		takeLook();
 		takeGarrison();
 		for( size_t s = 1; s < m_modelBones.size(); ++s )

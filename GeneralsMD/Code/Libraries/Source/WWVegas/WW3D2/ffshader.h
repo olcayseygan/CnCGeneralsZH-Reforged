@@ -172,6 +172,10 @@ struct CombinerDescription
 	// leaves its own grey by UNIT_CONTRAST_SATURATION and its light and dark parts part round
 	// UNIT_CONTRAST_PIVOT, before the shade.
 	bool UnitContrast = false;
+
+	// D3D11 only: the snow and the soot lying on the paint (DRAW_PAINT_*, PAINT_SAMPLING), before the
+	// shade.  Reads the coordinates VertexPipelineDescription::PaintSpace writes.
+	unsigned Paint = 0;
 };
 
 // The paint's brightness the two sides part from: the texture's own, the light on it divided out, so
@@ -241,7 +245,8 @@ enum
 	DRAW_EFFECT_DISSOLVE = 6,	///< a wreck or a corpse at the end of its death: chars and burns away instead of sinking
 	DRAW_EFFECT_DISSOLVE_CLIP = 7,	///< the same object's adding or multiplying draws: eaten by the same front, no ember
 	DRAW_EFFECT_CAPTURE = 8,	///< a building being taken: the captor's colour on its skin (captureshader.h)
-	DRAW_EFFECT_COUNT = 9
+	DRAW_EFFECT_WRECK = 9,		///< a hulk drawn from its machine's own model: ash, scorch and soot on the paint, and the burn-away
+	DRAW_EFFECT_COUNT = 10
 };
 
 // Tree tags share the mesh queue with pixel effects but select a vertex
@@ -257,6 +262,16 @@ inline bool Is_Tree_Draw(unsigned effect)
 // A unit's draws under the Unit Contrast option: a combiner flag (UnitContrast) and no pixel effect,
 // so it takes no numbers.
 const unsigned DRAW_EFFECT_UNIT = DRAW_EFFECT_COUNT + 3;
+
+// Carried in the same tag above any of the looks: what lies on the paint (CombinerDescription::Paint).
+// Combiner flags without a number, like the unit's contrast.
+const unsigned DRAW_PAINT_SNOW = 0x100;			///< a machine or a wreck on a snowy map
+const unsigned DRAW_PAINT_SNOW_BUILDING = 0x200;	///< a building there
+const unsigned DRAW_PAINT_SOOT = 0x400;			///< a building that is hurt
+const unsigned DRAW_PAINT_SOOT_RUIN = 0x800;		///< and one about to fall
+const unsigned DRAW_PAINT_SNOWS = DRAW_PAINT_SNOW | DRAW_PAINT_SNOW_BUILDING;
+const unsigned DRAW_PAINT_SOOTS = DRAW_PAINT_SOOT | DRAW_PAINT_SOOT_RUIN;
+const unsigned DRAW_PAINTS = DRAW_PAINT_SNOWS | DRAW_PAINT_SOOTS;
 
 // The constant block still carries this many normal mapped light slots, unread, so the shadow and
 // sky fields behind them keep their offsets.
@@ -1551,9 +1566,9 @@ inline float CombinerShader_Pack_Stealth(int height, int front, bool paint, floa
 	"}\n" \
 	"\n"
 
-#define DRAW_EFFECT_SAMPLING \
-	"Texture2D SceneColour : register(t8);\n" \
-	"\n" \
+// The noise every look is made of, on its own for a draw that wears only paint: it reads no constant,
+// which a frame without shadows does not declare.
+#define EFFECT_NOISE_SAMPLING \
 	"float effect_hash(float3 p)\n" \
 	"{\n" \
 	"    return frac(sin(dot(p, float3(12.9898, 78.233, 37.719))) * 43758.5453);\n" \
@@ -1570,7 +1585,9 @@ inline float CombinerShader_Pack_Stealth(int height, int front, bool paint, floa
 	"    float d = lerp(effect_hash(i + float3(0, 1, 1)), effect_hash(i + float3(1, 1, 1)), f.x);\n" \
 	"    return lerp(lerp(a, b, f.y), lerp(c, d, f.y), f.z);\n" \
 	"}\n" \
-	"\n" \
+	"\n"
+
+#define EFFECT_SURFACE_SAMPLING \
 	"void effect_surface(float4 position, out float3 world, out float3 surface, out float facing)\n" \
 	"{\n" \
 	"    float2 ndc = float2(position.x * ShadowViewport.x * 2.0 - 1.0,\n" \
@@ -1584,7 +1601,13 @@ inline float CombinerShader_Pack_Stealth(int height, int front, bool paint, floa
 	"    if (dot(surface, to_eye) < 0.0) surface = -surface;\n" \
 	"    facing = saturate(dot(surface, to_eye));\n" \
 	"}\n" \
+	"\n"
+
+#define DRAW_EFFECT_SAMPLING \
+	"Texture2D SceneColour : register(t8);\n" \
 	"\n" \
+	EFFECT_NOISE_SAMPLING \
+	EFFECT_SURFACE_SAMPLING \
 	"/* Out of power.  The colour drains to a cold grey and sags, the brightest texels, which on\n" \
 	"   this art are the windows, lamps and beacons, go out, and now and then the whole building\n" \
 	"   blinks dark or the lights catch for a moment.  A few points on the walls short out in\n" \
@@ -1832,14 +1855,10 @@ inline float CombinerShader_Pack_Stealth(int height, int front, bool paint, floa
 // first, then a thin ember line past the bloom's threshold eats it, and at 1 nothing is left.
 // glow is 0 for an adding or multiplying draw (a glow card, the shroud's pass), clipped by the same
 // front with no ember on its quad.
-#define DISSOLVE_SAMPLING \
-	"float4 effect_dissolve(float4 current, float4 position, float glow)\n" \
-	"{\n" \
-	"    float3 world; float3 surface; float facing;\n" \
-	"    effect_surface(position, world, surface, facing);\n" \
-	"    float t = DrawEffectParameters.x;\n" \
-	"    float burned = DrawEffectParameters.y;\n" \
-	"    float rise = saturate((world.z - DrawEffectParameters.z) / max(DrawEffectParameters.w, 1.0));\n" \
+//
+// The front itself, from world, t, burned, rise and glow: the dissolve's and the wreck's.  The dissolve's
+// text stays what every player's shader cache is keyed by.
+#define BURN_AWAY_FRONT \
 	"    float n = effect_noise(world * 0.11) * 0.7 + effect_noise(world * 0.37 + 11.0) * 0.3;\n" \
 	"    float order = saturate((n - 0.5) * 2.2 + 0.5);\n" \
 	"    float edge = order * 0.8 + rise * 0.2 - (burned * 1.3 - 0.15);\n" \
@@ -1853,6 +1872,98 @@ inline float CombinerShader_Pack_Stealth(int height, int front, bool paint, floa
 	"    return current;\n" \
 	"}\n" \
 	"\n"
+
+#define DISSOLVE_SAMPLING \
+	"float4 effect_dissolve(float4 current, float4 position, float glow)\n" \
+	"{\n" \
+	"    float3 world; float3 surface; float facing;\n" \
+	"    effect_surface(position, world, surface, facing);\n" \
+	"    float t = DrawEffectParameters.x;\n" \
+	"    float burned = DrawEffectParameters.y;\n" \
+	"    float rise = saturate((world.z - DrawEffectParameters.z) / max(DrawEffectParameters.w, 1.0));\n" \
+	BURN_AWAY_FRONT
+
+// The machine's own paint greyed under ash, with crisp soot patches inside a thin scorched rim; an
+// edge the painter left bright stays a worn line through the soot.  paint is the texel without the
+// light on it, so a wreck in the shade burns in the same places as one in the sun, and local the
+// paint's own space, so the burn rides along while the hulk is thrown and slides.  x is how far it has
+// burnt away, y how much snow has settled since (SNOW_ON_WRECK), z its foot in world z, w where in the
+// noise this wreck burnt.
+#define WRECK_SAMPLING \
+	"float4 burn_away(float4 current, float4 position, float t, float burned, float foot, float height, float glow)\n" \
+	"{\n" \
+	"    float3 world; float3 surface; float facing;\n" \
+	"    effect_surface(position, world, surface, facing);\n" \
+	"    float rise = saturate((world.z - foot) / height);\n" \
+	BURN_AWAY_FRONT \
+	"float4 effect_wreck(float4 current, float4 position, float3 light, float3 local)\n" \
+	"{\n" \
+	"    float3 at = local + DrawEffectParameters.w;\n" \
+	"    float burn = 0.55 * effect_noise(at * 0.17 + 4.0) + 0.27 * effect_noise(at * 0.55 + 11.0)\n" \
+	"        + 0.18 * effect_noise(at * 1.9 + 3.0);\n" \
+	"    float grey = dot(current.rgb, float3(0.299, 0.587, 0.114));\n" \
+	"    float paint = saturate(grey / max(dot(light, float3(0.299, 0.587, 0.114)), 1.0 / 64.0));\n" \
+	"    float3 ash = float3(1.02, 1.0, 0.93);\n" \
+	"    float3 worn = lerp(grey * ash, current.rgb, 0.62) * 0.8;\n" \
+	"    float3 scorched = lerp(worn, worn * float3(0.66, 0.52, 0.38), smoothstep(0.50, 0.56, burn));\n" \
+	"    float3 soot = ash * (grey * (0.13 + 0.30 * smoothstep(0.60, 0.90, paint)));\n" \
+	"    current.rgb = lerp(scorched, soot, smoothstep(0.550, 0.575, burn));\n" \
+	"    [branch] if (DrawEffectParameters.x > 0.0)\n" \
+	"        current = burn_away(current, position, DrawEffectParameters.x * 2.55, DrawEffectParameters.x,\n" \
+	"            DrawEffectParameters.z, 14.0, 1.0);\n" \
+	"    return current;\n" \
+	"}\n" \
+	"\n"
+
+// What the weather and the hurt laid on the art's own paint (CombinerDescription::Paint), worked out on
+// the texel without its light and before the shade.  local is the paint's own space
+// (VertexPipelineDescription::PaintSpace), so neither crawls over a moving machine and both turn with a
+// turret; up is how far the surface looks at the sky.  No constant is read, so instances stay one draw.
+//
+// Snow lies on what looks up, thinner where the wind took it: none in a hole or a grille, which are the
+// near black texels, and a tenth on vivid paint, which is the house colour, a loud skin and embers.
+// look is how much of the noise it covers, how thick at most, and the slope it starts and is whole at.
+#define PAINT_SAMPLING \
+	"float4 paint_snow(float3 local, float up, float3 paint, float4 look, float grain)\n" \
+	"{\n" \
+	"    float drift = 1.0;\n" \
+	"    float lies = smoothstep(look.z, look.w, up) * look.y;\n" \
+	"    [branch] if (lies > 0.0)\n" \
+	"        drift = 0.65 * effect_noise(local * grain + 21.0) + 0.35 * effect_noise(local * grain * 5.5 + 8.0);\n" \
+	"    lies *= smoothstep(0.94 - look.x, 1.06 - look.x, drift);\n" \
+	"    lies *= smoothstep(0.02, 0.06, dot(paint, float3(0.299, 0.587, 0.114)));\n" \
+	"    lies *= 1.0 - 0.9 * smoothstep(0.4, 0.9, max(max(paint.r, paint.g), paint.b) - min(min(paint.r, paint.g), paint.b));\n" \
+	"    return float4(float3(0.80, 0.83, 0.88) * (0.86 + 0.2 * drift), lies);\n" \
+	"}\n" \
+	"\n" \
+	"/* A hurt building's soot and cracks.  hurt is the brightness and the colour left, how much more or\n" \
+	"   less than the noise's half has burnt, and the width of a crack.  The paving round it is only\n" \
+	"   stained, and vivid paint keeps two thirds of itself: whose building it is still has to be read.\n" \
+	"   ponytail: the soot lies where the noise puts it and not round the fires, whose places no draw\n" \
+	"   carries; bake them into the derived model if that is missed. */\n" \
+	"float3 paint_hurt(float3 local, float up, float3 paint, float4 hurt)\n" \
+	"{\n" \
+	"    float grey = dot(paint, float3(0.299, 0.587, 0.114));\n" \
+	"    float3 ash = float3(1.02, 1.0, 0.93);\n" \
+	"    float coarse = effect_noise(local * 0.075 + 4.0);\n" \
+	"    float burn = 0.6 * coarse + 0.27 * effect_noise(local * 0.31 + 11.0) + 0.13 * effect_noise(local * 1.3 + 3.0) + hurt.z;\n" \
+	"    float seam = abs(effect_noise(local * 0.21 + 31.0) + 0.22 * effect_noise(local * 0.9 + 5.0) - 0.61);\n" \
+	"    float cracked = (1.0 - smoothstep(hurt.w * 0.5, hurt.w, seam)) * smoothstep(0.42, 0.55, coarse);\n" \
+	"    float3 worn = lerp(grey * ash, paint, hurt.y) * (hurt.x * (1.0 - 0.62 * cracked));\n" \
+	"    float3 scorched = lerp(worn, worn * float3(0.70, 0.62, 0.53), smoothstep(0.46, 0.55, burn));\n" \
+	"    float3 soot = ash * (grey * (0.17 + 0.25 * smoothstep(0.60, 0.90, grey)));\n" \
+	"    float paving = smoothstep(0.90, 0.98, up) * (1.0 - smoothstep(1.5, 3.0, local.z));\n" \
+	"    float black = lerp(smoothstep(0.545, 0.60, burn) * 0.92, smoothstep(0.50, 0.80, burn) * 0.85, paving);\n" \
+	"    float vivid = smoothstep(0.4, 0.9, max(max(paint.r, paint.g), paint.b) - min(min(paint.r, paint.g), paint.b));\n" \
+	"    return lerp(lerp(scorched, soot, black), paint, 0.65 * vivid);\n" \
+	"}\n" \
+	"\n"
+#define SNOW_ON_MACHINE "float4(0.44, 0.70, 0.62, 0.90), 0.34"
+#define SNOW_ON_BUILDING "float4(0.52, 0.92, 0.45, 0.80), 0.11"
+// A wreck still warm from its fire takes little, a cold one more than a machine that drives.
+#define SNOW_ON_WRECK "lerp(float4(0.30, 0.45, 0.62, 0.90), float4(0.56, 0.86, 0.50, 0.84), DrawEffectParameters.y), 0.34"
+#define SOOT_ON_HURT "float4(0.94, 0.88, -0.13, 0.012)"
+#define SOOT_ON_RUIN "float4(0.86, 0.70, -0.055, 0.018)"
 
 // SHADOW_APPLY with the smoke in it.  A particle takes the shade whatever its own brightness: the
 // threshold is there for ground under the shroud, and on smoke it tied the shade to the colour, so

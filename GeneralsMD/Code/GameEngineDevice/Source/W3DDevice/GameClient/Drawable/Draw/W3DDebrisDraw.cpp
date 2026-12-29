@@ -38,6 +38,7 @@
 #include "GameLogic/Object.h"
 #include "GameClient/Shadow.h"
 #include "GameClient/FXList.h"
+#include "GameClient/ParticleSys.h"
 #include "GameLogic/TerrainLogic.h"
 
 #include "WW3D2/hanim.h"
@@ -106,6 +107,15 @@ void W3DDebrisDraw::setModelName(AsciiString name, Color color, ShadowType t)
 {
   if (m_renderObject == NULL && !name.isEmpty())
 	{
+		// its turret stayed on the wreck: the piece flies on for the simulation, unseen and without its smoke.
+		// ponytail: its clang on landing is still heard, among the scraps' own
+		if (isTurretPieceKept(*getDrawable(), name))
+		{
+			m_modelName = name;
+			m_modelColor = color;
+			TheParticleSystemManager->destroyAttachedSystems(getDrawable()->getObject());
+			return;
+		}
 		Int hexColor = 0;
 		if (color != 0)
 			hexColor = color | 0xFF000000;

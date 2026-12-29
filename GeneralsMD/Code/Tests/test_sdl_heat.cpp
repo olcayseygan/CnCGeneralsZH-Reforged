@@ -1,6 +1,7 @@
 // The shared heat formulas run through instance records, half-float splats and scene
 // composite. No engine capture, water snapshot or particle producer is mocked in.
 #include "SdlPostDistortion.h"
+#include "BlastWaveReference.h"
 #include "sdl3shadercompile.h"
 #include "dx11runtime.h"
 #include <SDL3/SDL.h>
@@ -152,20 +153,9 @@ static void compare(const std::vector<float> &actual,const std::vector<float> &e
 static std::vector<float> warped(const std::vector<float> &image,unsigned w,unsigned h,const DX11PostWarp &a)
 {
     auto result=image;const double aspect=double(w)/h;
-    for(unsigned y=0;y<h;++y)for(unsigned x=0;x<w;++x) {
-        const double u=(x+.5)/w,v=(y+.5)/h,ax=(u-a.CentreX)*aspect,ay=v-a.CentreY,span=std::hypot(ax,ay);
-        const double reach=std::clamp(span/std::max(double(a.Radius),.0001),0.0,1.0);
-        const double inward=a.Pull*a.Radius*6.75*reach*(1-reach)*(1-reach);
-        const double squash=ay>0?std::max(double(a.RingSquash),.05):1,dy=ay/squash;
-        const double normal=std::max(std::hypot(ax,dy/squash),.0001);
-        const double across=(std::hypot(ax,dy)-a.RingRadius)/std::max(double(a.RingWidth),.0001);
-        const double push=a.RingStrength*a.Radius*std::exp(-across*across);
-        const double sx=ax/std::max(span,.0001)*inward-ax/normal*push;
-        const double sy=ay/std::max(span,.0001)*inward-dy/squash/normal*push;
-        const double settle=std::clamp(std::min(u,1-u)/.08,0.0,1.0)*std::clamp(std::min(v,1-v)/.08,0.0,1.0);
-        const auto colour=sample(image,w,h,u+sx/aspect*settle,v+sy*settle);
-        for(unsigned c=0;c<3;++c)result[(size_t(y)*w+x)*4+c]=std::round(colour[c]*255)/255;
-    }
+    const auto read=[&](double u,double v,unsigned c){return double(sample(image,w,h,u,v)[c]);};
+    for(unsigned y=0;y<h;++y)for(unsigned x=0;x<w;++x)for(unsigned c=0;c<3;++c)
+        result[(size_t(y)*w+x)*4+c]=std::round(std::min(1.0,Blast_Wave_Reference({a},aspect,(x+.5)/w,(y+.5)/h,c,read))*255)/255;
     return result;
 }
 
@@ -214,7 +204,7 @@ static void gpu()
     CHECK(module.Resources().Creations==warm.Creations);
     {
         SdlPostDistortion combined;const auto depth=begin();const auto original=read(*frame,scene);
-        const DX11PostWarp blast={.51f,.48f,.32f,.08f,.24f,.055f,.12f,.6f};
+        const DX11PostWarp blast={.51f,.48f,.32f,1.7f,.24f,.055f,.9f,.6f};
         CHECK(combined.Prepare_Heat(*frame,post,scene,identity(*frame,scene),flame.data(),1));
         CHECK(combined.Prepare_Blast_Warps(*frame,post,scene,output,identity(*frame,scene),&blast,1));
         CHECK(combined.Apply_Heat(*frame,scene,inputs()));const auto heated=read(*frame,scene);

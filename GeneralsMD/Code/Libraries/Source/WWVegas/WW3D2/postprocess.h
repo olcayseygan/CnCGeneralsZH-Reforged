@@ -64,29 +64,29 @@ bool DX11Post_Parse_Chain(const char * text, DX11PostEffect effects[DX11_POST_CH
 // The name a parsed effect goes back to, for the report line.
 const char * DX11Post_Effect_Name(DX11PostEffect effect);
 
-// A blast warping the picture around it: the frame drawn toward a point and then pushed out by a
-// ring that travels away from it.  Not an effect in the chain and not a switch: whatever chain is
-// set, one more pass goes on its end for every frame that has a warp in it, and a frame with none
-// costs a branch.  With no chain at all there is no scene texture to bend and nothing happens.
+// The pressure wave of a blast, run out over the ground in the finished picture: a ragged front that
+// bends what is behind it and lifts dust of the ground's own colour.  Not an effect in the chain and
+// not a switch: whatever chain is set, one more pass goes on its end for every frame that has a wave
+// in it, and a frame with none costs a branch.  With no chain at all there is no scene texture to
+// bend and nothing happens.
 //
 // Everything is in screen terms, because the game has already done the projecting.  The centre is
 // in texture coordinates, nought to one across the frame and down it, and may lie off the screen.
-// The radii are fractions of the frame's height, so a circle stays round on a wide screen.  Pull
-// is how far, as a fraction of Radius, the picture is drawn in at its strongest; RingStrength is how
-// far the ring pushes it out at its crest, a fraction of Radius as well.
+// The radii are fractions of the frame's height, so a circle stays round on a wide screen.
 struct DX11PostWarp
 {
 	float CentreX;
 	float CentreY;
+	// The blast's own radius, which the bend and the size of the dust's clumps follow.
 	float Radius;
-	float Pull;
+	// Any number: two waves with different ones are not ragged in the same places.
+	float Seed;
+	// The front: how far out it is, how wide, and what is left of it, one at its strongest.
 	float RingRadius;
 	float RingWidth;
 	float RingStrength;
-	// The ring is the outline of a dome standing on the ground, not a circle on the glass.  Above
-	// the centre it is the dome's own round silhouette, rising as high as it is wide; below it, it
-	// is the dome's footprint on the ground, which the camera's pitch flattens.  This is how far it
-	// is flattened there: the footprint's depth on screen over its width, one looking straight down.
+	// The front lies on the ground, so the camera's pitch flattens it: its depth on screen over its
+	// width, one looking straight down.
 	float RingSquash;
 };
 
@@ -107,7 +107,7 @@ struct PostProcessConstants
 	float Tuning[4];
 
 	// How many warps, and the width of the frame over its height.  Then per warp the centre, the
-	// radius and the pull, and the ring's radius, width and strength.
+	// radius and the seed, and the ring's radius, width, strength and squash.
 	float WarpInfo[4];
 	float WarpCentre[DX11_POST_WARP_LIMIT][4];
 	float WarpRing[DX11_POST_WARP_LIMIT][4];

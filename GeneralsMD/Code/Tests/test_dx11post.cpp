@@ -477,16 +477,16 @@ TEST(dx11post_a_warp_bends_the_edge_its_ring_crosses_and_clearing_it_gives_the_f
 	unsigned char * picture = new unsigned char[SURFACE_SIZE * SURFACE_SIZE * BYTES_A_PIXEL];
 	fill_diagonal(picture);
 
-	// The blast sits in the dark half and its ring touches the diagonal square on, where pushing
+	// The blast sits in the dark half and its front touches the diagonal square on, where pushing
 	// the picture outward moves the edge rather than sliding it along itself.
 	DX11PostWarp warp;
 	warp.CentreX = 0.3f;
 	warp.CentreY = 0.7f;
 	warp.Radius = 0.4f;
-	warp.Pull = 0.0f;
+	warp.Seed = 1.7f;
 	warp.RingRadius = 0.28f;
 	warp.RingWidth = 0.05f;
-	warp.RingStrength = 0.1f;
+	warp.RingStrength = 1.0f;
 	warp.RingSquash = 1.0f;
 	DX11Post_Set_Warps(&warp, 1);
 

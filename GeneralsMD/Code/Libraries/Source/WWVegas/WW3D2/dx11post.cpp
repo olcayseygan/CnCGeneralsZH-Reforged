@@ -424,7 +424,7 @@ struct PostConstantBlock
 	float Tuning[4];
 
 	// How many warps, and the width of the frame over its height.  Then per warp the centre, the
-	// radius and the pull, and the ring's radius, width and strength.
+	// radius and the seed, and the ring's radius, width, strength and squash.
 	float WarpInfo[4];
 	float WarpCentre[DX11_POST_WARP_LIMIT][4];
 	float WarpRing[DX11_POST_WARP_LIMIT][4];
@@ -2842,7 +2842,7 @@ void DX11PostProcessClass::Draw_Pass(const PassSetup & pass)
 		block.WarpCentre[index][0] = warp.CentreX;
 		block.WarpCentre[index][1] = warp.CentreY;
 		block.WarpCentre[index][2] = warp.Radius;
-		block.WarpCentre[index][3] = warp.Pull;
+		block.WarpCentre[index][3] = warp.Seed;
 		block.WarpRing[index][0] = warp.RingRadius;
 		block.WarpRing[index][1] = warp.RingWidth;
 		block.WarpRing[index][2] = warp.RingStrength;

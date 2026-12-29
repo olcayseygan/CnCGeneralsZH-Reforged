@@ -760,6 +760,11 @@ public:
 		* counts, its colour times its size, so a heat source can be invisible.  Drawing only. */
 	Bool isHeatHaze( void ) const { return m_heatHaze; }
 
+	/** "BlastWaveRadius = 80": an FX list that plays the system sends a pressure wave that far out over
+		* the ground too, in world units (View::addScreenDistortion).  It is how a blast gets one without
+		* a ScreenDistortion in its list, the lists being in the multiplayer checksum.  Drawing only. */
+	Real getBlastWaveRadius( void ) const { return m_blastWaveRadius; }
+
 	/** "FlipbookGrid = 8": the card is a square atlas of 8 by 8 frames (2, 4, 8 or 16 a side), row by
 		* row from the top left, and each particle shows one at a time.  "FlipbookRate" is frames a
 		* second, looping; 0 (the default) plays the frames once over the particle's life.
@@ -823,6 +828,7 @@ protected:
 	Bool											m_fireLook;												///< drawn with the Direct3D 11 fire look (client only)
 	Bool											m_muzzleFlash;										///< a FireLook flame that casts no light or heat (client only)
 	Bool											m_heatHaze;												///< bends the air behind it under the Heat Haze option (client only)
+	Real											m_blastWaveRadius;								///< world units, 0 for no pressure wave (client only)
 	AsciiString								m_classicLookName;								///< the EA system it draws as under Classic Graphics (client only)
 	Bool											m_emissive;												///< alpha blended but takes no light and casts no smoke shadow (client only)
 

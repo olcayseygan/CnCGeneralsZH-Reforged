@@ -90,7 +90,7 @@ void PosixDevice9::Set_Post_Warps(const RenderPost::Warp *records,unsigned count
     DX11PostWarp warps[DX11_POST_WARP_LIMIT]={};
     const unsigned copied=std::min(count,DX11_POST_WARP_LIMIT);
     for(unsigned i=0;i<copied;++i){const auto &from=records[i];auto &to=warps[i];
-        to.CentreX=from.CentreX;to.CentreY=from.CentreY;to.Radius=from.Radius;to.Pull=from.Pull;
+        to.CentreX=from.CentreX;to.CentreY=from.CentreY;to.Radius=from.Radius;to.Seed=from.Seed;
         to.RingRadius=from.RingRadius;to.RingWidth=from.RingWidth;to.RingStrength=from.RingStrength;to.RingSquash=from.RingSquash;}
     s.BlastPending=s.Distortion.Prepare_Blast_Warps(*Gpu,s.Processor,s.Scene,s.Presentation,s.LastView.Capture,warps,copied) && copied;
 }

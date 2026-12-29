@@ -267,7 +267,7 @@ struct SdlPostDistortion::Impl
             constants.WarpInfo[0] = float(Count); constants.WarpInfo[1] = float(colour.Width) / colour.Height;
             for (unsigned i = 0; i < Count; ++i) {
                 const auto &w = Warps[i];
-                const float centre[] = {w.CentreX, w.CentreY, w.Radius, w.Pull};
+                const float centre[] = {w.CentreX, w.CentreY, w.Radius, w.Seed};
                 const float ring[] = {w.RingRadius, w.RingWidth, w.RingStrength, w.RingSquash};
                 std::memcpy(constants.WarpCentre[i], centre, sizeof(centre));
                 std::memcpy(constants.WarpRing[i], ring, sizeof(ring));
@@ -304,7 +304,7 @@ bool SdlPostDistortion::Prepare_Blast_Warps(SdlGpuFrame &frame, const SdlPostPro
     count = count > DX11_POST_WARP_LIMIT ? DX11_POST_WARP_LIMIT : count;
     for (unsigned i = 0; i < count; ++i) {
         const auto &w = warps[i];
-        const float values[] = {w.CentreX,w.CentreY,w.Radius,w.Pull,w.RingRadius,w.RingWidth,w.RingStrength,w.RingSquash};
+        const float values[] = {w.CentreX,w.CentreY,w.Radius,w.Seed,w.RingRadius,w.RingWidth,w.RingStrength,w.RingSquash};
         for (float value : values) if (!std::isfinite(value)) return s.fail("non-finite warp record");
     }
     s.Owner = &frame; s.Device = frame.Device();

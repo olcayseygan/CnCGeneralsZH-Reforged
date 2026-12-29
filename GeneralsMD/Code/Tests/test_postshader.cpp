@@ -32,6 +32,7 @@
 // its hue; every program carries the prologue, so all 21 moved together (2026-11-28, reviewed).
 // EASU, the render scale's upscale, was added and reviewed on 2026-12-20, and the same day the
 // one sample sharpen took its amount from BlurDirection.x, the Sharpening option.
+// WARP became the ragged pressure wave with dust in it and was reviewed on 2026-12-29.
 #include "test_harness.h"
 #include "postshader.h"
 
@@ -69,7 +70,7 @@ TEST(postshader_sources_match_reviewed_program_baselines)
 		{ POST_SHADER_BLOOM_BLUR, 1848, UINT64_C(2737993325844061467) },
 		{ POST_SHADER_BLOOM_COMPOSITE, 1990, UINT64_C(7139389112068253337) },
 		{ POST_SHADER_BLOOM_COMPOSITE_WIDE, 2221, UINT64_C(5019133795433370493) },
-		{ POST_SHADER_WARP, 2565, UINT64_C(4992731714228952485) },
+		{ POST_SHADER_WARP, 3914, UINT64_C(11834479253278586307) },
 		{ POST_SHADER_HEAT_SPLAT, 3167, UINT64_C(13194278196789512744) },
 		{ POST_SHADER_HEAT_HAZE, 1678, UINT64_C(5600505564467842153) },
 		{ POST_SHADER_EASU, 5871, UINT64_C(11557240194707651011) },

@@ -80,6 +80,10 @@ With Shadow Quality on Ray Traced that light is traced too, and a tank, a tree o
 
 It belongs to the Firelight option and needs Direct3D 11. Gun flashes, decoy flares and the white of a nuke look as they did, and Classic graphics leaves the new light out.
 
+## Explosions push the air, not a ring
+
+The wave an explosion sent across the ground was three perfect circles laid over each other: a bend in the picture, a ring of shimmer and a white disc from 2003. Now it is one wave with a ragged front. It leaves with the flash, slows as it spreads and dies away, and it lifts dust in the color of the ground it crosses, sand on sand and white on snow. A shell gets a short, faint one and a nuke gets the big one. When a lot goes off at once, only the largest four on your screen are drawn. Tanks still die without a wave. Direct3D 9 draws the dust and the flash but no wave. Thanks to sleepyguy_92.
+
 ## Photo mode stops the war for you
 
 Photo mode used to be a camera and nothing else: you flew, the battle ran on, and the shell you wanted was gone before you had it framed. Now F9 stops the match. Space lets it run and stops it again, 1 to 4 run it at full, half, quarter or eighth speed, and N moves a stopped battle on by a single step, so you can walk an explosion open until it looks right. Land with F9 or Esc and the match goes on at the speed it had.

@@ -497,9 +497,8 @@ private:
 EMPTY_DTOR(ViewShakeFXNugget)
 
 //-------------------------------------------------------------------------------------------------
-/** The picture drawn in toward the blast and then pushed out by a ring, for a nuke.  A client-only
-	* picture: it goes to the tactical view, which hands it to the Direct3D 11 post chain, and does
-	* nothing on a device without one. */
+/** The pressure wave of a blast, for a nuke.  A client-only picture: it goes to the tactical view,
+	* which hands it to the post chain, and does nothing on a device without one. */
 //-------------------------------------------------------------------------------------------------
 class ScreenDistortionFXNugget : public FXNugget
 {
@@ -627,6 +626,27 @@ private:
 	Real	m_radius;
 };  
 EMPTY_DTOR(TerrainScorchFXNugget)
+
+//-------------------------------------------------------------------------------------------------
+/** The pressure wave a particle system with a BlastWaveRadius sends out, timed and measured by its
+	* size: a shell's is short and faint, a bomb's longer and near the ScreenDistortion of the FX lists. */
+static ScreenDistortionInfo blastWaveOf( Real radius )
+{
+	const Real SHORTEST_MSEC = 350.0f;
+	const Real MSEC_PER_UNIT = 3.5f;
+	const Real FAINTEST = 0.035f;
+	const Real STRENGTH_PER_UNIT = 0.0005f;
+	const Real WIDTH = 0.16f;
+
+	ScreenDistortionInfo wave;
+	wave.m_radius = radius;
+	wave.m_pullFrames.setRaw( 0 );
+	wave.m_waveFrames.setRaw( REAL_TO_UNSIGNEDINT( SHORTEST_MSEC + MSEC_PER_UNIT * radius ) );
+	wave.m_pullStrength = 0.0f;
+	wave.m_waveStrength = FAINTEST + STRENGTH_PER_UNIT * radius;
+	wave.m_waveWidth = WIDTH;
+	return wave;
+}
 
 //-------------------------------------------------------------------------------------------------
 class ParticleSystemFXNugget : public FXNugget
@@ -777,6 +797,9 @@ protected:
 		DEBUG_ASSERTCRASH(tmp, ("ParticleSystem %s not found\n",m_name.str()));
 		if (tmp)
 		{
+			if (tmp->getBlastWaveRadius() > 0.0f && TheTacticalView)
+				TheTacticalView->addScreenDistortion(primary, blastWaveOf(tmp->getBlastWaveRadius()));
+
 			for (Int i = 0; i < m_count; i++ )
 			{
 				ParticleSystem *sys = TheParticleSystemManager->createWornParticleSystem(tmp, FXSkinScope::worn());

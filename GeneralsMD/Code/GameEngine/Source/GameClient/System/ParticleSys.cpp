@@ -4007,6 +4007,7 @@ const FieldParse ParticleSystemTemplate::m_fieldParseTable[] =
 	{ "FireLook",										INI::parseBool,												NULL,		offsetof( ParticleSystemTemplate, m_fireLook ) },
 	{ "MuzzleFlash",								INI::parseBool,												NULL,		offsetof( ParticleSystemTemplate, m_muzzleFlash ) },
 	{ "HeatHaze",										INI::parseBool,												NULL,		offsetof( ParticleSystemTemplate, m_heatHaze ) },
+	{ "BlastWaveRadius",						INI::parseReal,												NULL,		offsetof( ParticleSystemTemplate, m_blastWaveRadius ) },
 	{ "ClassicLook",								INI::parseAsciiString,								NULL,		offsetof( ParticleSystemTemplate, m_classicLookName ) },
 	{ "Emissive",										INI::parseBool,												NULL,		offsetof( ParticleSystemTemplate, m_emissive ) },
 	{ "FlipbookGrid",								parseFlipbookGrid,										NULL,		offsetof( ParticleSystemTemplate, m_flipbookGridLog2 ) },
@@ -4195,6 +4196,7 @@ ParticleSystemTemplate::ParticleSystemTemplate( const AsciiString &name ) :
 	m_fireLook = FALSE;
 	m_muzzleFlash = FALSE;
 	m_heatHaze = FALSE;
+	m_blastWaveRadius = 0.0f;
 	m_emissive = FALSE;
 }
 

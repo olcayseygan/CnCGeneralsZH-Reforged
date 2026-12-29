@@ -71,10 +71,10 @@ enum PickType
 };
 
 // ------------------------------------------------------------------------------------------------
-/** A blast bending the picture around it, as the ScreenDistortion FX nugget describes it: the frame
-	* drawn in toward the point for PullFrames, then a ring travelling out to Radius over WaveFrames
-	* and pushing the picture outward as it passes.  Radius is in world units; the strengths and the
-	* ring's width are fractions of it. */
+/** A blast's pressure wave, as the ScreenDistortion FX nugget or a particle system's BlastWaveRadius
+	* describes it: a front that runs out over the ground past Radius within WaveFrames, bending the
+	* picture and lifting dust as it goes.  Radius is in world units; the strengths and the front's
+	* width are fractions of it.  The pull is read for the FX lists that name it and draws nothing. */
 // ------------------------------------------------------------------------------------------------
 struct ScreenDistortionInfo
 {

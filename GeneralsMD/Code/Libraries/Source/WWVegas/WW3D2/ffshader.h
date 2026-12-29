@@ -1958,7 +1958,7 @@ inline float CombinerShader_Pack_Stealth(int height, int front, bool paint, floa
 	"    return lerp(lerp(scorched, soot, black), paint, 0.65 * vivid);\n" \
 	"}\n" \
 	"\n"
-#define SNOW_ON_MACHINE "float4(0.44, 0.70, 0.62, 0.90), 0.34"
+#define SNOW_ON_MACHINE "float4(0.50, 0.84, 0.50, 0.84), 0.34"
 #define SNOW_ON_BUILDING "float4(0.52, 0.92, 0.45, 0.80), 0.11"
 // A wreck still warm from its fire takes little, a cold one more than a machine that drives.
 #define SNOW_ON_WRECK "lerp(float4(0.30, 0.45, 0.62, 0.90), float4(0.56, 0.86, 0.50, 0.84), DrawEffectParameters.y), 0.34"

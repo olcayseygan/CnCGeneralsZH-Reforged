@@ -494,7 +494,7 @@ void TerrainTracksRenderObjClass::layGrassDown(const Vector3 &from, const Vector
 		return;
 	const Real BELLY = 0.6f;						// of what the treads weigh
 	const Real FLATTENED = 3.5f;				// half a tread's width in the grass: the blades it catches drag their neighbours along
-	const Real GENTLE = 0.1f, STEEP = 0.3f;	// climbs: flat blades clear the first
+	const Real GENTLE = 0.2f, STEEP = 0.27f;	// climbs: lying blades (TRODDEN_GRASS_ANGLE) clear the first, and the second no longer
 	const Real HALF_OVER = 0.3f;				// less than lays them flat (TRODDEN_GRASS_FLAT_FROM)
 	const Real level = min(1.0f, LIGHTEST + CRUSHER_LEVEL * vehicle->getCrusherLevel());
 	const Real steepness = WWMath::Clamp((m_way.Z - GENTLE) / (STEEP - GENTLE), 0.0f, 1.0f);

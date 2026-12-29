@@ -195,7 +195,8 @@ static void write_unused_coordinates(std::string & hlsl, unsigned first)
 ** tread's track holds for a moment before it rises.  A clump goes down as one, by the map at its root:
 ** corner by corner, one half in the track, it stretched into a green triangle.
 */
-#define TRODDEN_GRASS_ANGLE "1.45"		// radians from upright: flat, and clear of the ground it lies on
+#define TRODDEN_GRASS_ANGLE "1.3"			// radians from upright: down, and clear of a climb of a quarter (layGrassDown)
+#define TRODDEN_GRASS_LIFT "0.16"			// growBlades plants the roots 0.12 under the ground
 #define TRODDEN_GRASS_FLAT_FROM "0.4"
 #define TRODDEN_GRASS_SHEEN "0.3"			// the light lying blades gain, their flats to the sky
 #define OFFSET_FROM_ROOT "float2(floor(input.Sway.y)/64.0, (frac(input.Sway.y)-0.5)*8.0)"	// GrassArt::Tufts::packOffset
@@ -265,7 +266,11 @@ static void write_trees(std::string & hlsl, bool grass = false, bool trodden = f
 		// a lying tuft does not lean toward the eye
 		hlsl +=
 			"    if (c[20].w > 0.0) swayed.xy -= c[19].xy*step(0.001, height)*laid;\n"
-			"    input.Sway.y *= 1.0 + " TRODDEN_GRASS_SHEEN "*laid;\n";
+			// the shade drawn on the ground between the blades (c20.y below nought) stays where it is
+			"    if (c[20].y >= 0.0) {\n"
+			"        swayed.z += " TRODDEN_GRASS_LIFT "*laid;\n"
+			"        input.Sway.y *= 1.0 + " TRODDEN_GRASS_SHEEN "*laid;\n"
+			"    }\n";
 	}
 	hlsl +=
 		"    output.Diffuse = input.Diffuse * float4(input.Sway.yyy, 1.0);\n"

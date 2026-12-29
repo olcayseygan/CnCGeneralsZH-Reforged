@@ -113,14 +113,31 @@ private:
 	int m_held;
 };
 
-// Craters: a shallow dent under a big blast, drawn by multiplying the ground by twice a picture of a bowl
-// lit from the map's sun.  It stays for the match, and a spot gets one: a blast near a crater adds nothing,
-// so a gun firing at one spot never deepens or stacks it.  ponytail: a fixed ring, the oldest reused once
-// it is full, so the 65th crater of a long match takes the first one off the ground at once.
-// The texture is two by two slots of 128 texels, each a shape whose disc is the middle 56: the grid a crater
-// lies on reaches up to two map cells past its rim and is turned, which for the smallest crater (radius 8,
-// drawn 15 across its half) is 1.18 discs from the middle at worst, and the next slot's rim starts 1.80 out.
-enum { CRATER_CAPACITY = 64, CRATER_TEXTURE_SIDE = 256, CRATER_SLOT_SIDE = 128, CRATER_DISC_SIDE = 56 };
+// Craters: a shallow dent under a big blast with the dug earth bare in it and thrown about its rim, painted
+// over the ground.  Nothing of it is in the ground's height, so nothing stands higher or lower for it.  A
+// spot gets one: a blast near a crater adds nothing, so a gun firing at one spot never deepens or stacks it,
+// and only a much bigger blast digs over it.  The ring is fixed: each new crater pales the oldest ones a
+// step, so the one whose place is taken had all but gone.
+// The texture is two by two slots of 256 texels, each a shape whose disc is the middle 112: the grid a crater
+// lies on reaches up to two map cells past its rim and is turned, which for the smallest crater (radius 10,
+// drawn 19 across its half) is 1.07 discs from the middle at worst, and the next slot's rim starts 1.80 out.
+enum { CRATER_CAPACITY = 64, CRATER_PALING = 24, CRATER_TEXTURE_SIDE = 512, CRATER_SLOT_SIDE = 256, CRATER_DISC_SIDE = 112 };
+
+/** How wide a crater a blast digs, from the reach its effects give it: none for a tank shell or a rocket (10),
+	* 10 for a jet's missile (12), 15 for a Scud (24), 47 for a MOAB (250).  The root, because EA's scorches run
+	* to 250 where a hole that wide would swallow a base. */
+inline float craterRadius(float blastRadius)
+{
+	const float SMALLEST_BLAST = 12.0f;
+	return blastRadius < SMALLEST_BLAST ? 0.0f : 3.0f * sqrtf(blastRadius);
+}
+
+/// How much is left of the i'th newest crater, 1 to nearly 0.
+inline float craterStrength(int newest)
+{
+	const float left = (float)(CRATER_CAPACITY - newest) / (float)(CRATER_PALING + 1);
+	return left < 1.0f ? left : 1.0f;
+}
 
 struct Crater {
 	float x, y, radius;		///< radius 0 is an empty slot
@@ -140,19 +157,19 @@ public:
 
 	bool empty() const { return m_held == 0; }
 	int held() const { return m_held; }
-	/// The i'th newest, 0 to held() - 1.
+	/// The i'th newest, 0 to held() - 1, which may be an empty slot a bigger one dug over.
 	const Crater &newest(int i) const { return m_craters[(m_next + CRATER_CAPACITY - 1 - i) % CRATER_CAPACITY]; }
 
-	/// False, and nothing changes, when it lands within SPACING radii (the larger of the two) of a crater.
+	/// False, and nothing changes, when it lands on a crater of its own size or larger; the ones it dwarfs go.
 	bool add(float x, float y, float radius)
 	{
-		const float SPACING = 1.25f;
-		for (int i = 0; i < m_held; ++i) {
-			const Crater &c = m_craters[i];
-			const float reach = SPACING * (c.radius > radius ? c.radius : radius);
-			if ((c.x - x) * (c.x - x) + (c.y - y) * (c.y - y) < reach * reach)
+		const float DWARFED = 0.67f;
+		for (int i = 0; i < m_held; ++i)
+			if (m_craters[i].radius > DWARFED * radius && overlaps(m_craters[i], x, y, radius))
 				return false;
-		}
+		for (int i = 0; i < m_held; ++i)
+			if (overlaps(m_craters[i], x, y, radius))
+				m_craters[i].radius = 0.0f;
 		Crater &c = m_craters[m_next];
 		c.x = x;
 		c.y = y;
@@ -164,6 +181,14 @@ public:
 	}
 
 private:
+	/// Within SPACING radii, the larger of the two.
+	static bool overlaps(const Crater &c, float x, float y, float radius)
+	{
+		const float SPACING = 1.25f;
+		const float reach = SPACING * (c.radius > radius ? c.radius : radius);
+		return (c.x - x) * (c.x - x) + (c.y - y) * (c.y - y) < reach * reach;
+	}
+
 	Crater m_craters[CRATER_CAPACITY];
 	int m_next;
 	int m_held;
@@ -197,33 +222,19 @@ inline float craterNoise(float x, float y, unsigned int seed)
 	return a + (b - a) * tx + (c - a) * ty + (a - b - c + d) * tx * ty;
 }
 
-/** How a crater is drawn.  The disc is CRATER_DRAW_SCALE crater radii across its half, so the bowl takes the
-	* inner part and the thrown dirt fades out over the rest.  Three looks were shot side by side on 2026-11-29
-	* (`ZHR_CRATER_LOOK` 0, 1, 2 picks one at the bake); CRATER_LOOK is the one kept. */
-struct CraterLook {
-	float depth;		///< bowl depth, in disc radii
-	float lip;			///< rim height
-	float relief;		///< how much of the sun's light and shade on the slopes is kept, 0 to 1
-	float ejecta;		///< thrown dirt: above 0 lightens the ground, below 0 darkens it
-	float streaks;		///< 0 even, 1 all in rays
-	float soot;			///< how dark the middle goes
-};
-enum { CRATER_LOOKS = 3, CRATER_LOOK = 0 };
-const float CRATER_BOWL = 0.42f;			///< the bowl's edge, in disc radii
-const float CRATER_DRAW_SCALE = 2.2f;	///< disc radius over crater radius
-inline const CraterLook &craterLook(int look)
-{
-	static const CraterLook looks[CRATER_LOOKS] = {
-		{ 0.16f, 0.035f, 0.55f, -0.10f, 0.6f, 0.30f },	// 0 soft: a shallow dent, dark soot, darker dirt in rays
-		{ 0.20f, 0.045f, 0.65f,  0.14f, 0.8f, 0.25f },	// 1 fresh soil: dirt thrown out lighter than the ground
-		{ 0.10f, 0.025f, 0.40f, -0.22f, 0.4f, 0.42f }	// 2 scorch: mostly burnt, hardly any relief
-	};
-	return looks[look < 0 || look >= CRATER_LOOKS ? 0 : look];
-}
+// The disc is CRATER_DRAW_SCALE crater radii across its half, so the bowl takes the inner part and the thrown
+// earth thins out over the rest.  Lengths are in disc radii.
+const float CRATER_DRAW_SCALE = 2.2f;
+const float CRATER_BOWL = 0.42f;			///< the bowl's edge
+const float CRATER_DEPTH = 0.17f;
+const float CRATER_LIP = 0.05f;				///< the rim's height
+const float CRATER_LUMPS = 0.022f;		///< and that of the clods all over it
 
-/** The ground's height at u, v (disc radii) for one shape: an off-centre bowl with a lumpy outline (three
-	* angular harmonics turned by the seed, plus noise) and a low rounded rim that fades out past its edge. */
-inline float craterHeight(float u, float v, unsigned int seed, const CraterLook &look, float *bowlShare = 0, float *angle = 0)
+inline float craterClamp(float value) { return value < 0.0f ? 0.0f : (value > 1.0f ? 1.0f : value); }
+
+/** The ground's height at u, v for one shape: an off-centre bowl with a lumpy outline (three angular
+	* harmonics turned by the seed, plus noise), a low rounded rim that fades out past its edge, and clods. */
+inline float craterHeight(float u, float v, unsigned int seed, float *bowlShare = 0, float *angle = 0)
 {
 	const float du = u - 0.05f * (2.0f * craterUnit(seed * 8 + 1) - 1.0f);
 	const float dv = v - 0.05f * (2.0f * craterUnit(seed * 8 + 2) - 1.0f);
@@ -234,8 +245,7 @@ inline float craterHeight(float u, float v, unsigned int seed, const CraterLook 
 		+ 0.2f * sinf(9.0f * a + 6.283f * craterUnit(seed * 8 + 5))
 		+ 0.6f * (craterNoise(u * 4.0f, v * 4.0f, seed) - 0.5f);
 	// lumps only toward the edge: through the middle they shade the floor in spokes
-	float toEdge = (r - 0.12f) / 0.25f;
-	toEdge = toEdge < 0.0f ? 0.0f : (toEdge > 1.0f ? 1.0f : toEdge);
+	const float toEdge = craterClamp((r - 0.12f) / 0.25f);
 	const float rr = r * (1.0f + 0.16f * lump * toEdge * toEdge);
 	const float share = rr / CRATER_BOWL;
 	if (bowlShare)
@@ -243,51 +253,63 @@ inline float craterHeight(float u, float v, unsigned int seed, const CraterLook 
 	if (angle)
 		*angle = a;
 	const float rim = (rr - CRATER_BOWL) / 0.09f;
-	return (share < 1.0f ? -look.depth * (1.0f - share * share) : 0.0f) + look.lip * expf(-rim * rim);
+	const float lumps = craterNoise(u * 13.0f, v * 13.0f, seed + 23) + 0.5f * craterNoise(u * 27.0f, v * 27.0f, seed + 31);
+	return (share < 1.0f ? -CRATER_DEPTH * (1.0f - share * share) : 0.0f) + CRATER_LIP * expf(-rim * rim)
+		+ CRATER_LUMPS * lumps * (0.35f + 0.65f * craterClamp(share));
 }
 
-/** One grey of shape seed's picture at u, v (-1 to 1 across the disc), lit from sun (a unit vector toward
-	* it, z up).  The ground is multiplied by twice it, so 128 leaves the ground's own colour and texture
-	* alone: the picture only darkens and lightens what is there, and from 0.97 out it is 128 whatever the
-	* shape, so the square it is drawn on does not show.  Around a soft dent, dirt thrown out in uneven rays
-	* fades to nothing well before the disc's edge, so the rim feathers into the ground. */
-inline unsigned char craterTexel(float u, float v, float sunX, float sunY, float sunZ, unsigned int seed = 0, int lookIndex = CRATER_LOOK)
+/// What one texel of a shape holds whatever the sun does: working it out is most of the cost of a crater.
+struct CraterEarth {
+	float slopeX, slopeY;
+	float tone;			///< how light the earth is there before the sun
+	float cover;		///< how much of the ground it hides, 0 to 1
+};
+
+/** The dug earth of shape seed at u, v (-1 to 1 across the disc).  The bowl and its rim are bare earth,
+	* blackened in the middle; past the rim it lies in tongues, then in clods and dust, and from 0.97 out there
+	* is none whatever the shape, so the square it is drawn on does not show. */
+inline CraterEarth craterEarth(float u, float v, unsigned int seed)
 {
 	const float r = sqrtf(u * u + v * v);
-	const float EDGE = 0.97f;	// short of 1, so the outermost texel centres (0.984 out) are the ground's own
-	if (r >= EDGE)
-		return 128;
-	const CraterLook &look = craterLook(lookIndex);
-	const float AMBIENT = 0.35f, STEP = 1.0f / 48.0f;
-	float share = 1.0f, a = 0.0f;
-	craterHeight(u, v, seed, look, &share, &a);
-	const float gx = (craterHeight(u + STEP, v, seed, look) - craterHeight(u - STEP, v, seed, look)) / (2.0f * STEP);
-	const float gy = (craterHeight(u, v + STEP, seed, look) - craterHeight(u, v - STEP, seed, look)) / (2.0f * STEP);
-	float lit = (-gx * sunX - gy * sunY + sunZ) / sqrtf(gx * gx + gy * gy + 1.0f);
-	if (lit < 0.0f)
-		lit = 0.0f;
-	const float flat = sunZ > 0.0f ? sunZ : 0.0f;
-	float shade = 1.0f + look.relief * ((AMBIENT + lit) / (AMBIENT + flat) - 1.0f);
-	// soot, darkest in the middle and gone a little past the bowl, so it runs into the burn mark under it
-	const float sootFall = share / 0.8f;
-	shade *= 1.0f - look.soot * expf(-sootFall * sootFall) * (0.75f + 0.5f * craterNoise(u * 6.0f, v * 6.0f, seed + 11));
-	// thrown dirt: from the rim out, fading unevenly, heavier along a few rays
-	if (share > 0.8f) {
-		float out = (share - 0.8f) / (1.0f / CRATER_BOWL - 0.8f);
-		out = out > 1.0f ? 1.0f : out;
-		const float fade = (1.0f - out) * (1.0f - out);
-		float rays = 0.5f + 0.5f * (0.6f * sinf(7.0f * a + 6.283f * craterUnit(seed * 8 + 6))
-			+ 0.4f * sinf(13.0f * a + 6.283f * craterUnit(seed * 8 + 7)));
-		rays = 1.0f - look.streaks + look.streaks * rays * rays * 2.0f;
-		const float clods = craterNoise(u * 9.0f, v * 9.0f, seed + 23);
-		shade *= 1.0f + look.ejecta * fade * rays * (0.4f + 1.2f * clods);
+	const float EDGE = 0.97f;	// short of 1, so the outermost texel centres (0.991 out) hold nothing
+	if (r >= EDGE) {
+		const CraterEarth none = { 0.0f, 0.0f, 1.0f, 0.0f };
+		return none;
 	}
-	if (r > 0.8f)
-		shade = 1.0f + (shade - 1.0f) * (EDGE - r) / (EDGE - 0.8f);	// eased into the ground: no seam
-	// ponytail: the sun is baked in at the bake (redone when the map's sun moves), kept soft by relief; a
-	// per-pixel relight in the ground's program would let a building's shadow fall across it.
-	const float grey = 128.0f * shade + 0.5f;
-	return (unsigned char)(grey < 0.0f ? 0.0f : (grey > 255.0f ? 255.0f : grey));
+	const float STEP = 1.0f / 64.0f;
+	CraterEarth earth;
+	float share = 1.0f, a = 0.0f;
+	craterHeight(u, v, seed, &share, &a);
+	earth.slopeX = (craterHeight(u + STEP, v, seed) - craterHeight(u - STEP, v, seed)) / (2.0f * STEP);
+	earth.slopeY = (craterHeight(u, v + STEP, seed) - craterHeight(u, v - STEP, seed)) / (2.0f * STEP);
+	const float sootFall = share / 0.75f;
+	earth.tone = (0.8f + 0.4f * craterNoise(u * 8.0f, v * 8.0f, seed + 41)) * (1.0f - 0.45f * expf(-sootFall * sootFall));
+
+	const float out = craterClamp((share - 1.0f) / (1.0f / CRATER_BOWL - 1.0f));	// 0 at the rim, 1 at the disc's edge
+	const float rays = 0.5f + 0.5f * (0.6f * sinf(7.0f * a + 6.283f * craterUnit(seed * 8 + 6))
+		+ 0.4f * sinf(13.0f * a + 6.283f * craterUnit(seed * 8 + 7)));
+	const float tongues = craterClamp((1.1f + 0.45f * rays + 0.5f * craterNoise(u * 9.0f, v * 9.0f, seed + 11) - share) / 0.3f);
+	// turned off the noise's own grid, whose rows show in a field of small clods
+	const float clodU = (0.8f * u - 0.6f * v) * 15.0f, clodV = (0.6f * u + 0.8f * v) * 15.0f;
+	const float clods = craterClamp((craterNoise(clodU, clodV, seed + 53) - 0.5f - 0.35f * out) * 5.0f);
+	const float dust = 0.35f * (1.0f - out) * (0.4f + 0.6f * rays);
+	const float thrown = clods > dust ? clods : dust;
+	earth.cover = 0.94f * (tongues > thrown ? tongues : thrown) * craterClamp((EDGE - r) / 0.25f);
+	return earth;
+}
+
+/// That texel's picture as 0xAARRGGBB, its earth lit from sun (a unit vector toward it, z up).
+inline unsigned int craterTexel(const CraterEarth &earth, float sunX, float sunY, float sunZ)
+{
+	const float EARTH[3] = { 116.0f, 84.0f, 56.0f };
+	const float AMBIENT = 0.35f;
+	const float lit = craterClamp((-earth.slopeX * sunX - earth.slopeY * sunY + sunZ)
+		/ sqrtf(earth.slopeX * earth.slopeX + earth.slopeY * earth.slopeY + 1.0f));
+	const float shade = earth.tone * (AMBIENT + lit) / (AMBIENT + craterClamp(sunZ));
+	unsigned int texel = (unsigned int)(255.0f * earth.cover + 0.5f) << 24;
+	for (int channel = 0; channel < 3; ++channel)
+		texel |= (unsigned int)(255.0f * craterClamp(EARTH[channel] * shade / 255.0f) + 0.5f) << (16 - 8 * channel);
+	return texel;
 }
 
 }	// namespace GroundMarks

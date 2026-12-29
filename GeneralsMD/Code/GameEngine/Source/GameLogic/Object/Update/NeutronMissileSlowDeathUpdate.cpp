@@ -426,6 +426,7 @@ void NeutronMissileSlowDeathBehavior::doBlast( const BlastInfo *blastInfo, Real 
 				{
 
 					TheGameClient->addScorch( missilePos, modData->m_scorchSize, SCORCH_1 );
+					TheGameClient->addCrater( missilePos, modData->m_scorchSize );
 					m_scorchPlaced = TRUE;
 
 				}  // end if

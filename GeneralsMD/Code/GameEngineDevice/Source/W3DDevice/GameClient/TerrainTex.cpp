@@ -1487,36 +1487,47 @@ CraterTextureClass::CraterTextureClass(void) :
 {
 }
 
+/// The earth of every shape's disc, one after the other: 20 ms of work, done once however often it is lit.
+static const std::vector<GroundMarks::CraterEarth> &craterShapes(void)
+{
+	static const std::vector<GroundMarks::CraterEarth> shapes = [] {
+		const Int disc = GroundMarks::CRATER_DISC_SIDE;
+		std::vector<GroundMarks::CraterEarth> earth;
+		earth.reserve(GroundMarks::CRATER_VARIANTS * disc * disc);
+		for (Int shape = 0; shape < GroundMarks::CRATER_VARIANTS; ++shape)
+			for (Int y = 0; y < disc; ++y)
+				for (Int x = 0; x < disc; ++x)
+					earth.push_back(GroundMarks::craterEarth(2.0f * (x + 0.5f) / disc - 1.0f, 2.0f * (y + 0.5f) / disc - 1.0f, shape));
+		return earth;
+	}();
+	return shapes;
+}
+
 void CraterTextureClass::bake(const Vector3 &sun)
 {
-	if (sun == m_sun)
+	const Real SUN_STOOD_STILL = 0.9994f;	// the cosine of two degrees: the day and night cycle turns it all the time
+	if (Vector3::Dot_Product(sun, m_sun) > SUN_STOOD_STILL)
 		return;
 	SurfaceClass *surface = Get_Surface_Level(0);
 	if (!surface)
 		return;
 	Int pitch;
-	void *bits = surface->Lock(&pitch);
+	char *bits = (char *)surface->Lock(&pitch);
 	if (bits) {
 		const Int side = GroundMarks::CRATER_TEXTURE_SIDE;
 		const Int slot = GroundMarks::CRATER_SLOT_SIDE;
-		// ZHR_CRATER_LOOK picks one of the looks shot side by side, for a comparison on one exe
-		const char *lookName = getenv("ZHR_CRATER_LOOK");
-		const Int look = lookName ? atoi(lookName) : GroundMarks::CRATER_LOOK;
-		for (Int y = 0; y < side; ++y) {
-			UnsignedInt *row = (UnsignedInt *)((char *)bits + y * pitch);
-			for (Int x = 0; x < side; ++x) {
-				// each slot's disc is its middle half; past 0.97 of it every texel is the ground's own 128
-				const Real u = (2.0f * ((x % slot) + 0.5f) / slot - 1.0f) * slot / GroundMarks::CRATER_DISC_SIDE;
-				const Real v = (2.0f * ((y % slot) + 0.5f) / slot - 1.0f) * slot / GroundMarks::CRATER_DISC_SIDE;
-				const UnsignedInt shape = (UnsignedInt)((y / slot) * (side / slot) + x / slot);
-				const Int grey = GroundMarks::craterTexel(u, v, sun.X, sun.Y, sun.Z, shape, look);
-				// darkening goes warm, as soot and turned earth do: blue loses most, red least; 128 stays grey
-				const Int dark = grey < 128 ? 128 - grey : 0;
-				const UnsignedInt red = (UnsignedInt)grey;
-				const UnsignedInt green = (UnsignedInt)max(grey - dark / 10, 0);
-				const UnsignedInt blue = (UnsignedInt)max(grey - dark / 4, 0);
-				// alpha 128 too: the blend doubles the target's alpha by it, so it stays as it was
-				row[x] = 0x80000000 | (red << 16) | (green << 8) | blue;
+		const Int disc = GroundMarks::CRATER_DISC_SIDE;
+		const Int margin = (slot - disc) / 2;
+		for (Int row = 0; row < side; ++row)
+			memset(bits + row * pitch, 0, side * sizeof(UnsignedInt));
+		const GroundMarks::CraterEarth *earth = &craterShapes()[0];
+		for (Int shape = 0; shape < GroundMarks::CRATER_VARIANTS; ++shape) {
+			const Int left = (shape % (side / slot)) * slot + margin;
+			const Int top = (shape / (side / slot)) * slot + margin;
+			for (Int y = 0; y < disc; ++y) {
+				UnsignedInt *texels = (UnsignedInt *)(bits + (top + y) * pitch) + left;
+				for (Int x = 0; x < disc; ++x)
+					texels[x] = GroundMarks::craterTexel(*earth++, sun.X, sun.Y, sun.Z);
 			}
 		}
 		surface->Unlock();
@@ -1534,15 +1545,18 @@ void CraterTextureClass::Apply(unsigned int stage)
 	DX8Wrapper::Set_DX8_Texture_Stage_State( 0, D3DTSS_TEXTURETRANSFORMFLAGS, D3DTTFF_DISABLE);
 	DX8Wrapper::Set_DX8_Texture_Stage_State( 0, D3DSAMP_ADDRESSU, D3DTADDRESS_CLAMP);
 	DX8Wrapper::Set_DX8_Texture_Stage_State( 0, D3DSAMP_ADDRESSV, D3DTADDRESS_CLAMP);
+	// the earth under the hour's light, which drawCraters keeps in the texture factor; the vertex pales an old one
 	DX8Wrapper::Set_DX8_Texture_Stage_State( 0, D3DTSS_COLORARG1, D3DTA_TEXTURE );
-	DX8Wrapper::Set_DX8_Texture_Stage_State( 0, D3DTSS_COLOROP,   D3DTOP_SELECTARG1 );
+	DX8Wrapper::Set_DX8_Texture_Stage_State( 0, D3DTSS_COLORARG2, D3DTA_TFACTOR );
+	DX8Wrapper::Set_DX8_Texture_Stage_State( 0, D3DTSS_COLOROP,   D3DTOP_MODULATE );
 	DX8Wrapper::Set_DX8_Texture_Stage_State( 0, D3DTSS_ALPHAARG1, D3DTA_TEXTURE );
-	DX8Wrapper::Set_DX8_Texture_Stage_State( 0, D3DTSS_ALPHAOP,   D3DTOP_SELECTARG1 );
+	DX8Wrapper::Set_DX8_Texture_Stage_State( 0, D3DTSS_ALPHAARG2, D3DTA_DIFFUSE );
+	DX8Wrapper::Set_DX8_Texture_Stage_State( 0, D3DTSS_ALPHAOP,   D3DTOP_MODULATE );
 	DX8Wrapper::Set_DX8_Texture_Stage_State( 0, D3DTSS_TEXCOORDINDEX, 0 );
-	// twice texture times ground: 128 leaves it, darker digs, lighter lifts
+	// a plain blend, which is also what takes the sun's shadows (DX11BackendClass::Shadow_Receiving)
 	DX8Wrapper::Set_DX8_Render_State(D3DRS_ALPHABLENDENABLE,true);
-	DX8Wrapper::Set_DX8_Render_State(D3DRS_SRCBLEND,D3DBLEND_DESTCOLOR);
-	DX8Wrapper::Set_DX8_Render_State(D3DRS_DESTBLEND,D3DBLEND_SRCCOLOR);
+	DX8Wrapper::Set_DX8_Render_State(D3DRS_SRCBLEND,D3DBLEND_SRCALPHA);
+	DX8Wrapper::Set_DX8_Render_State(D3DRS_DESTBLEND,D3DBLEND_INVSRCALPHA);
 	DX8Wrapper::Set_DX8_Texture_Stage_State( 1, D3DTSS_COLOROP,   D3DTOP_DISABLE );
 	DX8Wrapper::Set_DX8_Texture_Stage_State( 1, D3DTSS_ALPHAOP,   D3DTOP_DISABLE );
 }

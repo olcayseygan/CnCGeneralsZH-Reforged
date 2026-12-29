@@ -75,38 +75,60 @@ TEST(craters_stop_at_their_cap_and_the_oldest_is_reused)
 	CHECK(craters.empty());
 }
 
-TEST(the_crater_picture_is_the_ground_at_its_rim_and_a_lit_bowl_inside)
+TEST(a_bomb_digs_over_a_missiles_crater_and_not_the_other_way)
+{
+	Craters craters;
+	CHECK(craters.add(100.0f, 100.0f, 10.0f));
+	CHECK(craters.add(120.0f, 100.0f, 47.0f));
+	CHECK_EQ(craters.newest(0).radius, 47.0f);
+	CHECK_EQ(craters.newest(1).radius, 0.0f);	// its slot is empty, and nothing is drawn there
+	CHECK(!craters.add(100.0f, 100.0f, 10.0f));
+	CHECK(!craters.add(120.0f, 100.0f, 53.0f));	// a second bomb of about its size adds nothing
+}
+
+TEST(a_tank_shell_digs_nothing_and_a_big_blast_digs_a_hole_and_not_a_pit)
+{
+	CHECK_EQ(craterRadius(0.0f), 0.0f);
+	CHECK_EQ(craterRadius(10.0f), 0.0f);
+	CHECK_NEAR(craterRadius(12.0f), 10.4f, 0.1f);
+	CHECK_NEAR(craterRadius(250.0f), 47.4f, 0.1f);
+}
+
+TEST(the_oldest_craters_pale_a_step_at_a_time)
+{
+	CHECK_EQ(craterStrength(0), 1.0f);
+	CHECK_EQ(craterStrength(CRATER_CAPACITY - CRATER_PALING - 1), 1.0f);
+	for (int newest = CRATER_CAPACITY - CRATER_PALING; newest < CRATER_CAPACITY; ++newest)
+		CHECK_NEAR(craterStrength(newest - 1) - craterStrength(newest), 1.0f / (CRATER_PALING + 1), 0.001f);
+	CHECK(craterStrength(CRATER_CAPACITY - 1) < 0.05f);
+}
+
+TEST(the_crater_picture_is_lit_earth_in_the_bowl_and_nothing_at_its_rim)
 {
 	// sun from +x, 45 degrees up
 	const float s = 0.70710678f;
-	for (int look = 0; look < CRATER_LOOKS; ++look) {
-		CHECK_EQ((int)craterTexel(1.0f, 0.0f, s, 0.0f, s, 0, look), 128);
-		CHECK_EQ((int)craterTexel(-0.7f, 0.75f, s, 0.0f, s, 0, look), 128);
-		CHECK(abs((int)craterTexel(0.95f, 0.0f, s, 0.0f, s, 0, look) - 128) <= 3);	// feathered out by the edge
-		// the wall under the sun (+x) is darker than the far one facing it, but softly
-		int darkest = 255, brightest = 0;
-		for (float r = 0.1f; r < 0.4f; r += 0.02f) {
-			const int nearWall = craterTexel(r, 0.0f, s, 0.0f, s, 0, look);
-			const int farWall = craterTexel(-r, 0.0f, s, 0.0f, s, 0, look);
-			darkest = nearWall < darkest ? nearWall : darkest;
-			brightest = farWall > brightest ? farWall : brightest;
+	for (unsigned int shape = 0; shape < CRATER_VARIANTS; ++shape) {
+		// the bowl hides the ground whatever grows on it, and the earth there is brown
+		const unsigned int middle = craterTexel(craterEarth(0.0f, 0.0f, shape), 0.0f, 0.0f, 1.0f);
+		CHECK((middle >> 24) > 230);
+		CHECK(((middle >> 16) & 255) > ((middle >> 8) & 255));
+		CHECK(((middle >> 8) & 255) > (middle & 255));
+		// the wall under the sun (+x) is darker than the far one facing it
+		float nearWall = 0.0f, farWall = 0.0f;
+		for (float r = 0.2f; r < 0.36f; r += 0.01f) {
+			nearWall += (float)((craterTexel(craterEarth(r, 0.0f, shape), s, 0.0f, s) >> 16) & 255);
+			farWall += (float)((craterTexel(craterEarth(-r, 0.0f, shape), s, 0.0f, s) >> 16) & 255);
 		}
-		CHECK(brightest - darkest > 10);
-		CHECK(darkest > 30);
-		// and the middle is sooted darker than the ground
-		CHECK(craterTexel(0.0f, 0.0f, 0.0f, 0.0f, 1.0f, 0, look) < 120);
-		// every shape's disc border texel is the ground's own grey, even under a low sun: past it the slot is
-		// ground grey too, which the turned grid reads beyond the rim
+		CHECK(farWall > 1.3f * nearWall);
+		// no texel of a disc's border holds any earth: the slot past it is empty too, and the turned grid reads there
 		const int side = CRATER_DISC_SIDE;
-		for (unsigned int shape = 0; shape < CRATER_VARIANTS; ++shape) {
-			for (int i = 0; i < side; ++i) {
-				const float t = 2.0f * (i + 0.5f) / side - 1.0f;
-				const float edge = 2.0f * (side - 0.5f) / side - 1.0f;
-				CHECK_EQ((int)craterTexel(t, -edge, 0.98f, 0.0f, 0.2f, shape, look), 128);
-				CHECK_EQ((int)craterTexel(t, edge, 0.98f, 0.0f, 0.2f, shape, look), 128);
-				CHECK_EQ((int)craterTexel(-edge, t, 0.0f, 0.98f, 0.2f, shape, look), 128);
-				CHECK_EQ((int)craterTexel(edge, t, 0.0f, 0.98f, 0.2f, shape, look), 128);
-			}
+		const float edge = 2.0f * (side - 0.5f) / side - 1.0f;
+		for (int i = 0; i < side; ++i) {
+			const float t = 2.0f * (i + 0.5f) / side - 1.0f;
+			CHECK_EQ(craterEarth(t, -edge, shape).cover, 0.0f);
+			CHECK_EQ(craterEarth(t, edge, shape).cover, 0.0f);
+			CHECK_EQ(craterEarth(-edge, t, shape).cover, 0.0f);
+			CHECK_EQ(craterEarth(edge, t, shape).cover, 0.0f);
 		}
 	}
 }
@@ -119,7 +141,7 @@ TEST(each_crater_shape_is_lumpy_and_its_own)
 		for (int k = 0; k < 64; ++k) {
 			const float a = 6.2831853f * k / 64.0f;
 			for (float r = 0.0f; r < 1.0f; r += 0.005f) {
-				if (craterHeight(r * cosf(a), r * sinf(a), shape, craterLook(CRATER_LOOK)) >= 0.0f) {
+				if (craterHeight(r * cosf(a), r * sinf(a), shape) >= 0.0f) {
 					nearest = r < nearest ? r : nearest;
 					farthest = r > farthest ? r : farthest;
 					break;
@@ -132,8 +154,8 @@ TEST(each_crater_shape_is_lumpy_and_its_own)
 	int differ = 0;
 	for (int k = 0; k < 16; ++k) {
 		const float a = 6.2831853f * k / 16.0f;
-		differ += craterTexel(0.6f * cosf(a), 0.6f * sinf(a), 0.6f, 0.0f, 0.8f, 0)
-			!= craterTexel(0.6f * cosf(a), 0.6f * sinf(a), 0.6f, 0.0f, 0.8f, 1);
+		differ += craterTexel(craterEarth(0.6f * cosf(a), 0.6f * sinf(a), 0), 0.6f, 0.0f, 0.8f)
+			!= craterTexel(craterEarth(0.6f * cosf(a), 0.6f * sinf(a), 1), 0.6f, 0.0f, 0.8f);
 	}
 	CHECK(differ > 4);
 	CHECK_EQ(craterSpotHash(1660.0f, 3800.0f), craterSpotHash(1660.0f, 3800.0f));
@@ -142,10 +164,10 @@ TEST(each_crater_shape_is_lumpy_and_its_own)
 
 TEST(a_turned_crater_grid_never_reaches_the_next_slots_rim)
 {
-	// the smallest crater (radius 8, drawn at its smallest size) on a grid overhanging 9.99 units each way,
-	// turned 45 degrees: its corner in discs from the middle, against the next slot's middle less that
-	// shape's 0.97 half-disc rim
-	const float drawn = 8.0f * CRATER_DRAW_SCALE * 0.85f;
+	// the smallest crater (drawn at its smallest size) on a grid overhanging 9.99 units each way, turned 45
+	// degrees: its corner in discs from the middle, against the next slot's middle less that shape's 0.97
+	// half-disc rim
+	const float drawn = craterRadius(12.0f) * CRATER_DRAW_SCALE * 0.85f;
 	const float corner = (drawn + 9.99f) / (2.0f * drawn) * 1.41421356f;
 	const float nextRim = (float)CRATER_SLOT_SIDE / CRATER_DISC_SIDE - 0.5f * 0.97f;
 	CHECK(corner < nextRim);

@@ -487,6 +487,18 @@ public:
 
 	SkinCover &skinCover( void ) { return m_skinCover; }							///< written where no tick runs only
 	const SkinCover &getSkinCover( void ) const { return m_skinCover; }
+	/** The blow that killed a machine: its object, the damage as a share of its full health, and the frame.  Logic
+		* hands it one way, to the dying machine's drawable and from there to its hulk and to the pieces
+		* thrown off it, and the draw modules choose by it what the wreck has lost.  Not saved: a wreck
+		* loaded from a save is drawn as if the heaviest blow had made it. */
+	struct KillingBlow
+	{
+		UnsignedInt machine = 0;
+		Real share = 1.0f;
+		UnsignedInt frame = 0;
+	};
+	void setKillingBlow( const KillingBlow &blow ) { m_killingBlow = blow; }
+	const KillingBlow &getKillingBlow( void ) const { return m_killingBlow; }
 
 	/** The Wrecks Stay option (KeptWreck.h): a vehicle's body that takeDissolve left lying where it
 		* stood instead of burning.  It outlives its object, and GameClient::update's sync walk asks
@@ -1009,6 +1021,7 @@ private:
 	Real					m_dissolveZ;								///< where it stood: the last height before the sink
 	Real					m_dissolve;									///< how far it has burned, the draw's
 	SkinCover			m_skinCover;								///< what an effect skin lays over the whole of it
+	KillingBlow		m_killingBlow;							///< see setKillingBlow
 	std::unique_ptr<KeptWreck> m_wreck;				///< a wreck that stays, see isKeptWreck
 
 	DrawableLocoInfo*	m_locoInfo;	// lazily allocated

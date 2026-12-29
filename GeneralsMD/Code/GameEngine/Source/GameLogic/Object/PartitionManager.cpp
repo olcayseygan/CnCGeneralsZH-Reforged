@@ -5356,7 +5356,7 @@ Bool PartitionManager::tryPosition( const Coord3D *center,
 		//
 		if( BitTest( options->flags, FPF_WATER_ONLY ) && (isUnderwater == FALSE || layer != LAYER_GROUND) )
 			return FALSE;
-		else if( isUnderwater == TRUE && layer == LAYER_GROUND )
+		else if( isUnderwater == TRUE && layer == LAYER_GROUND && TheTerrainLogic->isTooDeepToWade( pos.x, pos.y ) )
 			return FALSE;
 
 	}  // end if

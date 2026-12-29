@@ -66,6 +66,8 @@
 #include <rinfo.h>
 #include <camera.h>
 #include "d3dx9runtime.h"
+#include "Common/file.h"
+#include "Common/FileSystem.h"
 #include "Common/GlobalData.h"
 #include "Common/MapObject.h"
 #include "Common/PerfTimer.h"
@@ -80,6 +82,7 @@
 #include "GameLogic/AIPathfind.h"
 #include "GameLogic/GameLogic.h"
 #include "GameLogic/TerrainLogic.h"
+#include "W3DDevice/GameClient/TerrainClose.h"
 #include "W3DDevice/GameClient/TerrainTex.h"
 #include "W3DDevice/GameClient/W3DDynamicLight.h"
 #include "W3DDevice/GameClient/W3DScene.h"
@@ -1388,6 +1391,50 @@ Bool HeightMapRenderObjClass::prepareSunPerPixel(void)
 	return TRUE;
 }
 
+/** One sheet of the drawn close-up grounds (Tools/ground_close.py), its DXT5 bytes past the header; empty
+when the file is missing or not the sheet expected, and the ground then draws without them. */
+static std::vector<UnsignedByte> loadGroundCloseSheet(const char *path)
+{
+	const Int HEIGHT_FIELD = 12;
+	const Int WIDTH_FIELD = 16;
+	const Int MIPS_FIELD = 28;
+	const Int FORMAT_FIELD = 84;
+	std::vector<UnsignedByte> blocks;
+	File *file = TheFileSystem->openFile(path, File::READ | File::BINARY);
+	if (file == NULL) {
+		DEBUG_LOG(("TERRAIN CLOSE: no %s\n", path));
+		return blocks;
+	}
+	UnsignedByte header[TerrainClose::DDS_HEADER_BYTES];
+	if (file->read(header, sizeof(header)) == (Int)sizeof(header)) {
+		UnsignedInt width, height, mips;
+		memcpy(&height, header + HEIGHT_FIELD, sizeof(height));
+		memcpy(&width, header + WIDTH_FIELD, sizeof(width));
+		memcpy(&mips, header + MIPS_FIELD, sizeof(mips));
+		if (memcmp(header, "DDS ", 4) == 0 && memcmp(header + FORMAT_FIELD, "DXT5", 4) == 0
+				&& width == (UnsignedInt)TerrainClose::SHEET_SIDE
+				&& height == (UnsignedInt)(TerrainClose::SHEET_SIDE * TerrainClose::CLOSE_COUNT)
+				&& mips == (UnsignedInt)TerrainClose::SHEET_MIPS) {
+			blocks.resize(TerrainClose::sheetBytes());
+			if (file->read(blocks.data(), (Int)blocks.size()) != (Int)blocks.size())
+				blocks.clear();
+		}
+	}
+	file->close();
+	if (blocks.empty())
+		DEBUG_LOG(("TERRAIN CLOSE: %s is not the sheet expected\n", path));
+	return blocks;
+}
+
+static Bool sendGroundCloseSheets(void)
+{
+	const std::vector<UnsignedByte> colour = loadGroundCloseSheet("Art/Textures/ReforgedGroundClose.dds");
+	const std::vector<UnsignedByte> surface = loadGroundCloseSheet("Art/Textures/ReforgedGroundCloseSurface.dds");
+	return !colour.empty() && !surface.empty()
+		&& Direct3D11_Set_Terrain_Close_Sheets(colour.data(), surface.data(), (unsigned)TerrainClose::SHEET_SIDE,
+			(unsigned)TerrainClose::SHEET_MIPS, (unsigned)TerrainClose::CLOSE_COUNT);
+}
+
 //=============================================================================
 // HeightMapRenderObjClass::prepareRelief
 //=============================================================================
@@ -1406,10 +1453,13 @@ Bool HeightMapRenderObjClass::prepareRelief(void)
 	// in place, or refused for this atlas, it stays; a new device that dropped it makes it again
 	if (m_reliefAtlas != m_stageZeroTexture || (m_reliefBuilt && !Direct3D11_Holds_Terrain_Relief())) {
 		const Int start = (Int)Clock_Milliseconds_Coarse();
-		std::vector<UnsignedByte> relief;
+		std::vector<UnsignedByte> relief, calm;
 		Int width = 0, height = 0;
-		const Bool built = m_map->buildTerrainRelief(relief, width, height)
+		const Bool hasCloseSheets = Direct3D11_Holds_Terrain_Close_Sheets() || sendGroundCloseSheets();
+		const Bool built = m_map->buildTerrainRelief(relief, hasCloseSheets ? &calm : NULL, width, height)
 			&& Direct3D11_Set_Terrain_Relief_Map(relief.data(), (unsigned)width, (unsigned)height);
+		Direct3D11_Set_Terrain_Calm_Map(calm.empty() ? NULL : calm.data(),
+			(unsigned)(width / TerrainClose::CALM_STEP), (unsigned)(height / TerrainClose::CALM_STEP));
 		DEBUG_LOG(("TERRAIN RELIEF: %dx%d %s in %d ms\n", width, height, built ? "made" : "refused",
 			(Int)Clock_Milliseconds_Coarse() - start));
 		m_reliefAtlas = m_stageZeroTexture;
@@ -2717,12 +2767,16 @@ void HeightMapRenderObjClass::Render(RenderInfoClass & rinfo)
 				// road over it, where the road's own strip would else lie on top of the furrows.
 				if (sunPerPixel)
 					Direct3D11_Set_Terrain_Relight(true);
+				if (relief)
+					Direct3D11_Set_Terrain_Relief(true, true);
 				if (snow)
 					Direct3D11_Set_Terrain_Snow(true, true);
 				m_roadBuffer->drawRoads(&rinfo.Camera, doCloud?m_stageTwoTexture:NULL, TheGlobalData->m_useLightMap?m_stageThreeTexture:NULL,
 					m_disableTextures,xCoordMin-m_map->getBorderSizeInline(), xCoordMax-m_map->getBorderSizeInline(), yCoordMin-m_map->getBorderSizeInline(), yCoordMax-m_map->getBorderSizeInline(), &pDynamicLightsIterator);
 				if (sunPerPixel)
 					Direct3D11_Set_Terrain_Relight(false);
+				if (relief)
+					Direct3D11_Set_Terrain_Relief(false);
 				if (snow)
 					Direct3D11_Set_Terrain_Snow(false);
 			}

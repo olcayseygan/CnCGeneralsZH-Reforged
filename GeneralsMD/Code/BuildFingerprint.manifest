@@ -91,6 +91,8 @@ Data/Art/Textures/ReforgedFactionPortraits.tga
 Data/Art/Textures/ReforgedFireLoop.dds
 Data/Art/Textures/ReforgedFoliage.tga
 Data/Art/Textures/ReforgedForceAttack.tga
+Data/Art/Textures/ReforgedGroundClose.dds
+Data/Art/Textures/ReforgedGroundCloseSurface.dds
 Data/Art/Textures/ReforgedGroundMarkers.dds
 Data/Art/Textures/ReforgedGroundNormals.tga
 Data/Art/Textures/ReforgedGuardCentre.tga
@@ -3183,6 +3185,7 @@ GameEngineDevice/Include/W3DDevice/GameClient/StructureCollapse.h
 GameEngineDevice/Include/W3DDevice/GameClient/SubObjectBoneWalk.h
 GameEngineDevice/Include/W3DDevice/GameClient/SunShadowCasterCull.h
 GameEngineDevice/Include/W3DDevice/GameClient/TankWheelSpin.h
+GameEngineDevice/Include/W3DDevice/GameClient/TerrainClose.h
 GameEngineDevice/Include/W3DDevice/GameClient/TerrainRelief.h
 GameEngineDevice/Include/W3DDevice/GameClient/TerrainSkirt.h
 GameEngineDevice/Include/W3DDevice/GameClient/TerrainSnow.h
@@ -3949,6 +3952,7 @@ Libraries/Source/WWVegas/WW3D2/stripoptimizer.cpp
 Libraries/Source/WWVegas/WW3D2/stripoptimizer.h
 Libraries/Source/WWVegas/WW3D2/surfaceclass.cpp
 Libraries/Source/WWVegas/WW3D2/surfaceclass.h
+Libraries/Source/WWVegas/WW3D2/terrainclose.h
 Libraries/Source/WWVegas/WW3D2/test_dx9_smoke.cpp
 Libraries/Source/WWVegas/WW3D2/texfcach.cpp
 Libraries/Source/WWVegas/WW3D2/texfcach.h
@@ -5691,6 +5695,7 @@ Tools/gdi-font-metrics-header.py
 Tools/gdi-font-metrics.ps1
 Tools/generals-icon.py
 Tools/gentrigtables.py
+Tools/ground_close.py
 Tools/ground_markers.py
 Tools/ground_normals.py
 Tools/guard_marker.py

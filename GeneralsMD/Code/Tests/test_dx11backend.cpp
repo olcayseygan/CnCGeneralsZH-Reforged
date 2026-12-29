@@ -1254,6 +1254,109 @@ TEST(dx11backend_a_units_contrast_keeps_an_orange_team_orange)
 	backend.Shutdown();
 }
 
+// Snow lies on white paint that looks at the sky and on nothing that looks away from it, with the
+// Hemispheric Ambient option off, whose up it borrows.  Soot is on both, a blended draw takes neither,
+// and the plain draw after them has the paint as it was.  Both are greyer than the white they lie on.
+TEST(dx11backend_snow_lies_on_what_looks_up_and_soot_on_all_of_it)
+{
+	DX11DeviceClass device;
+	CHECK(device.Create_Offscreen());
+	ID3D11Device * d3d = device.Get_Device();
+
+	DX11BackendClass backend;
+	CHECK(backend.Initialise(&device));
+
+	D3D11_TEXTURE2D_DESC target_description;
+	memset(&target_description, 0, sizeof(target_description));
+	target_description.Width = TARGET_SIZE;
+	target_description.Height = TARGET_SIZE;
+	target_description.MipLevels = 1;
+	target_description.ArraySize = 1;
+	target_description.Format = DXGI_FORMAT_B8G8R8A8_UNORM;
+	target_description.SampleDesc.Count = 1;
+	target_description.Usage = D3D11_USAGE_DEFAULT;
+	target_description.BindFlags = D3D11_BIND_RENDER_TARGET;
+	ID3D11Texture2D * target = NULL;
+	CHECK(SUCCEEDED(d3d->CreateTexture2D(&target_description, NULL, &target)));
+	D3D11_TEXTURE2D_DESC staging_description = target_description;
+	staging_description.Usage = D3D11_USAGE_STAGING;
+	staging_description.BindFlags = 0;
+	staging_description.CPUAccessFlags = D3D11_CPU_ACCESS_READ;
+	ID3D11Texture2D * staging = NULL;
+	CHECK(SUCCEEDED(d3d->CreateTexture2D(&staging_description, NULL, &staging)));
+	ID3D11RenderTargetView * target_view = NULL;
+	CHECK(SUCCEEDED(d3d->CreateRenderTargetView(target, NULL, &target_view)));
+	device.Get_Context()->OMSetRenderTargets(1, &target_view, NULL);
+
+	backend.Set_Viewport(0, 0, TARGET_SIZE, TARGET_SIZE);
+	configure_unlit_pass_through(backend);
+	backend.Set_Render_State(D3DRS_SRCBLEND, D3DBLEND_ONE);
+	backend.Set_Render_State(D3DRS_DESTBLEND, D3DBLEND_ZERO);
+
+	// A yard forty units to a side, so the noise has room to turn on it.
+	const float HALF_YARD = 20.0f;
+	BackendVertex yard[4];
+	memcpy(yard, QUAD_VERTICES, sizeof(yard));
+	for (BackendVertex & vertex : yard) {
+		vertex.Diffuse = 0xffffffff;
+		vertex.Position[0] *= HALF_YARD;
+		vertex.Position[1] *= HALF_YARD;
+	}
+	float looks_up[16];
+	set_identity(looks_up);
+	looks_up[0] = looks_up[5] = 1.0f / HALF_YARD;
+	float looks_down[16];
+	memcpy(looks_down, looks_up, sizeof(looks_down));
+	looks_down[5] = -looks_down[5];
+	looks_down[10] = -1.0f;
+	looks_down[14] = 1.0f;
+
+	ID3D11Buffer * vertices = NULL;
+	CHECK(DX11Resource_Create_Vertex_Buffer(d3d, sizeof(yard), D3DPOOL_MANAGED, 0, yard, &vertices));
+	ID3D11Buffer * indices = NULL;
+	CHECK(DX11Resource_Create_Index_Buffer(d3d, sizeof(QUAD_INDICES), D3DPOOL_MANAGED, 0,
+		QUAD_INDICES, &indices));
+	backend.Set_Stream_Source(vertices, sizeof(BackendVertex), 0);
+	backend.Set_Indices(indices, DXGI_FORMAT_R16_UINT);
+
+	const float no_numbers[4] = { 0.0f, 0.0f, 0.0f, 0.0f };
+	struct Case { unsigned Tag; const float * World; DWORD Blend; bool IsCovered; };
+	const Case cases[] = {
+		{ DRAW_PAINT_SNOW, looks_up, FALSE, true },
+		{ DRAW_PAINT_SNOW, looks_down, FALSE, false },
+		{ DRAW_EFFECT_UNIT | DRAW_PAINT_SNOW_BUILDING, looks_up, FALSE, true },
+		{ DRAW_PAINT_SOOT_RUIN, looks_down, FALSE, true },
+		{ DRAW_PAINT_SOOT_RUIN | DRAW_PAINT_SNOW_BUILDING, looks_up, TRUE, false },
+		{ DRAW_EFFECT_NONE, looks_up, FALSE, false },
+	};
+	for (const Case & drawn : cases) {
+		backend.Set_Draw_Effect(drawn.Tag, no_numbers);
+		backend.Set_Transform(D3DTS_WORLD, drawn.World);
+		backend.Set_Render_State(D3DRS_ALPHABLENDENABLE, drawn.Blend);
+		CHECK(backend.Draw_Indexed_Triangles(6, 0, 0));
+
+		device.Get_Context()->CopyResource(staging, target);
+		D3D11_MAPPED_SUBRESOURCE mapped;
+		CHECK(SUCCEEDED(device.Get_Context()->Map(staging, 0, D3D11_MAP_READ, 0, &mapped)));
+		unsigned covered = 0;
+		for (unsigned row = 0; row < TARGET_SIZE; ++row) {
+			const unsigned char * texels = static_cast<const unsigned char *>(mapped.pData) + mapped.RowPitch * row;
+			for (unsigned column = 0; column < TARGET_SIZE; ++column) {
+				covered += texels[column * 4 + 2] < 245;
+			}
+		}
+		device.Get_Context()->Unmap(staging, 0);
+		CHECK(drawn.IsCovered ? covered > TARGET_SIZE * TARGET_SIZE / 10 : covered == 0);
+	}
+
+	indices->Release();
+	vertices->Release();
+	target_view->Release();
+	staging->Release();
+	target->Release();
+	backend.Shutdown();
+}
+
 // A night sheet's lit window goes past white, which is what the bloom takes; its dark wall, the sheet as
 // paint in the sun's light, a blended draw and every sheet by day keep the colour they had.
 TEST(dx11backend_a_lit_window_gives_light_and_a_painted_wall_does_not)
@@ -2941,6 +3044,27 @@ TEST(dx11backend_the_terrain_sun_per_pixel_programs_compile)
 	CHECK(fixed.find("texel = terrain_snow_road(texel);") != std::string::npos);
 	sources.push_back(fixed);
 
+	// A road under Ground Relief takes the drawn ground's grain and never the atlas's relief or the ledges,
+	// with the snow over it and without.
+	for (const bool snow : { false, true }) {
+		PixelPipelineDescription paved = relit;
+		paved.TerrainRelief = true;
+		paved.TerrainReliefRoad = true;
+		paved.TerrainSnow = snow;
+		paved.TerrainSnowRoad = snow;
+		CHECK(CombinerShader_Pipeline_Key(paved) == CombinerShader_Pipeline_Key(relit) + (snow ? ",NR,SR" : ",NR"));
+		std::string transcribed;
+		CHECK(EngineShader_Pixel_Program(ENGINE_SHADER_ROAD_NOISE_2, paved, transcribed));
+		CHECK(transcribed.find("terrain_close_road(texel0)") != std::string::npos);
+		CHECK(transcribed.find("terrain_ledge(") == std::string::npos);
+		sources.push_back(transcribed);
+		tile.PixelPipeline = paved;
+		CHECK(CombinerShader_Generate(tile, COMBINER_SHADER_TARGET_D3D11, fixed));
+		CHECK(fixed.find("texel = terrain_close_road(texel);") != std::string::npos);
+		CHECK(fixed.find("terrain_ledge(") == std::string::npos);
+		sources.push_back(fixed);
+	}
+
 	for (const std::string & source : sources) {
 		std::vector<unsigned char> code;
 		const bool compiled = backend.Compile_Program(source, "terrain sun", "ps_4_0", code);
@@ -3878,6 +4002,171 @@ TEST(dx11backend_the_ray_grid_finds_a_triangle_from_any_side)
 	corner_buffer->Release();
 	backend.Shutdown();
 	device.Release();
+}
+
+// A number of Ray_Shadow_Report's: the one in front of the label.
+static unsigned reported_number(const std::string & report, const char * label)
+{
+	const size_t at = report.find(label);
+	CHECK(at != std::string::npos);
+	const size_t digits = report.find_last_not_of("0123456789", at - 1) + 1;
+	return (unsigned)strtoul(report.c_str() + digits, NULL, 10);
+}
+
+// Leaves and foliage are drawn ahead of the solid casters and once took every slot the Ray Traced
+// level's triangles have, so no tank or building cast a shadow and nothing noticed the overflow.  One
+// building over open ground, behind more cut triangles than there are slots: in the camera's reach
+// the building's shadow has to come from the map, out of it the triangles must not take a slot.
+TEST(dx11backend_a_flood_of_cut_casters_leaves_a_building_its_traced_shadow)
+{
+	static const unsigned TRIANGLE_SLOTS = 1u << 19;		// RAY_TRIANGLE_SLOTS
+	static const unsigned FLOOD_QUADS = TRIANGLE_SLOTS / 2 + 1;
+	static const unsigned SUN_MAP_SIZE = 256;
+	static const unsigned LONGEST_WAIT_MS = 5000;
+	static const float SUN_HALF_WIDTH = 2000.0f;
+	static const float SUN_DEPTH = 4000.0f;
+	static const float SUN_X = 0.6f;						// the way to the sun, in the world's x and z
+	static const float SUN_Z = 0.8f;
+	static const float CAMERA_HEIGHT = 300.0f;
+	static const float CAMERA_NEAR = 1.0f;
+	static const float CAMERA_FAR = 1000.0f;
+
+	HWND window = CreateWindowExA(0, "STATIC", "dx11rays", WS_OVERLAPPED, 0, 0, TARGET_SIZE,
+		TARGET_SIZE, NULL, NULL, GetModuleHandle(NULL), NULL);
+	CHECK(window != NULL);
+	DX11DeviceClass device;
+	CHECK(device.Create(window, TARGET_SIZE, TARGET_SIZE));
+	ID3D11Device * d3d = device.Get_Device();
+	DX11PostProcessClass post;
+	CHECK(post.Initialise(&device));
+	DX11BackendClass backend;
+	CHECK(backend.Initialise(&device));
+	backend.Set_Ray_Traced_Shadows(true);
+
+	// Flat quads by their middle, height and half width: the ground, the building's roof, a leaf in
+	// the camera's reach and one far out of it.
+	enum { GROUND, ROOF, LEAF_NEAR, LEAF_FAR, QUADS };
+	const float quads[QUADS][3] = { { 0.0f, 0.0f, 300.0f }, { 100.0f, 100.0f, 100.0f }, { -200.0f, 10.0f, 1.0f },
+		{ 1500.0f, 10.0f, 1.0f } };
+	BackendVertex corners[QUADS * 4];
+	for (unsigned index = 0; index < QUADS * 4; ++index) {
+		const float * const quad = quads[index / 4];
+		corners[index] = QUAD_VERTICES[index % 4];
+		corners[index].Position[0] = quad[0] + corners[index].Position[0] * quad[2];
+		corners[index].Position[1] *= quad[2];
+		corners[index].Position[2] = quad[1];
+	}
+	ID3D11Buffer * vertices = NULL;
+	CHECK(DX11Resource_Create_Vertex_Buffer(d3d, sizeof(corners), D3DPOOL_MANAGED, 0, corners, &vertices));
+	std::vector<unsigned short> flood;
+	flood.reserve(FLOOD_QUADS * 6);
+	for (unsigned quad = 0; quad < FLOOD_QUADS; ++quad) {
+		flood.insert(flood.end(), QUAD_INDICES, QUAD_INDICES + 6);
+	}
+	ID3D11Buffer * indices = NULL;
+	CHECK(DX11Resource_Create_Index_Buffer(d3d, (unsigned)(flood.size() * sizeof(unsigned short)), D3DPOOL_MANAGED, 0,
+		&flood[0], &indices));
+
+	const unsigned white = 0xffffffff;
+	D3D11_TEXTURE2D_DESC texture_description;
+	memset(&texture_description, 0, sizeof(texture_description));
+	texture_description.Width = 1;
+	texture_description.Height = 1;
+	texture_description.MipLevels = 1;
+	texture_description.ArraySize = 1;
+	texture_description.Format = DXGI_FORMAT_B8G8R8A8_UNORM;
+	texture_description.SampleDesc.Count = 1;
+	texture_description.Usage = D3D11_USAGE_IMMUTABLE;
+	texture_description.BindFlags = D3D11_BIND_SHADER_RESOURCE;
+	D3D11_SUBRESOURCE_DATA texture_data = { &white, sizeof(white), 0 };
+	ID3D11Texture2D * texture = NULL;
+	CHECK(SUCCEEDED(d3d->CreateTexture2D(&texture_description, &texture_data, &texture)));
+	ID3D11ShaderResourceView * texture_view = NULL;
+	CHECK(SUCCEEDED(d3d->CreateShaderResourceView(texture, NULL, &texture_view)));
+
+	float identity[16];
+	set_identity(identity);
+	float sun[16];
+	set_identity(sun);
+	sun[0] = SUN_Z / SUN_HALF_WIDTH;
+	sun[8] = -SUN_X / SUN_HALF_WIDTH;
+	sun[5] = 1.0f / SUN_HALF_WIDTH;
+	sun[2] = -SUN_X / SUN_DEPTH;
+	sun[10] = -SUN_Z / SUN_DEPTH;
+	sun[14] = 0.5f;
+	float camera[16];
+	set_identity(camera);
+	camera[14] = -CAMERA_HEIGHT;
+	float lens[16];
+	set_identity(lens);
+	lens[10] = CAMERA_FAR / (CAMERA_NEAR - CAMERA_FAR);
+	lens[11] = -1.0f;
+	lens[14] = CAMERA_NEAR * lens[10];
+	lens[15] = 0.0f;
+
+	configure_unlit_pass_through(backend);
+	const unsigned leaves[2] = { LEAF_NEAR, LEAF_FAR };
+	const unsigned expected_triangles[2] = { TRIANGLE_SLOTS, 4 };	// out of reach: the ground's two and the roof's
+	for (unsigned pass = 0; pass < 2; ++pass) {
+		post.Begin_Frame();
+		device.Set_Scene_View(post.Scene_View());
+		backend.Begin_Scene();
+		const float black[4] = { 0.0f, 0.0f, 0.0f, 1.0f };
+		backend.Clear(true, true, black);
+		backend.Set_Transform(D3DTS_VIEW, camera);
+		backend.Set_Transform(D3DTS_PROJECTION, lens);
+		backend.Set_Scene_View(camera);
+
+		CHECK(backend.Begin_Shadow_Map(SUN_MAP_SIZE));
+		backend.Set_Transform(D3DTS_VIEW, identity);
+		backend.Set_Transform(D3DTS_PROJECTION, sun);
+		backend.Set_Render_State(D3DRS_ZENABLE, D3DZB_TRUE);
+		backend.Set_Render_State(D3DRS_ZWRITEENABLE, TRUE);
+		backend.Set_Render_State(D3DRS_ZFUNC, D3DCMP_LESSEQUAL);
+		backend.Set_Render_State(D3DRS_ALPHAREF, 0x60);
+		backend.Set_Render_State(D3DRS_ALPHAFUNC, D3DCMP_GREATEREQUAL);
+		backend.Set_Stream_Source(vertices, sizeof(BackendVertex), 0);
+		backend.Set_Indices(indices, DXGI_FORMAT_R16_UINT);
+		backend.Set_Texture(0, texture_view);
+		backend.Set_Render_State(D3DRS_ALPHATESTENABLE, TRUE);
+		// The ground first: with nothing but a leaf in it the 3D grid shrinks to the leaf, and binning
+		// half a million triangles over all its cells takes the card seconds.
+		CHECK(backend.Draw_Indexed_Triangles(6, 0, GROUND * 4));
+		CHECK(backend.Draw_Indexed_Triangles((unsigned)flood.size(), 0, leaves[pass] * 4));
+		backend.Set_Render_State(D3DRS_ALPHATESTENABLE, FALSE);
+		CHECK(backend.Draw_Indexed_Triangles(6, 0, ROOF * 4));
+		backend.End_Shadow_Map();
+
+		backend.Set_Transform(D3DTS_VIEW, camera);
+		backend.Set_Transform(D3DTS_PROJECTION, lens);
+		CHECK(backend.Draw_Indexed_Triangles(6, 0, GROUND * 4));
+		CHECK(backend.Draw_Indexed_Triangles(6, 0, ROOF * 4));
+		CHECK(backend.Trace_Ray_Shadows());
+
+		// The counts come back a few frames late and nothing waits for them, so the test does.
+		std::string report;
+		for (unsigned waited = 0; waited < LONGEST_WAIT_MS; ++waited) {
+			device.Get_Context()->Flush();
+			std::this_thread::sleep_for(std::chrono::milliseconds(1));
+			report = backend.Ray_Shadow_Report();
+			if (reported_number(report, " triangles streamed") == expected_triangles[pass]) {
+				break;
+			}
+		}
+		printf("  %s\n", report.c_str());
+		CHECK_EQ(reported_number(report, " triangles streamed"), expected_triangles[pass]);
+		CHECK(reported_number(report, " stopped by solid casters") > 0);
+	}
+
+	backend.Set_Texture(0, NULL);
+	texture_view->Release();
+	texture->Release();
+	indices->Release();
+	vertices->Release();
+	backend.Shutdown();
+	post.Shutdown();
+	device.Release();
+	DestroyWindow(window);
 }
 
 // The Ray Traced shadows' multiply under a multisampled scene.  A near triangle (depth 0.2) over far

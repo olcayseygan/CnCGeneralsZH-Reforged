@@ -1683,7 +1683,7 @@ Bool ActionManager::canDoSpecialPowerAtLocation( const Object *obj, const Coord3
 			case SPECIAL_CRATE_DROP:
 			case SPECIAL_TANK_PARADROP:
 			{
-				if( TheTerrainLogic->isUnderwater( loc->x, loc->y ) )
+				if( TheTerrainLogic->isTooDeepToWade( loc->x, loc->y ) )
 					return FALSE;
 			}
 		}

@@ -10336,6 +10336,42 @@ TEST(terrainlogic_finds_a_trigger_area_by_name_and_notices_edits)
 	CHECK( tl.getTriggerAreaByName( "Zone1" ) == NULL );
 }
 
+/* The map's wadeDepth key: water up to that deep is no barrier.  The ground under a bare TerrainLogic
+	 lies at 0, so the water's height is its depth.  A map without the key closes all water, as retail. */
+TEST(terrainlogic_wade_depth_opens_the_shallows_alone)
+{
+	PolygonTrigger::deleteTriggers();
+	TestTerrainLogic tl;
+
+	const Int SHALLOW = 3, SIDE = 100;
+	PolygonTrigger *river = newInstance(PolygonTrigger)( 4 );
+	const ICoord3D corners[] = { { 0, 0, SHALLOW }, { SIDE, 0, SHALLOW }, { SIDE, SIDE, SHALLOW }, { 0, SIDE, SHALLOW } };
+	for( size_t i = 0; i < ARRAY_SIZE( corners ); ++i )
+		river->addPoint( corners[ i ] );
+	river->setWaterArea( TRUE );
+	PolygonTrigger::addPolygonTrigger( river );
+
+	CHECK( tl.isUnderwater( 50.0f, 50.0f ) );
+	CHECK( tl.isTooDeepToWade( 50.0f, 50.0f ) );		// no key
+	CHECK( !tl.isTooDeepToWade( 150.0f, 50.0f ) );		// dry land
+
+	tl.setWadeDepth( 3.0f );
+	CHECK( tl.isUnderwater( 50.0f, 50.0f ) );				// still water: nothing is built in it
+	CHECK( !tl.isTooDeepToWade( 50.0f, 50.0f ) );		// exactly as deep as the key walks
+
+	tl.setWadeDepth( 2.0f );
+	Real waterZ = 0.0f;
+	CHECK( tl.isTooDeepToWade( 50.0f, 50.0f, &waterZ ) );
+	CHECK_NEAR( waterZ, (Real)SHALLOW, 0.001f );
+
+	tl.setWadeDepth( 100.0f );
+	CHECK_NEAR( tl.getWadeDepth(), 4.0f, 0.001f );	// no map drowns a soldier
+	tl.setWadeDepth( -1.0f );
+	CHECK_NEAR( tl.getWadeDepth(), 0.0f, 0.001f );
+
+	PolygonTrigger::deleteTriggers();
+}
+
 /* A ballistic shell leaves the muzzle at WeaponSpeed at every range and the range picks the angle:
 	 45 degrees at BallisticRange, nearly flat up close, and the steep lob only when the ground rises
 	 into the low arc. Fixed flight times flew a close shot six times slower than a far one. */
@@ -42210,6 +42246,33 @@ TEST(wrecks_stay_by_default_and_never_under_classic)
 	const OptionDef *snow = findOptionDef( "SnowCover" );
 	CHECK( snow != NULL );
 	CHECK_EQ( snow->get(), 1 );
+
+	// and Ground Relief (prepareRelief), where a player's own line wins and picking High keeps it on
+	const OptionDef *relief = findOptionDef( "TerrainRelief" );
+	CHECK( relief != NULL );
+	CHECK_EQ( relief->get(), 1 );
+	UserPreferences pref;
+	pref[ AsciiString( "TerrainRelief" ) ] = AsciiString( "no" );
+	loadOptionsFromPreferences( pref );
+	CHECK_EQ( relief->get(), 0 );
+
+	// without that line the preset decides, named alone or by the slider's step: off below High
+	static const struct ReliefCase { const char *key; const char *value; const char *line; Int on; } cases[] =
+	{
+		{ "StaticGameLOD", "Low", NULL, 0 }, { "StaticGameLOD", "Medium", NULL, 0 },
+		{ "StaticGameLOD", "High", NULL, 1 }, { "StaticGameLOD", "Ultra", NULL, 1 },
+		{ "StaticGameLOD", "Custom", NULL, 1 }, { "StaticGameLOD", "Low", "yes", 1 },
+		{ "GraphicsQuality", "0", NULL, 0 }, { "GraphicsQuality", "7", NULL, 1 },
+	};
+	for( Int i = 0; i < (Int)( sizeof( cases ) / sizeof( cases[ 0 ] ) ); ++i )
+	{
+		UserPreferences file;
+		file[ AsciiString( cases[ i ].key ) ] = AsciiString( cases[ i ].value );
+		if( cases[ i ].line != NULL )
+			file[ AsciiString( "TerrainRelief" ) ] = AsciiString( cases[ i ].line );
+		loadOptionsFromPreferences( file );
+		CHECK_EQ( relief->get(), cases[ i ].on );
+	}
 
 	delete TheWritableGlobalData;
 	TheWritableGlobalData = saved;

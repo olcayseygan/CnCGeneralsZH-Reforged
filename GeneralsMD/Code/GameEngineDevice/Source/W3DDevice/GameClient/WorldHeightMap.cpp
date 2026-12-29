@@ -1874,10 +1874,10 @@ void WorldHeightMap::setTextureLOD(Int lod)
 		m_terrainTex->setLOD(lod);
 }
 
-Bool WorldHeightMap::buildTerrainRelief(std::vector<UnsignedByte> &relief, Int &width, Int &height)
+Bool WorldHeightMap::buildTerrainRelief(std::vector<UnsignedByte> &relief, std::vector<UnsignedByte> *calm, Int &width, Int &height)
 {
 	getTerrainTexture();
-	return m_terrainTex != NULL && m_terrainTex->buildRelief(this, relief, width, height);
+	return m_terrainTex != NULL && m_terrainTex->buildRelief(this, relief, calm, width, height);
 }
 
 Bool WorldHeightMap::buildTerrainLedges(std::vector<UnsignedInt> &ledges, Int &width, Int &height)

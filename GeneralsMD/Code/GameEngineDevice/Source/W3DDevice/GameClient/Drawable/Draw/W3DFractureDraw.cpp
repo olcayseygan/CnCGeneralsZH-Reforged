@@ -1092,6 +1092,7 @@ public:
 	~FractureRenderObjClass();
 
 	virtual RenderObjClass *Clone( void ) const { return NULL; }		///< never copied: a ghost copies the model
+	virtual const char *Get_Name( void ) const { return m_modelName.str(); }		///< the model's it stands or stood for, whose snow and soot it wears (shaderPaint)
 	virtual void Render( RenderInfoClass &rinfo );
 	virtual bool Cast_Ray( RayCollisionTestClass &raytest );
 	virtual void Get_Obj_Space_Bounding_Sphere( SphereClass &sphere ) const;
@@ -1205,7 +1206,8 @@ private:
 	Drawable *m_drawable;
 	W3DModelDraw *m_modelDraw;						///< the drawable's draw it stands in for (pickModelDraw), NULL once orphaned
 	RenderObjClass *m_model;
-	std::vector<TextureClass *> m_look;		///< per material: the texture the live model wears there, NULL for the file's own (takeLook)
+	AsciiString m_modelName;
+	std::vector<TextureClass *> m_look;	///< per material: the texture the live model wears there, NULL for the file's own (takeLook)
 	std::vector<Int> m_garrison;					///< the meshes of the live model's finest level that a garrison brought (takeGarrison)
 	std::vector<Fracture::Leaning> m_garrisonLeans;	///< and what each leans on
 	std::vector<Int> m_modelBones;				///< per slot, in m_model
@@ -1453,6 +1455,8 @@ void FractureRenderObjClass::follow( void )
 	if( model != m_model )
 	{
 		REF_PTR_SET( m_model, model );
+		if( model )
+			m_modelName = model->Get_Name();
 		takeLook();
 		takeGarrison();
 		for( size_t s = 1; s < m_modelBones.size(); ++s )
@@ -2714,12 +2718,14 @@ Real FractureRenderObjClass::burnShare( const Moving &m ) const
 
 //-------------------------------------------------------------------------------------------------
 /** The pieces burning away (a knocked out piece after it has lain, an orphan's ruin at its end) take
-	the dissolve over whatever look the drawable wears, and in the sun's map cast until half has gone. */
+	the dissolve over whatever look the drawable wears but the soot and the snow on it, and in the sun's
+	map cast until half has gone. */
 //-------------------------------------------------------------------------------------------------
 void FractureRenderObjClass::drawGeometry( Bool materials, Bool caster )
 {
 	float wornParameters[4];
 	const unsigned worn = RenderEffects::RequestedDrawEffect( wornParameters );
+	const unsigned burningLook = DRAW_EFFECT_DISSOLVE | ( worn & DRAW_PAINTS );
 	const Bool burnDrawn = !caster && RenderEffects::TakesDrawEffect( DRAW_EFFECT_DISSOLVE );
 	const float clock = (float)( WW3D::Get_Sync_Time() % 3600000u ) * 0.001f;
 	if( m_ruin && m_ruinBurn >= 0.0f )
@@ -2732,7 +2738,7 @@ void FractureRenderObjClass::drawGeometry( Bool materials, Bool caster )
 		{
 			const float burn[4] = { clock, (float)m_ruinBurn, m_ruinRoot.Get_Z_Translation(),
 				(float)max( 1.0f, m_shared->asset.boxMax[2] * 1.1f ) };
-			RenderEffects::SetDrawEffect( DRAW_EFFECT_DISSOLVE, burn );
+			RenderEffects::SetDrawEffect( burningLook, burn );
 		}
 	}
 	const Bool ashDrawn = isAsh() && !caster && RenderEffects::TakesDrawEffect( DRAW_EFFECT_SKIN );
@@ -2788,7 +2794,7 @@ void FractureRenderObjClass::drawGeometry( Bool materials, Bool caster )
 		{
 			const float tall = f.boxMax[2] - f.boxMin[2];
 			const float burn[4] = { clock, (float)burned, m.pos.Z - tall * 0.5f, max( 1.0f, tall ) };
-			RenderEffects::SetDrawEffect( DRAW_EFFECT_DISSOLVE, burn );
+			RenderEffects::SetDrawEffect( burningLook, burn );
 		}
 		DX8Wrapper::Set_Transform( D3DTS_WORLD, Matrix3D( m.rot, m.pos - m.rot * centroid ) );
 		const std::vector<Range> &ranges = m_shared->ranges[m.fragment];
@@ -2822,7 +2828,9 @@ void FractureRenderObjClass::Render( RenderInfoClass &rinfo )
 	{
 		// the EMP's, the outage's and the reveal's look on the Direct3D 11 frame, as a mesh takes it
 		static const float NO_EFFECT[4] = { 0.0f, 0.0f, 0.0f, 0.0f };
-		SunShadow::SetCasterEffect( DX8Wrapper::_Get_D3D_Device(), rinfo.drawEffect, rinfo.drawEffectParameters );
+		// the scene takes an orphan for plain scenery and puts no soot or snow on it
+		const unsigned paint = m_drawable ? 0 : shaderPaint( NULL, *this );
+		SunShadow::SetCasterEffect( DX8Wrapper::_Get_D3D_Device(), rinfo.drawEffect | paint, rinfo.drawEffectParameters );
 		drawGeometry( TRUE );
 		SunShadow::SetCasterEffect( DX8Wrapper::_Get_D3D_Device(), 0, NO_EFFECT );
 	}

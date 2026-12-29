@@ -253,6 +253,10 @@ public:
 	virtual PathfindLayerEnum alignOnTerrain( Real angle, const Coord3D& pos, Bool stickToGround, Matrix3D& mtx);
 
 	virtual Bool isUnderwater( Real x, Real y, Real *waterZ = NULL, Real *terrainZ = NULL );			///< is point under water
+	/// Is the point under more water than ground units walk through: isUnderwater on a map without the wadeDepth key.
+	Bool isTooDeepToWade( Real x, Real y, Real *waterZ = NULL );
+	Real getWadeDepth( void ) const { return m_wadeDepth; }		///< 0 where no water can be walked through
+	void setWadeDepth( Real depth );													///< held to 0 .. MAX_WADE_DEPTH
 	virtual Bool isCliffCell( Real x, Real y) const;			///< is point cliff cell
 	virtual const WaterHandle* getWaterHandle( Real x, Real y );					///< get water handle at this location
 	virtual const WaterHandle* getWaterHandleByName( AsciiString name );	///< get water handle by name
@@ -390,6 +394,7 @@ protected:
 
 	AsciiString m_filenameString;  ///< filename for terrain data
 
+	Real m_wadeDepth;							 ///< the map's wadeDepth key, read at each load and so not saved
 	Bool m_waterGridEnabled;			 ///< TRUE when water grid is enabled
 	WaterGrid m_waterGrid;				 ///< the grid itself, mesh and settings (was in the water render object)
 

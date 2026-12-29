@@ -544,6 +544,10 @@ bool VertexShader_Generate(const VertexPipelineDescription & description,
 	if (description.Instanced && (target != VERTEX_SHADER_TARGET_D3D11 || is_pretransformed(description.FVF))) {
 		return false;
 	}
+	if (description.PaintSpace
+		&& (!has_normal(description.FVF) || is_pretransformed(description.FVF) || description.StageCount > 2)) {
+		return false;
+	}
 
 	// A pre-transformed vertex has been through the transform, the lighting and the coordinate
 	// generation already: its position is in pixels, its colour is in the vertex, and D3D9 reads
@@ -818,6 +822,10 @@ bool VertexShader_Generate(const VertexPipelineDescription & description,
 	if (description.FireLook) {
 		hlsl += "    output.TexCoord1 = input.TexCoord1;\n";
 	}
+	if (description.PaintSpace) {
+		hlsl += "    output.TexCoord2 = input.Position.xy;\n"
+			"    output.TexCoord3 = float2(input.Position.z, dot(view_normal, MaterialPower.yzw));\n";
+	}
 
 	hlsl +=
 		"    output.Position = mul(model_position, WorldViewProjection);\n"
@@ -883,6 +891,9 @@ std::string VertexShader_Key(const VertexPipelineDescription & description)
 	}
 	if (description.Instanced) {
 		key += ":I";
+	}
+	if (description.PaintSpace) {
+		key += ":P";
 	}
 	if (description.TreeCanopy) key += ":TC";
 	if (description.LeafLighting) key += ":LF";

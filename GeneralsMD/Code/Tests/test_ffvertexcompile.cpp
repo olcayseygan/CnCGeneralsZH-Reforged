@@ -310,6 +310,42 @@ TEST(ffvertexcompile_a_lit_draw_takes_the_ambient_from_sky_and_ground)
 	CHECK(compiles(compile, hemi_hlsl, D3D11_PROFILE));
 }
 
+// The paint's own space goes out in the two coordinates an ordinary mesh leaves empty, after they are
+// zeroed.  Keyed apart; refused where a third stage writes them.
+TEST(ffvertexcompile_snow_and_soot_get_the_paints_own_space)
+{
+	VertexPipelineDescription plain = plain_description();
+	plain.LightingEnabled = true;
+	plain.LightCount = 1;
+	plain.Lights[0].Type = FF_LIGHT_DIRECTIONAL;
+	VertexPipelineDescription painted = plain;
+	painted.PaintSpace = true;
+
+	std::string hlsl;
+	CHECK(VertexShader_Generate(painted, VERTEX_SHADER_TARGET_D3D11, hlsl));
+	const size_t zero = hlsl.find("output.TexCoord2 = float2(0.0, 0.0);");
+	const size_t written = hlsl.find("output.TexCoord2 = input.Position.xy;");
+	CHECK(zero != std::string::npos && written != std::string::npos && zero < written);
+	CHECK(hlsl.find("float2(input.Position.z, dot(view_normal, MaterialPower.yzw))") != std::string::npos);
+	CHECK(VertexShader_Key(painted) == VertexShader_Key(plain) + ":P");
+	std::string instanced_hlsl;
+	painted.Instanced = true;
+	CHECK(VertexShader_Generate(painted, VERTEX_SHADER_TARGET_D3D11, instanced_hlsl));
+
+	VertexPipelineDescription three_stages = painted;
+	three_stages.StageCount = 3;
+	std::string refused;
+	CHECK(!VertexShader_Generate(three_stages, VERTEX_SHADER_TARGET_D3D11, refused));
+
+	D3DCompileFunction compile = load_compiler();
+	if (compile == NULL) {
+		printf("  d3dcompiler_47.dll not present, skipping the compile\n");
+		return;
+	}
+	CHECK(compiles(compile, hlsl, D3D11_PROFILE));
+	CHECK(compiles(compile, instanced_hlsl, D3D11_PROFILE));
+}
+
 // A fire billboard's age and seed ride the second coordinate set through to TexCoord1, written after
 // the empty stages are zeroed so the zero does not win.  Keyed apart; refused with one set or a
 // second stage.

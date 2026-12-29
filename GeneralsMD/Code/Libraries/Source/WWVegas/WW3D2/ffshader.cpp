@@ -275,6 +275,7 @@ bool CombinerShader_Generate(const CombinerDescription & description, CombinerSh
 		supported.PixelPipeline.TerrainRelight = false;
 		supported.PixelPipeline.TerrainRelief = false;
 		supported.PixelPipeline.TerrainSnow = false;
+		supported.Paint = 0;
 		return generate_combiners(supported, target, hlsl, true)
 			&& SDL3_Shader_Retarget(hlsl, false);
 	}
@@ -291,6 +292,8 @@ static bool generate_combiners(const CombinerDescription & description,
 	// Both providers consume the existing cosmetic arithmetic; caster coverage remains separate.
 	const unsigned effect = (volumetric && description.DrawEffect < DRAW_EFFECT_COUNT)
 		? description.DrawEffect : DRAW_EFFECT_NONE;
+	const unsigned paint = volumetric ? description.Paint : 0;
+	const bool snowed = (paint & DRAW_PAINT_SNOWS) != 0;
 	// The fire look reads no constant, but the vertex half that feeds it is the D3D11 one's.
 	const bool flipbook = volumetric && (description.FireLook == FIRE_LOOK_FLIPBOOK
 		|| description.FireLook == FIRE_LOOK_FLIPBOOK_COLOUR);
@@ -302,6 +305,7 @@ static bool generate_combiners(const CombinerDescription & description,
 	// and the snow's tracks over one whose stage 0 is a road.
 	const bool atlas_ground = relight && description.StageCount > 0 && description.Stages[0].TextureBound;
 	const bool relief = atlas_ground && description.PixelPipeline.TerrainRelief;
+	const bool relief_road = relief && description.PixelPipeline.TerrainReliefRoad;
 	const bool snow = atlas_ground && description.PixelPipeline.TerrainSnow;
 	volumetric =volumetric && description.ShadowReceiving;
 	if (description.StageCount == 0 || description.StageCount > MAXIMUM_COMBINER_STAGES) {
@@ -330,7 +334,7 @@ static bool generate_combiners(const CombinerDescription & description,
 			if (register_index >= DECLARED_COORDINATE_SETS) {
 				return false;
 			}
-			if (stage == 0 && relief) {
+			if (stage == 0 && relief && !relief_road) {
 				snprintf(line, sizeof(line), "    texel = " TERRAIN_RELIEF_LANDED_TEXEL ";\n");
 			}
 			else if (target == COMBINER_SHADER_TARGET_D3D11) {
@@ -358,7 +362,8 @@ static bool generate_combiners(const CombinerDescription & description,
 		}
 		// The Ground Relief option's ledges over the atlas's texel, as the two layer ground draws them.
 		if (stage == 0 && relief && source.TextureBound) {
-			body += "    texel = terrain_ledge(texel) + float4(terrain_sheen, 0.0);\n";
+			body += relief_road ? "    texel = terrain_close_road(texel);\n"
+				: "    texel = terrain_ledge(texel) + float4(terrain_sheen, 0.0);\n";
 		}
 		if (stage == 0 && snow) {
 			body += description.PixelPipeline.TerrainSnowRoad ? "    texel = terrain_snow_road(texel);\n"
@@ -493,12 +498,18 @@ static bool generate_combiners(const CombinerDescription & description,
 			if (effect == DRAW_EFFECT_SKIN || effect == DRAW_EFFECT_SKIN_LIGHT) {
 				hlsl += SkinShader_Sampling(description.PixelPipeline.AlphaTestEnabled);
 			}
+			if (effect == DRAW_EFFECT_WRECK) {
+				hlsl += WRECK_SAMPLING;
+			}
+		}
+		if (paint != 0) {
+			hlsl += (effect == DRAW_EFFECT_NONE) ? EFFECT_NOISE_SAMPLING PAINT_SAMPLING : PAINT_SAMPLING;
 		}
 		if (fire != FIRE_LOOK_NONE) {
 			hlsl += FIRE_LOOK_SAMPLING;
 		}
 		if (relight) {
-			hlsl += Terrain_Ground_Sampling(relight, relief, snow);
+			hlsl += Terrain_Ground_Sampling(relight, relief, snow, relief_road);
 		}
 	}
 	else {
@@ -546,7 +557,7 @@ static bool generate_combiners(const CombinerDescription & description,
 		"{\n"
 		"    float4 texel;\n";
 	if (relief) {
-		hlsl += TERRAIN_RELIEF_APPLY_ONE_LAYER;
+		hlsl += relief_road ? TERRAIN_RELIEF_ROAD_APPLY : TERRAIN_RELIEF_APPLY_ONE_LAYER;
 	}
 	else if (relight) {
 		hlsl += TERRAIN_RELIGHT_APPLY;
@@ -581,6 +592,18 @@ static bool generate_combiners(const CombinerDescription & description,
 			" dot(team_texel.rgb, float3(0.299, 0.587, 0.114)));\n"
 			"    float3 team_glow = team_hue * (team_bright * team_saturation * " TEAM_GLOW_GAIN ");\n";
 	}
+	// Both looks read the bare paint; the snow goes on last, over the soot and past the unit's contrast,
+	// which would burn it out.
+	if (paint != 0) {
+		hlsl += "    float3 paint_light = max(input.Diffuse.rgb, 1.0 / 64.0);\n"
+			"    float3 paint_bare = current.rgb / paint_light;\n"
+			"    float3 paint_at = float3(input.TexCoord2, input.TexCoord3.x);\n";
+	}
+	if ((paint & DRAW_PAINT_SOOTS) != 0) {
+		hlsl += (paint & DRAW_PAINT_SOOT_RUIN) != 0
+			? "    current.rgb = paint_light * paint_hurt(paint_at, input.TexCoord3.y, paint_bare, " SOOT_ON_RUIN ");\n"
+			: "    current.rgb = paint_light * paint_hurt(paint_at, input.TexCoord3.y, paint_bare, " SOOT_ON_HURT ");\n";
+	}
 	if (target == COMBINER_SHADER_TARGET_D3D11 && description.UnitContrast) {
 		hlsl += "    float unit_grey = dot(current.rgb, float3(0.299, 0.587, 0.114));\n"
 			"    float unit_light = dot(input.Diffuse.rgb, float3(0.299, 0.587, 0.114));\n"
@@ -591,6 +614,16 @@ static bool generate_combiners(const CombinerDescription & description,
 			// The three channels together: cut one by one, as the shade does, an orange team in the sun
 			// came out as gold, and with no shadow map the paint went over the bloom's threshold.
 			"    current.rgb *= min(1.0, 1.0 / max(max(current.r, current.g), max(current.b, 1.0 / 64.0)));\n";
+	}
+	if (snowed) {
+		hlsl += "    float4 snow = paint_snow(paint_at, input.TexCoord3.y, paint_bare, ";
+		hlsl += (paint & DRAW_PAINT_SNOW_BUILDING) != 0 ? SNOW_ON_BUILDING
+			: (effect == DRAW_EFFECT_WRECK) ? SNOW_ON_WRECK : SNOW_ON_MACHINE;
+		hlsl += ");\n";
+		if (effect == DRAW_EFFECT_WRECK) {
+			hlsl += "    snow.a *= saturate(1.0 - 4.0 * DrawEffectParameters.x);\n";		// the fire that takes the wreck melts it first
+		}
+		hlsl += "    current.rgb = lerp(current.rgb, snow.rgb * paint_light, snow.a);\n";
 	}
 	if (description.SpecularAdd && !description.SmokeGlow) {
 		// Before the fog and the alpha test, as D3D9 orders them; the alpha is the stages'.
@@ -649,10 +682,18 @@ static bool generate_combiners(const CombinerDescription & description,
 		"    current = effect_dissolve(current, input.Position, 1.0);\n",
 		"    current = effect_dissolve(current, input.Position, 0.0);\n",
 		"    current = effect_capture(current, input.Position);\n",
+		"    current = effect_wreck(current, input.Position, input.Diffuse.rgb, float3(input.TexCoord2, input.TexCoord3.x));\n",
 		"    current = effect_skin(current, input.Position);\n",
 		"    current = effect_skin_light(current, input.Position);\n"
 	};
+	const bool snowed_wreck = snowed && effect == DRAW_EFFECT_WRECK;
+	if (snowed_wreck) {
+		hlsl += "    float3 snowed = current.rgb;\n";
+	}
 	hlsl += effect_calls[effect];
+	if (snowed_wreck) {
+		hlsl += "    current.rgb = lerp(current.rgb, snowed, snow.a);\n";		// the ash is under the snow
+	}
 
 	// After the alpha test: faded before it, a sprite's edge against the ground would be clipped to
 	// a hard line again, only a little further out.
@@ -709,7 +750,7 @@ std::string CombinerShader_Pipeline_Key(const PixelPipelineDescription & pipelin
 		pipeline.FogEnabled ? 1u : 0u,
 		alpha_to_coverage(pipeline) ? ",C" : "",
 		pipeline.TerrainRelight ? ",T" : "",
-		pipeline.TerrainRelight && pipeline.TerrainRelief ? ",N" : "",
+		pipeline.TerrainRelight && pipeline.TerrainRelief ? (pipeline.TerrainReliefRoad ? ",NR" : ",N") : "",
 		pipeline.TerrainRelight && pipeline.TerrainSnow ? (pipeline.TerrainSnowRoad ? ",SR" : ",S") : "");
 	return field;
 }
@@ -758,6 +799,10 @@ std::string CombinerShader_Key(const CombinerDescription & description)
 	if (description.LeafLighting) key += ":LF";
 	if (description.UnitContrast) {
 		key += ":U";
+	}
+	if (description.Paint != 0) {
+		snprintf(field, sizeof(field), ":P%x", description.Paint);
+		key += field;
 	}
 	if (description.SoftParticle != SOFT_PARTICLE_NONE) {
 		snprintf(field, sizeof(field), ":Z%u", description.SoftParticle);

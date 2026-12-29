@@ -993,6 +993,9 @@ protected:
 	) const
 	{
 		obj->setProducer(sourceObj);
+		// from drawable to drawable, for the look of a hulk and of the pieces thrown off it
+		if (sourceObj && sourceObj->getDrawable() && obj->getDrawable())
+			obj->getDrawable()->setKillingBlow( sourceObj->getDrawable()->getKillingBlow() );
 
 		static NameKeyType key_LifetimeUpdate = NAMEKEY("LifetimeUpdate");
 		LifetimeUpdate* lup = (LifetimeUpdate*)obj->findUpdateModule(key_LifetimeUpdate);
@@ -1347,8 +1350,8 @@ protected:
     {
 	    // if we land in the water, we die. alas.
 	    const Coord3D* riderPos = obj->getPosition();
-	    Real waterZ, terrainZ;
-	    if (TheTerrainLogic->isUnderwater(riderPos->x, riderPos->y, &waterZ, &terrainZ)
+	    Real waterZ;
+	    if (TheTerrainLogic->isTooDeepToWade(riderPos->x, riderPos->y, &waterZ)
 			    && riderPos->z <= waterZ + 10.0f
 			    && obj->getLayer() == LAYER_GROUND)
 	    {

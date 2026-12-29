@@ -38,6 +38,7 @@
 
 #include "Common/crc.h"
 #include "Common/CRCDebug.h"
+#include "Common/EarlyCommandLine.h"
 #include "Common/GameState.h"
 #include "Common/GlobalData.h"
 #include "Common/LatchRestore.h"
@@ -64,6 +65,7 @@
 #include "Common/Player.h"
 #include "Common/PlayerList.h"
 #include "GameLogic/Object.h"
+#include "GameLogic/TerrainLogic.h"
 #include "GameLogic/WeaponSet.h"
 #include "GameLogic/FPUControl.h"
 #include "GameLogic/Module/AIUpdate.h"
@@ -92,12 +94,16 @@
 #include "WW3D2/meshmdl.h"
 #include "WW3D2/ww3d.h"
 #include "WW3D2/dx11runtime.h"
+#include "Platform/RenderEffects.h"
 #include "Platform/RenderLighting.h"
 #include "WW3D2/ffshader.h"
 #include "WW3D2/skinshader.h"
 #include "Common/BitFlagsIO.h"
 
 #include <algorithm>
+#include <cctype>
+#include <random>
+#include <string>
 
 /// Models whose headlights were showing the last time the drawables were drawn.  A render pass
 /// draws them only when the logic clock has moved (W3DView::update), which with the frame rate
@@ -115,6 +121,7 @@ static std::vector<NightLights::Light> s_nightShown;
 static std::vector<NightLights::Light> s_nightGlows;
 static Bool s_nightDrawn = FALSE;
 static Bool nightLightOf(RenderObjClass* robj, const Drawable* draw, const ModelConditionInfo* state, NightLights::Light& light);
+static HAnimClass *getDrawnAnimHandle( const W3DAnimationInfo &info );
 
 /// Models whose skin lights cards at night (TankSkin_nightGlow), kept like the headlights: the cards
 /// ride bones that the animation and the smooth motion move on every pass, drawn or not, so
@@ -673,6 +680,27 @@ void ModelConditionInfo::validateStuff(RenderObjClass* robj, Real scale, const s
 	validateWeaponBarrelInfo();
 }
 
+static AsciiString drawnModelName( const AsciiString &stateModel );
+
+/** The simulation asks for a bone's place, which stays the state's own; the drawing turns the bone by its
+	* number, and a model that stands in for the state's may have it under another. */
+static void takeDrawnBoneNumbers( const AsciiString &stateModel, PristineBoneInfoMap &bones )
+{
+	const AsciiString drawnName = drawnModelName( stateModel );
+	if( drawnName == stateModel )
+		return;
+	RenderObjClass *drawn = W3DDisplay::m_assetManager->Create_Render_Obj( drawnName.str(), 1.0f, 0 );
+	if( drawn == NULL )
+		return;
+	for( PristineBoneInfoMap::iterator bone = bones.begin(); bone != bones.end(); ++bone )
+	{
+		const Int drawnIndex = drawn->Get_Bone_Index( KEYNAME( bone->first ).str() );
+		if( drawnIndex != 0 )	// one it lacks keeps its number: a zero would take a barrel off the gun the simulation counts
+			bone->second.boneIndex = drawnIndex;
+	}
+	REF_PTR_RELEASE( drawn );
+}
+
 //-------------------------------------------------------------------------------------------------
 void ModelConditionInfo::validateCachedBones(RenderObjClass* robj, Real scale) const
 {
@@ -801,6 +829,8 @@ void ModelConditionInfo::validateCachedBones(RenderObjClass* robj, Real scale) c
 	{
 		REF_PTR_RELEASE(robj);
 	}
+
+	takeDrawnBoneNumbers(m_modelName, m_pristineBones);
 }
 
 //-------------------------------------------------------------------------------------------------
@@ -2979,7 +3009,7 @@ void W3DModelDraw::adjustAnimation(const ModelConditionInfo* prevState, Real pre
 		
 		const W3DAnimationInfo& animInfo = m_curState->m_animations[m_whichAnimInCurState];
 		
-		HAnimClass* animHandle = animInfo.getAnimHandle();	// note that this now returns an ADDREFED handle, which must be released by the caller!
+		HAnimClass* animHandle = getDrawnAnimHandle(animInfo);	// note that this now returns an ADDREFED handle, which must be released by the caller!
 		if (m_renderObject && animHandle)
 		{
 			Int startFrame = 0;
@@ -3235,6 +3265,278 @@ static void stopTracks( RenderObjClass& wreck )
 }
 
 //-------------------------------------------------------------------------------------------------
+/** The shader wreck trial (-wreckshader, off without it): these hulks lie as the whole machine's own
+	* model, short of the parts a wreck has lost, and DRAW_EFFECT_WRECK burns the paint.  Drawing only:
+	* the bones the simulation asks for stay the hulk model's own (setModelState).
+	* ponytail: chosen when the hulk is made, so turning Classic on mid-match leaves the ones lying
+	* unburnt; make them again on that switch if the look ships. */
+struct ShaderWreck
+{
+	const char *hulk;
+	const char *machine;
+	const char *turretBone;		///< NULL when its hulk has no turret to keep: the Quad Cannon's three gun mounts all lie in one model
+	const char *turretPieces[2];
+};
+static const ShaderWreck SHADER_WRECKS[] =
+{
+	{ "UVQuadCann_D1", "UVQuadCann", NULL, { NULL, NULL } },
+	{ "NVBtMstr_D1", "NVBtMstr", "TURRET01", { "NVBtMstr_D2", "NVBtMstr_D3" } },
+};
+static const char *const PARTS_A_WRECK_LOSES[] =
+	{ "MUZZLE", "OBJECT", "RADARDISH", "HEADLIGHT", "HOUSECOLOR", "FENDL", "TIRE02" };
+static const char *const PARTS_OF_A_TURRET[] = { "TURRET", "DTURRET", "BARREL" };
+
+// A tank shell takes about a seventh of a Battlemaster's health and a Tomahawk two fifths: the first
+// tears the turret off four times in ten, the second nearly always, a machine gun one time in six
+const Real TURRET_FLIES_AT_LEAST = 0.12f;
+const Real TURRET_FLIES_PER_BLOW = 2.1f;
+const Real KEPT_TURRET_MOST_TURN = DEG_TO_RADF( 55.0f );
+const Real KEPT_TURRET_LEAST_TILT = DEG_TO_RADF( 3.0f );
+const Real KEPT_TURRET_MOST_TILT = DEG_TO_RADF( 8.0f );
+
+static bool isShaderWreckTried()
+{
+	static const bool isAsked = findEarlyCommandLineOption( L"-wreckshader" ) != NULL;
+	return isAsked && RenderEffects::DissolveAvailable();
+}
+
+/** How the last blow left the turret: the same on the hulk and on every thrown piece, since both ask
+	* with the dead machine's number.  Never the simulation's dice, which this must not move. */
+struct TurretFate
+{
+	bool isTornOff;
+	Real turn;
+	Real tilt;
+};
+static TurretFate drawTurretFate( const Drawable::KillingBlow &blow )
+{
+	std::mt19937 dice( blow.machine * 2654435761u );
+	const auto roll = [&dice]() { return (Real)(dice() >> 8) / (Real)(1 << 24); };
+	TurretFate fate;
+	fate.isTornOff = roll() < TURRET_FLIES_AT_LEAST + TURRET_FLIES_PER_BLOW * blow.share;
+	fate.turn = (2.0f * roll() - 1.0f) * KEPT_TURRET_MOST_TURN;
+	fate.tilt = KEPT_TURRET_LEAST_TILT + roll() * (KEPT_TURRET_MOST_TILT - KEPT_TURRET_LEAST_TILT);
+	return fate;
+}
+
+Bool isTurretPieceKept( const Drawable &piece, const AsciiString &modelName )
+{
+	if( !isShaderWreckTried() )
+		return FALSE;
+	for( const ShaderWreck &wreck : SHADER_WRECKS )
+	{
+		for( const char *turretPiece : wreck.turretPieces )
+		{
+			if( turretPiece && modelName.compareNoCase( turretPiece ) == 0 )
+				return !drawTurretFate( piece.getKillingBlow() ).isTornOff;
+		}
+	}
+	return FALSE;
+}
+
+static const char *findWholeMachine( const AsciiString &hulkModel )
+{
+	if( !isShaderWreckTried() )
+		return NULL;
+	for( const ShaderWreck &wreck : SHADER_WRECKS )
+	{
+		if( hulkModel.compareNoCase( wreck.hulk ) == 0 )
+			return wreck.machine;
+	}
+	return NULL;
+}
+
+/** The one model trial, behind the same switch: a side's building is drawn from its whole file and from
+	* one derived file for each way it is hurt.  The snow and the soot are the shader's, and a hurt one's
+	* night is its own hidden panes and lamps.  The name says all of it: the side's letter, a B, the
+	* building, and after the last _ the part (A1) with the state among it, D, E or R for the hurt, N for
+	* night and S for snow, in any order.
+	* ponytail: read off EA's names alone, so a mod whose building is named so and has no snowless file
+	* draws nothing; ask the asset manager for the file first if this leaves the trial. */
+static const char SIDE_LETTERS[] = "ANU";
+static const char HURT_LETTERS[] = "DER";
+/// Painted with their snow, and without a snowless twin to draw instead.
+static const char *const STATES_WITH_OWN_SNOW[] =
+	{ "UBPalace_GNS", "UBScudStrm_A1NS", "UBScudStrm_A2NS", "UBScudStrm_A3NS", "UBSnAtk_S" };
+/// Hurt files that were painted burnt, with a file of their own for the night.
+static const char *const STATES_WITH_OWN_HURT[] =
+{
+	"ABArFrcCmd", "ABPwrPlant_A1", "ABPwrPlantS_A1", "ABSDILink", "ABSecWall", "ABSupDrop",
+	"NBPwrPlant", "NBPwrPTI", "NBWall02", "NBWarFact",
+	"UBBurnBarr", "UBHole", "UBPwrPlant", "UBRsrchLb", "UBScudStrm_DA6", "UBScudStrm_DF", "UBScudStrm_EA6",
+	"UBScudStrm_EF", "UBSnAtk", "UBSpplyEG", "UBStingerS_D", "UBStingerS_E", "UBSupply", "UBToxTunn",
+	"UBUndTunn_D", "UBUndTunn_E",
+};
+static const char *const LIT_PARTS[] = { "NIGHTGLOW" };
+
+template<size_t COUNT> static bool startsWithAny( const char *name, const char *const (&prefixes)[COUNT] )
+{
+	for( const char *prefix : prefixes )
+	{
+		if( strncasecmp( name, prefix, strlen( prefix ) ) == 0 )
+			return true;
+	}
+	return false;
+}
+
+/// Takes a letter out of the state, but not the one that names a part after its A (UBScudStrm_AB).
+static bool dropStateLetter( std::string &name, size_t stateStart, char letter )
+{
+	bool isDropped = false;
+	for( size_t i = name.size(); i-- > stateStart; )
+	{
+		if( toupper( (unsigned char)name[i] ) == letter && (i == stateStart || toupper( (unsigned char)name[i - 1] ) != 'A') )
+		{
+			name.erase( i, 1 );
+			isDropped = true;
+		}
+	}
+	if( isDropped && name.size() == stateStart )
+		name.pop_back();
+	return isDropped;
+}
+
+struct BuildingState
+{
+	std::string snowless;		///< the state's name without its snow, which is its animation's
+	std::string drawn;			///< the file it is drawn from
+	char hurt = 0;					///< one of HURT_LETTERS where the shader has to burn the paint
+	bool isNight = false;		///< whether the lamps in that hurt file burn
+	bool takesSnow = false;
+};
+static BuildingState readBuildingState( const char *modelName )
+{
+	BuildingState state;
+	state.snowless = state.drawn = modelName;
+	if( !isShaderWreckTried() || !*modelName || !strchr( SIDE_LETTERS, toupper( (unsigned char)modelName[0] ) )
+		|| toupper( (unsigned char)modelName[1] ) != 'B' || startsWithAny( modelName, STATES_WITH_OWN_SNOW ) )
+		return state;
+	state.takesSnow = true;
+	const size_t underscore = state.snowless.rfind( '_' );
+	if( underscore == std::string::npos )
+		return state;
+	const size_t stateStart = underscore + 1;
+	dropStateLetter( state.snowless, stateStart, 'S' );
+	state.drawn = state.snowless;
+	std::string nightless = state.snowless;
+	const bool isNight = dropStateLetter( nightless, stateStart, 'N' );
+	if( startsWithAny( nightless.c_str(), STATES_WITH_OWN_HURT ) )
+		return state;
+	for( const char *letter = HURT_LETTERS; *letter; ++letter )
+	{
+		std::string whole = nightless;
+		if( dropStateLetter( whole, stateStart, *letter ) )
+		{
+			state.drawn = nightless;
+			state.hurt = *letter;
+			state.isNight = isNight;
+			break;
+		}
+	}
+	return state;
+}
+
+/// The model a state is drawn with, which is the one its skin is looked up for.
+static AsciiString drawnModelName( const AsciiString &stateModel )
+{
+	if( !isShaderWreckTried() )
+		return stateModel;
+	const char *machine = findWholeMachine( stateModel );
+	return AsciiString( machine ? machine : readBuildingState( stateModel.str() ).drawn.c_str() );
+}
+
+/** A state's animation as the drawn model's file has it.  A hurt file brings the day's and the night's,
+	* both on its own bones: NBBarracks_DNS.NBBarracks_DNS is NBBarracks_D.NBBarracks_DN there. */
+static HAnimClass *getDrawnAnimHandle( const W3DAnimationInfo &info )
+{
+	const char *name = info.getName().str();
+	const char *dot = strchr( name, '.' );
+	if( dot == NULL || !isShaderWreckTried() )
+		return info.getAnimHandle();
+	const std::string stateModel( name, dot );
+	const std::string drawn = readBuildingState( stateModel.c_str() ).drawn + '.' + readBuildingState( dot + 1 ).snowless;
+	if( drawn == name )
+		return info.getAnimHandle();
+	return W3DAnimationInfo( AsciiString( drawn.c_str() ), info.isIdleAnim(), info.getDistanceCovered() ).getAnimHandle();
+}
+
+/// The name in the file: W3DAssetManager puts the colour and the skin before it.
+static const char *bareModelName( const RenderObjClass &model )
+{
+	const char *munged = strrchr( model.Get_Name(), '#' );
+	return munged ? munged + 1 : model.Get_Name();
+}
+
+UnsignedInt shaderPaint( const Drawable *draw, const RenderObjClass &model )
+{
+	if( !isShaderWreckTried() )
+		return 0;
+	const Bool isSnowy = TheGlobalData->m_weather == WEATHER_SNOWY;
+	if( draw == NULL || draw->isKindOf( KINDOF_STRUCTURE ) )
+	{
+		const BuildingState building = readBuildingState( bareModelName( model ) );
+		const UnsignedInt soot = building.hurt == 0 ? 0 : (building.hurt == 'D' ? DRAW_PAINT_SOOT : DRAW_PAINT_SOOT_RUIN);
+		return soot | (isSnowy && building.takesSnow ? DRAW_PAINT_SNOW_BUILDING : 0);
+	}
+	const Bool standsInSnow = isSnowy && !draw->isKindOf( KINDOF_AIRCRAFT )
+		&& (draw->isKindOf( KINDOF_VEHICLE ) || draw->isKindOf( KINDOF_HULK ));
+	return standsInSnow ? DRAW_PAINT_SNOW : 0;
+}
+
+Bool isShaderWreck( const Drawable &draw, const RenderObjClass &model )
+{
+	if( !isShaderWreckTried() || !draw.isKindOf( KINDOF_HULK ) )
+		return FALSE;
+	for( const ShaderWreck &wreck : SHADER_WRECKS )
+	{
+		if( strcasecmp( bareModelName( model ), wreck.machine ) == 0 )
+			return TRUE;
+	}
+	return FALSE;
+}
+
+/// Hides what the wreck has lost.  A turret the blow left on it lies turned and tipped on its ring.
+static void hideLostParts( RenderObjClass &wreck, const AsciiString &hulkModel, const Drawable::KillingBlow &blow )
+{
+	const TurretFate fate = drawTurretFate( blow );
+	Int turretBone = 0;
+	for( const ShaderWreck &kind : SHADER_WRECKS )
+	{
+		if( kind.turretBone && !fate.isTornOff && hulkModel.compareNoCase( kind.hulk ) == 0 )
+			turretBone = wreck.Get_Bone_Index( kind.turretBone );
+	}
+	for( Int i = 0; i < wreck.Get_Num_Sub_Objects(); ++i )
+	{
+		RenderObjClass *mesh = wreck.Get_Sub_Object( i );
+		const char *dot = strchr( mesh->Get_Name(), '.' );
+		if( dot && (startsWithAny( dot + 1, PARTS_A_WRECK_LOSES ) || (turretBone == 0 && startsWithAny( dot + 1, PARTS_OF_A_TURRET ))) )
+			mesh->Set_Hidden( TRUE );
+		mesh->Release_Ref();
+	}
+	if( turretBone != 0 )
+	{
+		Matrix3D rest( 1 );
+		rest.Rotate_Z( fate.turn );
+		rest.Rotate_X( fate.tilt );
+		wreck.Capture_Bone( turretBone );
+		wreck.Control_Bone( turretBone, rest );
+	}
+}
+
+/// By name alone: hideShowSubObject also takes what hangs on the bones below, and the panes sit on the root.
+static void lightLamps( RenderObjClass &building, bool isNight )
+{
+	for( Int i = 0; i < building.Get_Num_Sub_Objects(); ++i )
+	{
+		RenderObjClass *mesh = building.Get_Sub_Object( i );
+		const char *dot = strchr( mesh->Get_Name(), '.' );
+		if( dot && startsWithAny( dot + 1, LIT_PARTS ) )
+			mesh->Set_Hidden( !isNight );
+		mesh->Release_Ref();
+	}
+}
+
+//-------------------------------------------------------------------------------------------------
 // The Cold Fusion Reactor glow belongs to the control-rod animation. The HD meshes at distant
 // LODs can have shortened names, but share the retail glow bone. The Superweapon General's
 // extra glow plane has its own bone, attached directly to the root on the damaged model.
@@ -3278,6 +3580,11 @@ void W3DModelDraw::applyConditionStateSubObjects(const ModelConditionInfo& state
 	const std::vector<AsciiString>& putOut = TankSkin_hiddenParts(ownerSkin(getDrawable(), state.m_modelName, TANK_SKIN_ENGINE));
 	for (size_t i = 0; m_renderObject && i < putOut.size(); ++i)
 		hideShowSubObject(m_renderObject, putOut[i].str(), TRUE);
+	if (m_renderObject && findWholeMachine(state.m_modelName))
+		hideLostParts(*m_renderObject, state.m_modelName, getDrawable()->getKillingBlow());
+	const BuildingState building = readBuildingState(state.m_modelName.str());
+	if (m_renderObject && building.hurt != 0)
+		lightLamps(*m_renderObject, building.isNight);
 }
 
 //-------------------------------------------------------------------------------------------------
@@ -4009,6 +4316,8 @@ void W3DModelDraw::hideGarrisonFlags(Bool hide)
 /** Hides all subobjects which are headlights.  Used to disable lights on models during the day.*/
 void W3DModelDraw::hideAllHeadlights(Bool hide)
 {
+	if (m_renderObject && isShaderWreck(*getDrawable(), *m_renderObject))
+		hide = TRUE;	// the whole machine's beams, which its wreck lost (hideLostParts)
 	m_hasHeadlights = false;
 	if (m_renderObject)
 	{
@@ -4600,13 +4909,14 @@ void W3DModelDraw::setModelState(const ModelConditionInfo* newState)
 			const W3DModelDrawModuleData* data = getW3DModelDrawModuleData();
 			Bool swapsTexture = !data->m_replaceTextureOld.isEmpty();
 			// the owner's cosmetic skin; an owner change comes back through replaceIndicatorColor
-			m_skin = ownerSkin(draw, newState->m_modelName);
-			m_effectSkin = ownerSkin(draw, newState->m_modelName, TANK_SKIN_EFFECT);
+			const AsciiString modelName = drawnModelName(newState->m_modelName);
+			m_skin = ownerSkin(draw, modelName);
+			m_effectSkin = ownerSkin(draw, modelName, TANK_SKIN_EFFECT);
 			findCommonEffects(m_commonEffects);
 			LOGIC_CENSUS( CENSUS_ASSET_LOAD );
-			m_renderObject = W3DDisplay::m_assetManager->Create_Render_Obj(newState->m_modelName.str(), draw->getScale(), m_hexColor,
+			m_renderObject = W3DDisplay::m_assetManager->Create_Render_Obj(modelName.str(), draw->getScale(), m_hexColor,
 				swapsTexture ? data->m_replaceTextureOld.str() : NULL, swapsTexture ? data->m_replaceTextureNew.str() : NULL, m_skin);
-			DEBUG_ASSERTCRASH(m_renderObject, ("*** ASSET ERROR: Model %s not found!\n",newState->m_modelName.str()));
+			DEBUG_ASSERTCRASH(m_renderObject, ("*** ASSET ERROR: Model %s not found!\n",modelName.str()));
 		}
 
 		//BONEPOS_LOG(("validateStuff() from within W3DModelDraw::setModelState()\n"));
@@ -4614,8 +4924,9 @@ void W3DModelDraw::setModelState(const ModelConditionInfo* newState)
 
 		// inside a tick never the live model, as getPristineBonePositionsForConditionState asks: the render
 		// may be posing it beside the tick, and its captured turret bones would go into the shared cache; nor
-		// a skin's model, which one player wears and the cache keeps for all
-		newState->validateStuff((TheGameLogic->isInGameLogicUpdate() || m_skin != 0) ? NULL : m_renderObject, draw->getScale(),
+		// a skin's model, which one player wears and the cache keeps for all, nor one that stands in for the
+		// state's own, whose bones the simulation goes on asking for
+		newState->validateStuff((TheGameLogic->isInGameLogicUpdate() || m_skin != 0 || drawnModelName(newState->m_modelName) != newState->m_modelName) ? NULL : m_renderObject, draw->getScale(),
 			getW3DModelDrawModuleData()->m_extraPublicBones);
 		// ensure that any muzzle flashes from the *new* state, start out hidden...
 //		hideAllMuzzleFlashes(newState, m_renderObject);//moved to above
@@ -4744,7 +5055,7 @@ void W3DModelDraw::setModelState(const ModelConditionInfo* newState)
 		//BONEPOS_DUMPREAL(getDrawable()->getScale());
 
 		// nor while a ragdoll holds its bones: captured bones in the shared cache would reach logic
-		newState->validateStuff((TheGameLogic->isInGameLogicUpdate() || m_ragdoll || m_skin != 0) ? NULL : m_renderObject, getDrawable()->getScale(),
+		newState->validateStuff((TheGameLogic->isInGameLogicUpdate() || m_ragdoll || m_skin != 0 || drawnModelName(newState->m_modelName) != newState->m_modelName) ? NULL : m_renderObject, getDrawable()->getScale(),
 			getW3DModelDrawModuleData()->m_extraPublicBones);	// the live model only outside a tick, as above
 		rebuildWeaponRecoilInfo(newState);
 
@@ -4801,8 +5112,8 @@ void W3DModelDraw::replaceIndicatorColor(Color color)
 	{
 		Int newColor = (color == 0) ? 0 : (color | 0xFF000000);
 		// a new owner of the same colour (a relationship colour scheme) can still bring another skin
-		const Int skin = m_curState ? ownerSkin(getDrawable(), m_curState->m_modelName) : m_skin;
-		const Int effectSkin = m_curState ? ownerSkin(getDrawable(), m_curState->m_modelName, TANK_SKIN_EFFECT) : m_effectSkin;
+		const Int skin = m_curState ? ownerSkin(getDrawable(), drawnModelName(m_curState->m_modelName)) : m_skin;
+		const Int effectSkin = m_curState ? ownerSkin(getDrawable(), drawnModelName(m_curState->m_modelName), TANK_SKIN_EFFECT) : m_effectSkin;
 		std::vector<Int> commonEffects;
 		findCommonEffects(commonEffects);
 		if (newColor != m_hexColor || skin != m_skin || effectSkin != m_effectSkin || commonEffects != m_commonEffects)
@@ -5273,6 +5584,15 @@ void W3DModelDraw::moveRenderObject()
 }
 
 //-------------------------------------------------------------------------------------------------
+Bool W3DModelDraw::isWading() const
+{
+	const Object *obj = getDrawable()->getObject();
+	const Coord3D *pos = getDrawable()->getPosition();
+	return TheTerrainLogic->getWadeDepth() > 0.0f && obj != NULL && obj->getLayer() == LAYER_GROUND
+		&& TheTerrainLogic->isUnderwater( pos->x, pos->y );
+}
+
+//-------------------------------------------------------------------------------------------------
 Bool W3DModelDraw::leavesNothingBehind() const
 {
 	const Drawable *draw = getDrawable();
@@ -5321,7 +5641,7 @@ void W3DModelDraw::reactToTransformChange( const Matrix3D* oldMtx,
 			// asked only on seats that see the tank, and from the tick's flush as often as from the draw:
 			// the height is measured, never stored in the logic object (Thing::CachePeek)
 			Thing::CachePeek trackReadLeavesNoCache;
-			if (obj && obj->isSignificantlyAboveTerrain())
+			if (obj->isSignificantlyAboveTerrain() || isWading())
 			{
 				m_trackRenderObject->setAirborne();
 			}
@@ -5571,7 +5891,7 @@ void W3DModelDraw::setAnimationFrame( int frame )
 	if( m_renderObject && m_whichAnimInCurState >= 0 )
 	{
 		const W3DAnimationInfo& animInfo = m_curState->m_animations[ m_whichAnimInCurState ];
-		HAnimClass* animHandle = animInfo.getAnimHandle();	// note that this now returns an ADDREFED handle, which must be released by the caller!
+		HAnimClass* animHandle = getDrawnAnimHandle(animInfo);	// note that this now returns an ADDREFED handle, which must be released by the caller!
 		m_renderObject->Set_Animation( animHandle, frame );
 		REF_PTR_RELEASE(animHandle);
 	}

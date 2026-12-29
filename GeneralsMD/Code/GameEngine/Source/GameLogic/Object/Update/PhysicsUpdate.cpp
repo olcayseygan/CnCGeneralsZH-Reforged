@@ -2211,7 +2211,7 @@ void PhysicsBehavior::testStunnedUnitForDestruction(void)
 	} 
 
 	// Check for object being stuck on water. If so kill it
-	if (TheTerrainLogic->isUnderwater(pos->x, pos->y) && !aiInt->hasLocomotorForSurface(LOCOMOTORSURFACE_WATER))
+	if (TheTerrainLogic->isTooDeepToWade(pos->x, pos->y) && !aiInt->hasLocomotorForSurface(LOCOMOTORSURFACE_WATER))
 	{	
 		obj->kill();
 		return;

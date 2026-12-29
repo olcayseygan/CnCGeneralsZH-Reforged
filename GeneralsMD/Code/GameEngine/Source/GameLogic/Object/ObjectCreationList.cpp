@@ -1342,8 +1342,8 @@ protected:
     {
 	    // if we land in the water, we die. alas.
 	    const Coord3D* riderPos = obj->getPosition();
-	    Real waterZ, terrainZ;
-	    if (TheTerrainLogic->isUnderwater(riderPos->x, riderPos->y, &waterZ, &terrainZ)
+	    Real waterZ;
+	    if (TheTerrainLogic->isTooDeepToWade(riderPos->x, riderPos->y, &waterZ)
 			    && riderPos->z <= waterZ + 10.0f
 			    && obj->getLayer() == LAYER_GROUND)
 	    {

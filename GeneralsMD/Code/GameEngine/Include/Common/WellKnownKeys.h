@@ -948,6 +948,12 @@ DEFINE_KEY(weather)
 	Usage: (optional) if present, the map's cliffs are drawn as walls of rock: 1 sandstone, 2 granite, 3 limestone
 */
 DEFINE_KEY(rockWalls)
+/**
+	Which: World Properties
+	Type: Real
+	Usage: (optional) if present, ground units walk through water up to this deep (TerrainLogic::isTooDeepToWade)
+*/
+DEFINE_KEY(wadeDepth)
 DEFINE_KEY(mapName)
 DEFINE_KEY(compression)
 

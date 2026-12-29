@@ -74,6 +74,7 @@ TerrainLogic *TheTerrainLogic = NULL;
 // STATIC /////////////////////////////////////////////////////////////////////////////////////////
 WaterHandle TerrainLogic::m_gridWaterHandle;
 static const Int GRID_WATER_TRIGGER_ID = -1;	///< the save's trigger ID for the grid, which has no polygon; map IDs start at 0
+static const Real MAX_WADE_DEPTH = 4.0f;			///< the deepest a map may ask for: a third of a soldier's height, under a tank's turret
 
 // Waypoint ///////////////////////////////////////////////////////////////////////////////////////
 
@@ -993,6 +994,7 @@ TerrainLogic::TerrainLogic()
 	//Added By Sadullah Nader
 	//Initialization(s) inserted
 	m_activeBoundary = 0;
+	m_wadeDepth = 0.0f;
 	m_waterGridEnabled = FALSE;
 	m_constructionWidth = 0;
 	m_constructionHeight = 0;
@@ -1066,6 +1068,7 @@ void TerrainLogic::reset( void )
 	deleteBridges();
 	PolygonTrigger::deleteTriggers();
 	m_numWaterToUpdate = 0;
+	m_wadeDepth = 0.0f;
 	m_waterGrid.reset();	// zero the mesh; the flags and settings carry over, as they did in the render object
 
 }  // end reset
@@ -1391,6 +1394,9 @@ Bool TerrainLogic::loadMap( AsciiString filename, Bool query )
 #endif
 
 	if (!query) {
+		// a map without the key answers 0
+		Bool exists;
+		setWadeDepth( MapObject::getWorldDict()->getReal( TheKey_wadeDepth, &exists ) );
 		// W3DTerrainVisual::load turned the render object's grid flag off; newMap turns it back on
 		m_waterGrid.disableMotion();
 		// tell the game interface a new terrain file has been loaded up
@@ -2309,6 +2315,23 @@ Bool TerrainLogic::isUnderwater( Real x, Real y, Real *waterZ, Real *terrainZ )
 
 }
 
+//-------------------------------------------------------------------------------------------------
+Bool TerrainLogic::isTooDeepToWade( Real x, Real y, Real *waterZ )
+{
+	Real surface = 0.0f, bed = 0.0f;
+	if( !isUnderwater( x, y, &surface, &bed ) )
+		return FALSE;
+	if( waterZ )
+		*waterZ = surface;
+	return bed < surface - m_wadeDepth;
+}
+
+//-------------------------------------------------------------------------------------------------
+void TerrainLogic::setWadeDepth( Real depth )
+{
+	m_wadeDepth = max( 0.0f, min( depth, MAX_WADE_DEPTH ) );
+}
+
 // ------------------------------------------------------------------------------------------------
 /** Get the water table with the highest water Z value at the location */
 // ------------------------------------------------------------------------------------------------
@@ -2525,7 +2548,7 @@ void TerrainLogic::setWaterHeight( const WaterHandle *water, Real height, Real d
 
 			// if this object is underwater, do some damage; an aircraft or a bridge above the water is not
 			Real waterZ;
-			if( isUnderwater( objPos->x, objPos->y, &waterZ ) && objPos->z < waterZ )
+			if( isTooDeepToWade( objPos->x, objPos->y, &waterZ ) && objPos->z < waterZ )
 			{
 
 				// do a lot of water damage

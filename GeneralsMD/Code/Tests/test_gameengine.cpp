@@ -10336,6 +10336,42 @@ TEST(terrainlogic_finds_a_trigger_area_by_name_and_notices_edits)
 	CHECK( tl.getTriggerAreaByName( "Zone1" ) == NULL );
 }
 
+/* The map's wadeDepth key: water up to that deep is no barrier.  The ground under a bare TerrainLogic
+	 lies at 0, so the water's height is its depth.  A map without the key closes all water, as retail. */
+TEST(terrainlogic_wade_depth_opens_the_shallows_alone)
+{
+	PolygonTrigger::deleteTriggers();
+	TestTerrainLogic tl;
+
+	const Int SHALLOW = 3, SIDE = 100;
+	PolygonTrigger *river = newInstance(PolygonTrigger)( 4 );
+	const ICoord3D corners[] = { { 0, 0, SHALLOW }, { SIDE, 0, SHALLOW }, { SIDE, SIDE, SHALLOW }, { 0, SIDE, SHALLOW } };
+	for( size_t i = 0; i < ARRAY_SIZE( corners ); ++i )
+		river->addPoint( corners[ i ] );
+	river->setWaterArea( TRUE );
+	PolygonTrigger::addPolygonTrigger( river );
+
+	CHECK( tl.isUnderwater( 50.0f, 50.0f ) );
+	CHECK( tl.isTooDeepToWade( 50.0f, 50.0f ) );		// no key
+	CHECK( !tl.isTooDeepToWade( 150.0f, 50.0f ) );		// dry land
+
+	tl.setWadeDepth( 3.0f );
+	CHECK( tl.isUnderwater( 50.0f, 50.0f ) );				// still water: nothing is built in it
+	CHECK( !tl.isTooDeepToWade( 50.0f, 50.0f ) );		// exactly as deep as the key walks
+
+	tl.setWadeDepth( 2.0f );
+	Real waterZ = 0.0f;
+	CHECK( tl.isTooDeepToWade( 50.0f, 50.0f, &waterZ ) );
+	CHECK_NEAR( waterZ, (Real)SHALLOW, 0.001f );
+
+	tl.setWadeDepth( 100.0f );
+	CHECK_NEAR( tl.getWadeDepth(), 4.0f, 0.001f );	// no map drowns a soldier
+	tl.setWadeDepth( -1.0f );
+	CHECK_NEAR( tl.getWadeDepth(), 0.0f, 0.001f );
+
+	PolygonTrigger::deleteTriggers();
+}
+
 /* A ballistic shell leaves the muzzle at WeaponSpeed at every range and the range picks the angle:
 	 45 degrees at BallisticRange, nearly flat up close, and the steep lob only when the ground rises
 	 into the low arc. Fixed flight times flew a close shot six times slower than a far one. */

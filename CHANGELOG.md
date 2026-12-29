@@ -130,6 +130,12 @@ Rivers run. Most of the big ones on the official maps were drawn as plain water,
 
 The waves come from Generals Modernized. Thanks to Shin-Aska.
 
+## Rivers you can walk through
+
+Water used to be a wall for everything on feet, wheels or tracks, even where it barely covered a boot. A map can now have shallows: soldiers and tanks wade across with the water around their feet and throw up spray as they go, and the computer players take the same way. Deep water still stops them, and nothing can be built or mined in the shallows, so a ford stays open for both sides.
+
+The maps you know play exactly as they did. For map makers it is one number in the map's world properties, `wadeDepth`, the depth units can cross, up to 4. Cells you painted impassable stay closed, under water too.
+
 ## Poisoned ground gives off vapour
 
 Toxin, anthrax and the fallout of a nuclear blast lay on the ground as bright flat patches, as if somebody had spilled paint. Wisps of gas now rise off that ground, drift a little and thin out: yellow-green over toxin, blue over anthrax, violet over the Toxin General's own strain, orange over radiation. The puddles a toxin tractor leaves, from its hose or while it poisons the ground around itself, smoke the same way. You can still pick out the units inside. The ground hurts the same units for as long and as far out as it did, and a match sees no difference between a player with the old picture and one with the new. Twenty such fields in one tank battle took the frame rate from 188 to 172. The Volumetric cloud style keeps its own clouds.

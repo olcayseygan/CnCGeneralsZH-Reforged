@@ -513,6 +513,7 @@ protected:
 	void doHideShowSubObjs(const std::vector<ModelConditionInfo::HideShowSubObjInfo>* vec);
 	virtual void adjustTransformMtx(Matrix3D& mtx) const;
 	void moveRenderObject();		///< to where the drawable stands
+	Bool isWading() const;			///< on a wadeDepth map, on the bed of its water: no dust and no tread marks there
 	Bool leavesNothingBehind() const;	///< this move adds no track, no cap on one and no step through snow
 
 	Real getCurAnimDistanceCovered() const;

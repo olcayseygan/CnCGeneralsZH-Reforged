@@ -4728,14 +4728,18 @@ Bool ScenarioDrill_describeMap( std::string *members, ScenarioPackedReply *packe
 			if (ok)
 			{
 				const Bool restricted = TheTerrainLogic->isConstructionRestrictedAt( wx + 0.5f * PATHFIND_CELL_SIZE_F, wy + 0.5f * PATHFIND_CELL_SIZE_F );
+				const Bool hasShallows = TheTerrainLogic->getWadeDepth() > 0.0f;	// clear cells under water
+				Bool wet = FALSE;
 				Real lo = z, hi = z;
-				for (Int corner = 1; corner < 4; ++corner)
+				for (Int corner = 0; corner < 4; ++corner)
 				{
-					const Real cz = TheTerrainLogic->getGroundHeight( wx + (corner & 1) * PATHFIND_CELL_SIZE_F, wy + (corner >> 1) * PATHFIND_CELL_SIZE_F );
+					const Real cx = wx + (corner & 1) * PATHFIND_CELL_SIZE_F, cy = wy + (corner >> 1) * PATHFIND_CELL_SIZE_F;
+					const Real cz = TheTerrainLogic->getGroundHeight( cx, cy );
 					lo = min( lo, cz );
 					hi = max( hi, cz );
+					wet = wet || (hasShallows && TheTerrainLogic->isUnderwater( cx, cy ));
 				}
-				ok = !restricted && hi - lo <= TheGlobalData->m_allowedHeightVariationForBuilding;
+				ok = !restricted && !wet && hi - lo <= TheGlobalData->m_allowedHeightVariationForBuilding;
 			}
 			if (packed)
 				grid += (char)(type | (ok ? 8 : 0));

@@ -862,7 +862,7 @@ GlobalData::GlobalData()
 	m_leafLightingMotion = FALSE;
 	m_lushFoliage = FALSE;
 	m_fractalTrees = FALSE;
-	m_terrainRelief = FALSE;
+	m_terrainRelief = TRUE;		// the owner's word: on until a player turns it off, and nothing under Classic (prepareRelief)
 	m_snowCover = TRUE;			// and so does this
 	m_ragdoll = FALSE;
 	m_keepWrecks = TRUE;		// draws nothing under Classic, which is what a first run is
@@ -1891,7 +1891,6 @@ void GlobalData::parseGameDataDefinition( INI* ini )
 		TheWritableGlobalData->m_leafLightingMotion = FALSE;
 		TheWritableGlobalData->m_lushFoliage = FALSE;
 		TheWritableGlobalData->m_fractalTrees = FALSE;
-		TheWritableGlobalData->m_terrainRelief = FALSE;
 		TheWritableGlobalData->m_lightingStyle = LIGHTING_STYLE_CLASSIC;
 		TheWritableGlobalData->m_direct3D11PostChain = "off";
 	}

@@ -41660,6 +41660,16 @@ TEST(wrecks_stay_by_default_and_never_under_classic)
 	CHECK( snow != NULL );
 	CHECK_EQ( snow->get(), 1 );
 
+	// and Ground Relief (prepareRelief), where a player's own line wins and picking High keeps it on
+	const OptionDef *relief = findOptionDef( "TerrainRelief" );
+	CHECK( relief != NULL );
+	CHECK_EQ( relief->get(), 1 );
+	UserPreferences pref;
+	pref[ AsciiString( "TerrainRelief" ) ] = AsciiString( "no" );
+	loadOptionsFromPreferences( pref );
+	CHECK_EQ( relief->get(), 0 );
+	CHECK_EQ( findGraphicsQualityRow( "CheckTerrainRelief" )->values[ TheGraphicsQualityAnchors[ STATIC_GAME_LOD_HIGH ] ], 1 );
+
 	delete TheWritableGlobalData;
 	TheWritableGlobalData = saved;
 }

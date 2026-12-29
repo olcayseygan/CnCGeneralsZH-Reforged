@@ -1487,10 +1487,6 @@ const GraphicsQualityRow TheGraphicsQualityTable[] =
 	// scene GPU means at 1920x1080 windowed -noFPSLimit, RTX 2060, 2026-12-26: Forgotten Forest 1.597 off,
 	// 1.634 on standing still and 1.457 off, 1.490 on along a route; Red Rock 1.334 off, 1.399 on, 1.316 off, 1.293 on
 	{ "CheckFractalTrees",			0.05f, {    0,    0,    0,    0,    0,    0,    0,    0,    0,    1,    1 } },
-	// a prototype of 2026-11-27, so above High until the owner has played it.  Scene GPU means, two
-	// pairs at 1920x1080 windowed -noFPSLimit, RTX 2060: Golden Oasis 1.445 off, 1.372 on; Alpine
-	// Assault 0.696 off, 0.722 on, inside the baselines' wander
-	{ "CheckTerrainRelief",			0.0f,  {    0,    0,    0,    0,    0,    0,    0,    0,    1,    1,    1 } },
 	{ "ComboBoxTextureFilter",	0.1f,  {    0,    1,    2,    2,    2,    2,    2,    2,    2,    2,    2 } },
 	{ "ComboBoxBloom",					0.1f,  {    0,    1,    2,    2,    2,    2,    2,    2,    2,    2,    2 } },
 	{ "SliderAnisotropy",				0.1f,  {    2,    4,    8,   16,   16,   16,   16,   16,   16,   16,   16 } },
@@ -1509,6 +1505,10 @@ const GraphicsQualityRow TheGraphicsQualityTable[] =
 	{ "CheckHeatHaze",					0.25f, {    0,    0,    0,    0,    0,    0,    0,    0,    1,    1,    1 } },
 	{ "CheckAmbientOcclusion",	0.3f,  {    0,    0,    0,    0,    0,    0,    0,    0,    1,    1,    1 } },
 	{ "CheckMapLight",					0.35f, {    0,    0,    0,    0,    0,    0,    0,    0,    1,    1,    1 } },
+	// whole-frame means of a still Alpine Assault at 1920x1080 -noFPSLimit, RTX 4060 Ti, 2026-12-29, median
+	// of three: 1.10 ms off and 1.61 on at the match's own zoom, 1.02 and 1.92 at the closest.  On without a
+	// line in the file (the owner, the same day), so High has it too
+	{ "CheckTerrainRelief",			0.5f,  {    0,    0,    0,    0,    0,    0,    0,    1,    1,    1,    1 } },
 	// about 0.7 ms GPU at 1920x1080 on Heartland Shield, 2026-12-26, from the DX11 GPU frame lines on
 	// against off; Soft above High, Strong at Ultra, and nothing without the sun's map from step 5
 	{ "ComboBoxSunShafts",			0.7f, {    0,    0,    0,    0,    0,    0,    0,    0,    1,    1,    2 } },

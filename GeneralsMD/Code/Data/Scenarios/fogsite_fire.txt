@@ -1,0 +1,22 @@
+# A fight in seat 0's fog on Flash Effect: a Dragon Tank of seat 1 burns the grass and trees at 1090 1460
+# and a Nuke Cannon shells the grass at 1250 1560.  Two Dozers of seat 0 come to look at frame
+# 1000.  Needs the Ground Foliage option and modern graphics.  Written from the code and not yet played:
+# the shell may land later than 600 says.
+#
+# At frame 300, with the Dragon at work, the picture must match a control run with the slot 1 lines left
+# out: flames, smoke, black trees or bare ground in the fog are the leak.  At 600 the same, burnt out and
+# shelled.  At 1050 the Dozers see what is there: burnt and bare ground, black trees and gaps.
+#
+#   generals.exe -win -quickstart -noshellmap -multiInstance
+#     -map "Maps\Flash Effect\Flash Effect.map" -autoskirmish 2 -takeover 0 -aidiff easy
+#     -side 0 FactionAmerica -side 1 FactionChina -seed 1 -camera 1150 1500
+#     -screenshot 300 -maxframes 1100 -scenario fogsite_fire -logPrefix fogsite_fire_
+
+20    spawn        1  ChinaTankDragon           1  1190 1460
+20    spawn        1  ChinaVehicleNukeLauncher  1  1550 1560
+40    forceground  1  ChinaTankDragon              1090 1460
+40    forceground  1  ChinaVehicleNukeLauncher     1250 1560
+700   move         1  ChinaTankDragon              1700 1460
+700   move         1  ChinaVehicleNukeLauncher     1900 1560
+1000  spawn        0  AmericaVehicleDozer       1  1090 1380
+1000  spawn        0  AmericaVehicleDozer       1  1250 1480

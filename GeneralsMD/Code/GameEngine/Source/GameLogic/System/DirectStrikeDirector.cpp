@@ -3128,7 +3128,8 @@ void DirectStrikeDirector::spawnCargo( Object *copy, const PlotUnit &u, Team *ow
 	  and goes with the next strike the seat flies.  Its lifespan runs from this tick, as a copy's does.
 	  One plot jet has one copy alive at most: while the last is in the squadron, parked or flying, the
 	  wave makes none, and the one there takes the object upgrades the plot jet has now at its next
-	  take-off and a rank bought since at once. */
+	  take-off and a rank bought since at once.  One still in the air past its lifespan is this wave's
+	  copy from here on, or it would end at landing and leave the seat without one for a whole wave. */
 void DirectStrikeDirector::joinSquadron( const PlotUnit &u, UnsignedInt now )
 {
 	const Object *original = TheGameLogic->findObjectByID( u.id );
@@ -3141,6 +3142,8 @@ void DirectStrikeDirector::joinSquadron( const PlotUnit &u, UnsignedInt now )
 		if( !same )
 			continue;
 		have.upgrades = u.upgrades;
+		if( now >= have.dieFrame )
+			have.dieFrame = now + DIRECTSTRIKE_LIFESPAN_FRAMES;
 		if( u.veterancy > have.veterancy )
 		{
 			have.veterancy = u.veterancy;
@@ -3338,10 +3341,10 @@ Real DirectStrikeDirector::enemyEndX( Int team ) const
 }
 
 //-------------------------------------------------------------------------------------------------
-/** The squadrons, every frame.  A jet whose lifespan is up dies wherever it is, and one shot down
-	  leaves its squadron.  One out on a strike turns for home once its clip is spent, its pass is flown,
-	  its own AI turns it home, or DIRECTSTRIKE_STRIKE_FRAMES are up; one flying home parks the moment it is
-	  past the map's border, keeping its health and rank, and is rearmed DIRECTSTRIKE_JET_REARM_FRAMES later.
+/** The squadrons, every frame.  A jet whose lifespan is up is gone once it is parked: one in the air
+	  finishes its strike and flies home first.  One shot down leaves its squadron.  One out on a strike turns
+	  for home once its clip is spent, its pass is flown, its own AI turns it home, or
+	  DIRECTSTRIKE_STRIKE_FRAMES are up; one flying home parks the moment it is past the map's border, keeping its health and rank, and is rearmed DIRECTSTRIKE_JET_REARM_FRAMES later.
 	  Every half game second each seat's rearmed jets are asked whether a strike is due. */
 void DirectStrikeDirector::updateJets( UnsignedInt now )
 {
@@ -3362,20 +3365,10 @@ void DirectStrikeDirector::updateJets( UnsignedInt now )
 									(Int)jet.id, TEAM_NAME[ jet.team ], jet.seat + 1, jet.strikes ));
 			continue;
 		}
-		if( now >= jet.dieFrame )
+		if( jet.state == JET_PARKED && now >= jet.dieFrame )
 		{
-			if( obj != NULL )
-			{
-				// listed dead until the next pass, so the pilot its death throws out finds his wave
-				Copy entry;
-				entry.id = obj->getID();
-				entry.dieFrame = jet.dieFrame;
-				entry.owner = m_seatPlayer[ jet.team ][ jet.seat ];
-				m_copies.push_back( entry );
-				obj->kill();
-			}
-			DEBUG_LOG(( "HEADLESS DIRECTSTRIKE JET: frame %u '%s' of %s%d lifespan ended %s after %d strikes\n", now, jet.thing->getName().str(),
-									TEAM_NAME[ jet.team ], jet.seat + 1, obj != NULL ? "in the air" : "parked", jet.strikes ));
+			DEBUG_LOG(( "HEADLESS DIRECTSTRIKE JET: frame %u '%s' of %s%d lifespan ended parked after %d strikes\n", now, jet.thing->getName().str(),
+									TEAM_NAME[ jet.team ], jet.seat + 1, jet.strikes ));
 			continue;
 		}
 
@@ -3428,7 +3421,8 @@ void DirectStrikeDirector::updateJets( UnsignedInt now )
 										obj->getPosition()->y, jet.strikes, why ));
 			}
 		}
-		else if( jet.state == JET_HOME && !ext.isInRegionNoZ( obj->getPosition() ) )
+		// one that has lost its way home is parked where it is, or its seat would never have that jet again
+		else if( jet.state == JET_HOME && ( !ext.isInRegionNoZ( obj->getPosition() ) || now >= jet.stateFrame + 2 * DIRECTSTRIKE_STRIKE_FRAMES ) )
 		{
 			jet.health = obj->getBodyModule() != NULL ? obj->getBodyModule()->getHealth() : 0.0f;
 			jet.veterancy = obj->getExperienceTracker() != NULL ? (Int)obj->getExperienceTracker()->getVeterancyLevel() : 0;

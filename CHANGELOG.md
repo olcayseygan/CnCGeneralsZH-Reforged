@@ -288,6 +288,10 @@ The Watch Tower in Direct Strike has a tank shell beside its Gattling guns. The 
 
 A wave in Direct Strike stays together. After its first fight each unit used to walk on alone at its own speed, so the fast ones reached the next guns first and died there one by one. Now nobody passes the unit in front: the fast walk at the pace of the slowest, the ones left behind catch up, and the front slows down while the others still fight. A unit that is stuck holds nobody. Aircraft fly their own strikes as before.
 
+A jet in Direct Strike no longer drops out of the sky on its way to the target. Everything a wave sends out lives 130 seconds, and a jet whose time ran out in the air died right there. It finishes its strike and flies home first now.
+
+An aircraft with a long belt of ammunition no longer drags a line of ammo marks behind it. The Bf 109 in the World War II mod had sixty of them.
+
 Units in Direct Strike waste fewer of their abilities. A Dragon Tank no longer lays its fire wall against tanks, which take a quarter of the damage, and a Toxin Tractor keeps its slime for soldiers and lighter vehicles. Colonel Burton threw a fifth of his timed charges at Comanches in the air; he goes for the most expensive vehicle on the ground now, and two never charge the same one. Tomahawks, SCUD Launchers, Inferno and Nuke Cannons aim where the blast hits the most instead of at the nearest soldier.
 
 The GLA can buy the Radar Van in Direct Strike, on the second tech level. It was the one side with no unit that sees stealth. The van drives with its wave and stops with it when the shooting starts.
@@ -391,6 +395,12 @@ Capturing a stealthed GLA building no longer breaks off because the building hid
 In a co-op campaign the game waits for the opening camera to finish before handing you control, so the transports have landed. Day and night changes stutter less on Mac, Linux and Direct3D 9, and the Mac download runs on Intel Macs again.
 
 The title screen that shows while the game starts had a pale line along the top and down the left edge of the screen. The picture is stretched to fill the screen, and its first row and column were blended with the white that sits beside the picture in its file. The edges are black now, and a picture drawn larger than it was made no longer picks up what lies beside it.
+
+## The fog keeps its secrets
+
+An enemy building you had never seen gave itself away. The grass, trees and props under it vanished the moment it went up, so a bare patch the size of a Barracks in the fog told you where to send the Aurora. The ground now stays as it was until you see the building yourself. The other way round leaked too: a building you had scouted keeps standing in the fog as you last saw it, but when it was sold or destroyed out of your sight its shadow went at once. The picture now keeps its own shadow until you go back and look.
+
+A fight in the fog gave itself away too. You saw the grass and the trees burn, the ground go bare under a shell and a bush bend as a tank drove past it. All of that waits for you now: the fog shows the ground as you left it, and what burnt or blew up is there when you come to look.
 
 ## Give orders into the fog
 

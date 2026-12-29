@@ -1618,6 +1618,9 @@ Weapon* Object::findWaypointFollowingCapableWeapon()
 	return m_weaponSet.findWaypointFollowingCapableWeapon();
 }
 
+/// a clip longer than this is a gun's belt: a mod's fighter with 60 rounds drew a line of pips across the screen
+static const Int MOST_PIPS_UNASKED = 20;
+
 //=============================================================================
 Bool Object::getAmmoPipShowingInfo(Int& numTotal, Int& numFull) const
 {
@@ -1630,7 +1633,11 @@ Bool Object::getAmmoPipShowingInfo(Int& numTotal, Int& numFull) const
 	// watching it, and most of those weapons never set the flag.
 	//
 	if (w == NULL && isKindOf(KINDOF_AIRCRAFT))
+	{
 		w = m_weaponSet.findReturnToBaseToReloadWeapon();
+		if (w && w->getClipSize() > MOST_PIPS_UNASKED)
+			w = NULL;
+	}
 
 	if (w)
 	{

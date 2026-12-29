@@ -124,7 +124,7 @@ static void parseOrbit( INI *ini, void * /*instance*/, void *store, const void *
 	orbit->aroundSpeed = around ? INI::scanReal( around ) : 0.0f;
 	const char *level = around ? ini->getNextTokenOrNull() : NULL;
 	orbit->isLevel = level != NULL;
-	if( level && stricmp( level, "Level" ) != 0 )
+	if( level && strcasecmp( level, "Level" ) != 0 )
 	{
 		DEBUG_LOG(( "Orbit ends in '%s', it may only be Level\n", level ));
 		throw INI_INVALID_DATA;

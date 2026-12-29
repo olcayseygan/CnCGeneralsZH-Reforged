@@ -862,7 +862,7 @@ GlobalData::GlobalData()
 	m_leafLightingMotion = FALSE;
 	m_lushFoliage = FALSE;
 	m_fractalTrees = FALSE;
-	m_terrainRelief = TRUE;		// the owner's word: on until a player turns it off, and nothing under Classic (prepareRelief)
+	m_terrainRelief = TRUE;		// the owner's word: on from High up until a player turns it off (loadOptionsFromPreferences), nothing under Classic
 	m_snowCover = TRUE;			// and so does this
 	m_ragdoll = FALSE;
 	m_keepWrecks = TRUE;		// draws nothing under Classic, which is what a first run is

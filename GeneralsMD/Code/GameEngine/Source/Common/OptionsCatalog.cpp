@@ -1794,6 +1794,20 @@ Int optionDefaultValue( const OptionDef& def )
 	return TheOptionDefaults[ &def - TheOptionCatalog ];
 }
 
+/** The slider's step a file stands for: its own line, else the preset's it names (the machine's rating
+	writes a preset and no step), else GlobalData's. */
+static Int graphicsQualityStepInFile( const UserPreferences& pref )
+{
+	const UserPreferences::const_iterator preset = pref.find( AsciiString( "StaticGameLOD" ) );
+	if( pref.find( AsciiString( "GraphicsQuality" ) ) != pref.end() || preset == pref.end() )
+		return TheGlobalData->m_graphicsQuality;
+
+	const Int level = GameLODManager::getStaticGameLODIndex( preset->second );
+	return level >= STATIC_GAME_LOD_LOW && level <= STATIC_GAME_LOD_ULTRA
+		? TheGraphicsQualityAnchors[ level ] : TheGlobalData->m_graphicsQuality;
+}
+
+//-----------------------------------------------------------------------------
 void loadOptionsFromPreferences( UserPreferences& pref )
 {
 	if( TheOptionDefaultsOwner != TheGlobalData )
@@ -1830,6 +1844,10 @@ void loadOptionsFromPreferences( UserPreferences& pref )
 	// the low steps is not handed the dearer water.
 	if( pref.find( AsciiString( "ReforgedWater" ) ) == pref.end() )
 		set_m_waterStyle( findGraphicsQualityRow( "ComboBoxWaterStyle" )->values[ TheGlobalData->m_graphicsQuality ] );
+
+	// Ground Relief is on without a line since 2026-12-29, but never for a player who plays on a low preset
+	if( pref.find( AsciiString( "TerrainRelief" ) ) == pref.end() )
+		set_m_terrainRelief( findGraphicsQualityRow( "CheckTerrainRelief" )->values[ graphicsQualityStepInFile( pref ) ] );
 }
 
 //-----------------------------------------------------------------------------

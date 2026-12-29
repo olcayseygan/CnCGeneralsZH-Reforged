@@ -41668,7 +41668,24 @@ TEST(wrecks_stay_by_default_and_never_under_classic)
 	pref[ AsciiString( "TerrainRelief" ) ] = AsciiString( "no" );
 	loadOptionsFromPreferences( pref );
 	CHECK_EQ( relief->get(), 0 );
-	CHECK_EQ( findGraphicsQualityRow( "CheckTerrainRelief" )->values[ TheGraphicsQualityAnchors[ STATIC_GAME_LOD_HIGH ] ], 1 );
+
+	// without that line the preset decides, named alone or by the slider's step: off below High
+	static const struct ReliefCase { const char *key; const char *value; const char *line; Int on; } cases[] =
+	{
+		{ "StaticGameLOD", "Low", NULL, 0 }, { "StaticGameLOD", "Medium", NULL, 0 },
+		{ "StaticGameLOD", "High", NULL, 1 }, { "StaticGameLOD", "Ultra", NULL, 1 },
+		{ "StaticGameLOD", "Custom", NULL, 1 }, { "StaticGameLOD", "Low", "yes", 1 },
+		{ "GraphicsQuality", "0", NULL, 0 }, { "GraphicsQuality", "7", NULL, 1 },
+	};
+	for( Int i = 0; i < (Int)( sizeof( cases ) / sizeof( cases[ 0 ] ) ); ++i )
+	{
+		UserPreferences file;
+		file[ AsciiString( cases[ i ].key ) ] = AsciiString( cases[ i ].value );
+		if( cases[ i ].line != NULL )
+			file[ AsciiString( "TerrainRelief" ) ] = AsciiString( cases[ i ].line );
+		loadOptionsFromPreferences( file );
+		CHECK_EQ( relief->get(), cases[ i ].on );
+	}
 
 	delete TheWritableGlobalData;
 	TheWritableGlobalData = saved;

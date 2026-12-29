@@ -6314,10 +6314,14 @@ enum BusyMarking { BUSY_MARKING_NONE, BUSY_MARKING_BAR, BUSY_MARKING_BADGE };
 //-------------------------------------------------------------------------------------------------
 /** What stands over a building that makes or charges something (OptionsCatalog.h, "ProductionBadge").
 	* The default, Reforged, is the badge in the Reforged game and the white bar with Classic Graphics
-	* (no Options.ini is that game) and with the Classic bar */
+	* (no Options.ini is that game) and with the Classic bar.  A unit that makes something, an Overlord
+	* fitting its Gattling cannon, wears neither. */
 //-------------------------------------------------------------------------------------------------
-static BusyMarking busyMarking( void )
+static BusyMarking busyMarking( const Object *obj )
 {
+	if( !obj->isKindOf( KINDOF_STRUCTURE ) )
+		return BUSY_MARKING_NONE;
+
 	switch( TheGlobalData->m_productionBadge )
 	{
 		case PRODUCTION_BADGE_ALWAYS:
@@ -6544,7 +6548,7 @@ static void drawBadge( const ICoord2D &foot, const Player *owner, const Image *c
 //-------------------------------------------------------------------------------------------------
 static void drawBusyBadges( Drawable *draw, Object *obj, const IRegion2D *healthBarRegion, Bool hasPowerModule, DisplayString *&chargeCountdown )
 {
-	if( busyMarking() != BUSY_MARKING_BADGE )
+	if( busyMarking( obj ) != BUSY_MARKING_BADGE )
 		return;
 
 	const Bool shown = ( draw->hasProductionModule() || hasPowerModule ) && showsOwnerDetail( obj ) && draw->getShroudForDraw() == OBJECTSHROUD_CLEAR;
@@ -7171,8 +7175,8 @@ void Drawable::drawHealthBar(const IRegion2D* healthBarRegion)
 		// bars stack upwards from just above the health bar, each clearing what is drawn over the one below it
 		Int stackY = healthBarRegion->lo.y - 3;
 
-		// own producers show a white production-progress bar above the health bar where no badge does
-		const BusyMarking marking = busyMarking();
+		// own buildings show a white production-progress bar above the health bar where no badge does
+		const BusyMarking marking = busyMarking( obj );
 		ProductionUpdateInterface *pu = hasIconModule( ICON_MODULE_PRODUCTION ) && showsOwnerDetail( obj ) && marking == BUSY_MARKING_BAR
 			? obj->getProductionUpdateInterface() : NULL;
 		const ProductionEntry *pe = pu ? pu->firstProduction() : NULL;

@@ -758,7 +758,7 @@ Everything the match had to say used to land in the same six lines at the top le
 
 Enter opens a chat box over the money tab, in your side's steel. It keeps the last two hundred lines: the wheel, Page Up and Page Down or the three keys beside it go back through them, and the bottom key brings you to the newest and counts what came in while you were reading. Every line carries the general's face and the name in its colour, and one sent to allies alone says so. Two keys pick who hears you, and Tab swaps them while you type. Close the box and the fresh lines stay on the same rows for a few seconds. When somebody signals on a unit, its picture and name are in the line, and a click on the line takes the camera there.
 
-The top left is for the match's news, one plate for each thing that happened: who, a picture of what, and a word. A superweapon built, charged or fired, a general's power used, a promotion, a hero lost, a building captured, bounty, money given, a last dozer gone, a player beaten or gone. The same thing from the same player inside three seconds adds to the plate that is there. Soldiers who walk into an empty house are no capture, so they put nothing there. You read of an enemy only what the game already told you about him, and an observer reads everything.
+The top left is for the match's news, one plate for each thing that happened: who, a picture of what, and a word. A superweapon built, charged or fired, a promotion, a hero lost, a building captured, bounty, money given, a last dozer gone, a player beaten or gone. A general's power used is there only for whoever watches the match or its replay. The same thing from the same player inside three seconds adds to the plate that is there. Soldiers who walk into an empty house are no capture, so they put nothing there. You read of an enemy only what the game already told you about him, and an observer reads everything.
 
 An order the game refuses says why in one red line above the command bar and is gone in two seconds.
 
@@ -964,7 +964,8 @@ Human teammates on the same team still share one country under One Flag, while c
 
 - **Top-center broadcast match header**: Observer mode now displays a centred esports-style top scoreboard on 1v1 and 2-team matches with team colours, cash, income per minute, army value, kills, match clock, vision/camera status and a live army balance tug-of-war bar (or a compact match ticker on FFA / 3+ team games).
 - **Observer unit tag & upgrades tracking the selected unit**: Selecting a single unit or building shows its gold-framed active upgrade icons right above its health bar, and in observer mode attaches a compact name + exact `HP/MaxHP` plate directly above the unit so it moves smoothly with it.
-- **World-space unit ability callouts**: When any visible unit or building activates a skill or special power (Laser Lock, Flashbang, Capture, EMP, Hack, superweapons, etc.), a brief pill with the ability icon and name floats above it in the owner's colour.
+- **World-space unit ability callouts**: Watching a match or a replay, when any visible unit or building activates a skill or special power (Laser Lock, Flashbang, Capture, EMP, Hack, superweapons, etc.), a brief pill with the ability icon and name floats above it in the owner's colour. While you play, no pill comes up, over your units or anybody else's.
+- The picture of what is being made stands over buildings alone. An Overlord fitting its Gattling Cannon or a Humvee waiting for its drone no longer wears one.
 
 ## Superweapon countdowns over buildings are bold and legible
 

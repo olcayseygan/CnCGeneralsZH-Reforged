@@ -56,6 +56,7 @@
 #include "W3DDevice/GameClient/CloudShadowBake.h"
 #include "W3DDevice/GameClient/GroundMarks.h"
 #include "WW3D2/surfaceclass.h"
+#include "W3DDevice/GameClient/TerrainClose.h"
 #include "W3DDevice/GameClient/TerrainRelief.h"
 
 #include "W3DDevice/GameClient/TerrainTex.h"
@@ -436,7 +437,7 @@ static std::vector<UnsignedByte> loadGroundScans(void)
 class's square, wrapped, as TerrainRelief.h says.  Nothing is kept: the relief goes straight to the
 Direct3D 11 backend, and a new device or a new map asks again. */
 //=============================================================================
-Bool TerrainTextureClass::buildRelief(WorldHeightMap *htMap, std::vector<UnsignedByte> &relief, Int &width, Int &height)
+Bool TerrainTextureClass::buildRelief(WorldHeightMap *htMap, std::vector<UnsignedByte> &relief, std::vector<UnsignedByte> *calm, Int &width, Int &height)
 {
 	if (Peek_D3D_Texture() == NULL || htMap == NULL) {
 		return false;
@@ -455,6 +456,8 @@ Bool TerrainTextureClass::buildRelief(WorldHeightMap *htMap, std::vector<Unsigne
 		return false;
 	}
 	std::vector<TerrainRelief::Region> regions;
+	std::vector<TerrainClose::Ground> closeGrounds;
+	std::vector<Real> closeKept;
 	for (Int texClass = 0; texClass < htMap->m_numTextureClasses; texClass++) {
 		const ICoord2D origin = htMap->m_textureClasses[texClass].positionInTexture;
 		if (origin.x <= 0) continue;
@@ -464,6 +467,8 @@ Bool TerrainTextureClass::buildRelief(WorldHeightMap *htMap, std::vector<Unsigne
 		region.size = htMap->m_textureClasses[texClass].width * TILE_PIXEL_EXTENT;
 		region.ground = TerrainRelief::groundOf(htMap->m_textureClasses[texClass].name.str());
 		regions.push_back(region);
+		closeGrounds.push_back(TerrainClose::groundOf(htMap->m_textureClasses[texClass].name.str()));
+		closeKept.push_back(TerrainClose::keptOf(htMap->m_textureClasses[texClass].name.str()));
 	}
 	const std::vector<UnsignedByte> texels = loadGroundScans();
 	TerrainRelief::Scans scans;
@@ -471,6 +476,9 @@ Bool TerrainTextureClass::buildRelief(WorldHeightMap *htMap, std::vector<Unsigne
 	scans.texelsPerUnit = TILE_PIXEL_EXTENT / (2.0f * MAP_XY_FACTOR);		// a tile lies over two cells
 	TerrainRelief::build((const unsigned char *)locked_rect.pBits, (int)surface_desc.Width,
 		(int)surface_desc.Height, locked_rect.Pitch, fullColour != FALSE, regions, scans, relief);
+	if (calm != NULL)
+		TerrainClose::build((const unsigned char *)locked_rect.pBits, (int)surface_desc.Width,
+			(int)surface_desc.Height, locked_rect.Pitch, fullColour != FALSE, regions, closeGrounds, closeKept, *calm);
 	surface_level->UnlockRect();
 	surface_level->Release();
 	width = (Int)surface_desc.Width;

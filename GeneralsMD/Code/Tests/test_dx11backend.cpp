@@ -2941,6 +2941,27 @@ TEST(dx11backend_the_terrain_sun_per_pixel_programs_compile)
 	CHECK(fixed.find("texel = terrain_snow_road(texel);") != std::string::npos);
 	sources.push_back(fixed);
 
+	// A road under Ground Relief takes the drawn ground's grain and never the atlas's relief or the ledges,
+	// with the snow over it and without.
+	for (const bool snow : { false, true }) {
+		PixelPipelineDescription paved = relit;
+		paved.TerrainRelief = true;
+		paved.TerrainReliefRoad = true;
+		paved.TerrainSnow = snow;
+		paved.TerrainSnowRoad = snow;
+		CHECK(CombinerShader_Pipeline_Key(paved) == CombinerShader_Pipeline_Key(relit) + (snow ? ",NR,SR" : ",NR"));
+		std::string transcribed;
+		CHECK(EngineShader_Pixel_Program(ENGINE_SHADER_ROAD_NOISE_2, paved, transcribed));
+		CHECK(transcribed.find("terrain_close_road(texel0)") != std::string::npos);
+		CHECK(transcribed.find("terrain_ledge(") == std::string::npos);
+		sources.push_back(transcribed);
+		tile.PixelPipeline = paved;
+		CHECK(CombinerShader_Generate(tile, COMBINER_SHADER_TARGET_D3D11, fixed));
+		CHECK(fixed.find("texel = terrain_close_road(texel);") != std::string::npos);
+		CHECK(fixed.find("terrain_ledge(") == std::string::npos);
+		sources.push_back(fixed);
+	}
+
 	for (const std::string & source : sources) {
 		std::vector<unsigned char> code;
 		const bool compiled = backend.Compile_Program(source, "terrain sun", "ps_4_0", code);

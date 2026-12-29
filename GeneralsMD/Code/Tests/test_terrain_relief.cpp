@@ -4,6 +4,7 @@
 
 #include "test_harness.h"
 
+#include "W3DDevice/GameClient/TerrainClose.h"
 #include "W3DDevice/GameClient/TerrainRelief.h"
 
 #include <vector>
@@ -60,6 +61,59 @@ TEST(terrain_relief_names_say_which_scan)
 	CHECK_EQ(groundOf("ConcreteMediumType1Snow"), GROUND_NONE);
 	CHECK_EQ(groundOf("CobblestoneType1"), GROUND_NONE);
 	CHECK_EQ(groundOf(nullptr), GROUND_NONE);
+}
+
+TEST(terrain_close_names_say_which_drawn_ground)
+{
+	CHECK_EQ(TerrainClose::groundOf("SandLargeType2Grassy"), TerrainClose::CLOSE_SAND);
+	CHECK_EQ(TerrainClose::groundOf("CliffMediumType15snow"), TerrainClose::CLOSE_ROCK);
+	CHECK_EQ(TerrainClose::groundOf("DirtMediumType7"), TerrainClose::CLOSE_CRACKED);
+	CHECK_EQ(TerrainClose::groundOf("AsphaltType1"), TerrainClose::CLOSE_ASPHALT);
+	CHECK_EQ(TerrainClose::groundOf("ConcreteType4"), TerrainClose::CLOSE_ASPHALT);
+	CHECK_EQ(TerrainClose::groundOf("ConcreteMediumType1Snow"), TerrainClose::CLOSE_CONCRETE);
+	CHECK_EQ(TerrainClose::groundOf("CobblestoneType1"), TerrainClose::CLOSE_NONE);
+	CHECK_EQ(TerrainClose::roadGroundOf("TRSidewalk3.tga"), TerrainClose::CLOSE_CONCRETE);
+	CHECK_EQ(TerrainClose::roadGroundOf("TRTwoLane5.tga"), TerrainClose::CLOSE_ASPHALT);
+	CHECK_EQ(TerrainClose::roadGroundOf("TRDirtPath2.tga"), TerrainClose::CLOSE_DIRT);
+	CHECK_EQ(TerrainClose::roadGroundOf("TRDirtRoad5.tga"), TerrainClose::CLOSE_SNOW);
+	CHECK_EQ(TerrainClose::roadGroundOf("TRGrassStripS.tga"), TerrainClose::CLOSE_GRASS);
+}
+
+TEST(terrain_close_keeps_the_snow_lying_in_patches)
+{
+	CHECK_EQ(TerrainClose::keptOf("GrassLargeType1Snow"), TerrainClose::KEPT_SNOW_PATCHES);
+	CHECK_EQ(TerrainClose::keptOf("DirtMediumType15Snow"), TerrainClose::KEPT_SNOW_PATCHES);
+	CHECK_EQ(TerrainClose::keptOf("SnowLargeType1"), TerrainClose::KEPT[TerrainClose::CLOSE_SNOW]);
+	CHECK_EQ(TerrainClose::keptOf("GrassMediumType8"), TerrainClose::KEPT[TerrainClose::CLOSE_GRASS]);
+	CHECK_EQ(TerrainClose::keptOf("CobblestoneType1"), 0.0f);
+}
+
+// Pebbles of white on grey sand: gone from the calm atlas, the mean kept, the ground's number in alpha
+// over the border too and nought outside the class.
+TEST(terrain_close_calm_atlas_drops_the_marks_and_keeps_the_mean)
+{
+	std::vector<unsigned char> atlas = greyAtlas(100);
+	const int PEBBLE = 8;
+	const int SPACING = 32;
+	for (int y = 0; y < N; ++y)
+		for (int x = 0; x < N; ++x)
+			if (x % SPACING < PEBBLE && y % SPACING < PEBBLE)
+				setTexel(atlas, X0 + x, Y0 + y, 228);
+	std::vector<Region> regions(1);
+	regions[0].x = X0;
+	regions[0].y = Y0;
+	regions[0].size = N;
+	std::vector<unsigned char> calm;
+	TerrainClose::build(atlas.data(), W, H, W * 4, true, regions, { TerrainClose::CLOSE_SAND }, { 0.0f }, calm);
+	const int calmWidth = W / TerrainClose::CALM_STEP;
+	CHECK_EQ(calm.size(), (size_t)calmWidth * (H / TerrainClose::CALM_STEP) * 4);
+	for (int y = 0; y <= N / TerrainClose::CALM_STEP + 1; ++y)
+		for (int x = 0; x <= N / TerrainClose::CALM_STEP + 1; ++x) {
+			const unsigned char *texel = &calm[((size_t)y * calmWidth + X0 / TerrainClose::CALM_STEP - 1 + x) * 4];
+			CHECK_EQ(texel[0], 108);		// a sixteenth of the ground is 128 brighter
+			CHECK_EQ(texel[3], TerrainClose::CLOSE_SAND + 1);
+		}
+	CHECK_EQ(calm[3], 0);
 }
 
 // Flat grey sand over a sheet whose sand cell rises by a quarter along every row, stands high and is

@@ -628,9 +628,15 @@ static void write_multiply_chain(std::string & hlsl, const EngineShaderEntry & e
 	const bool two_layers = entry.Opening == TERRAIN_OPENING;
 	const bool atlas_ground = relight && (two_layers || entry.Opening == ROAD_NOISE_2_OPENING);
 	const bool relief = pipeline.TerrainRelief && atlas_ground;
+	const bool relief_road = relief && !two_layers && pipeline.TerrainReliefRoad;
 	const bool snow = pipeline.TerrainSnow && atlas_ground;
-	write_pixel_preamble(hlsl, volumetric, Terrain_Ground_Sampling(relight, relief, snow));
-	if (relief) {
+	const char * const one_layer_texel = relief_road ? "terrain_close_road(texel0)"
+		: (relief ? TERRAIN_RELIEF_ONE_LAYER_TEXEL : "texel0");
+	write_pixel_preamble(hlsl, volumetric, Terrain_Ground_Sampling(relight, relief, snow, relief_road));
+	if (relief_road) {
+		hlsl += TERRAIN_RELIEF_ROAD_APPLY;
+	}
+	else if (relief) {
 		hlsl += two_layers ? TERRAIN_RELIEF_APPLY : TERRAIN_RELIEF_APPLY_ONE_LAYER TERRAIN_RELIEF_READ_AGAIN;
 	}
 	else if (relight) {
@@ -641,12 +647,15 @@ static void write_multiply_chain(std::string & hlsl, const EngineShaderEntry & e
 	hlsl += "    float4 current = saturate(";
 	if (snow) {
 		hlsl += pipeline.TerrainSnowRoad ? "terrain_snow_road(" : "terrain_snow(";
-		hlsl += two_layers ? (relief ? TERRAIN_RELIEF_OPENING : TERRAIN_OPENING)
-			: (relief ? TERRAIN_RELIEF_ONE_LAYER_TEXEL : "texel0");
+		hlsl += two_layers ? (relief ? TERRAIN_RELIEF_OPENING : TERRAIN_OPENING) : one_layer_texel;
 		hlsl += two_layers ? ")" : ") * texel1";
 	}
+	else if (relief && !two_layers) {
+		hlsl += one_layer_texel;
+		hlsl += " * texel1";
+	}
 	else {
-		hlsl += !relief ? entry.Opening : (two_layers ? TERRAIN_RELIEF_OPENING : TERRAIN_RELIEF_ONE_LAYER_TEXEL " * texel1");
+		hlsl += relief ? TERRAIN_RELIEF_OPENING : entry.Opening;
 	}
 	hlsl += ");\n";
 

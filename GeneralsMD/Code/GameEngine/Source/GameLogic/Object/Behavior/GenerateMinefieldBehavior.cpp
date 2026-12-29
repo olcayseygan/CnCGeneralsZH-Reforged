@@ -235,6 +235,8 @@ Object* GenerateMinefieldBehavior::placeMineAt(const Coord3D& pt, const ThingTem
 		}
 	}
 
+	FXList::doMoment( SkinMoment::MINE_LAID, producer, mine );
+
 	// Keep track of the mines
 	if (mine && d->m_upgradable)
 	{

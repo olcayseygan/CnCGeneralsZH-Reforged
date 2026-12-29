@@ -42,6 +42,7 @@
 #include "GameLogic/Module/AIUpdate.h"
 #include "GameLogic/Module/HordeUpdate.h"
 #include "GameClient/Drawable.h"
+#include "GameClient/FXList.h"
 
 //-------------------------------------------------------------------------------------------------
 //-------------------------------------------------------------------------------------------------
@@ -340,6 +341,10 @@ UpdateSleepTime HordeUpdate::update( void )
 		PartitionFilter *rubsOffFilters[] = { &rubsOff, NULL };
 		m_inHorde = m_trueHordeMember ||
 			ThePartitionManager->getAnyObject(getObject(), scanRadius, FROM_BOUNDINGSPHERE_3D, rubsOffFilters, PLAYERMASK_ALL, TRUE) != NULL;
+		// a horde nobody near is a member of yet has just come together
+		if (!wasInHorde && m_trueHordeMember &&
+				ThePartitionManager->getAnyObject(obj, scanRadius, FROM_BOUNDINGSPHERE_3D, rubsOffFilters, PLAYERMASK_ALL, TRUE) == NULL)
+			FXList::doMoment(SkinMoment::GATHERED, obj);
 
 		AIUpdateInterface *ai = getObject()->getAIUpdateInterface();
 		if( ai )

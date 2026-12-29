@@ -49,6 +49,7 @@
 #include "GameClient/FXList.h"
 #include "GameClient/ParticleSys.h"
 #include "GameClient/InGameUI.h"
+#include "GameClient/SkinMark.h"
 
 #include "GameLogic/Locomotor.h"
 #include "GameLogic/GameLogic.h"
@@ -272,7 +273,7 @@ Bool SpectreGunshipUpdate::initiateIntentToDoSpecialPower(const SpecialPowerTemp
 	// the client's ground marker stands for the attack area instead, and ends at the click
 	// (W3DGroundMarkers); the decal is the client's alone, no CRC and no save carries it.  The reticle
 	// stays: it follows where the player moves the guns to, which the ground marker does not draw
-	if( !InGameUI::groundMarkersOn() )
+	if( !InGameUI::groundMarkersOn() && !SkinMark_coversAreas() )
 		data->m_attackAreaDecalTemplate.createRadiusDecal( *getObject()->getPosition(), data->m_attackAreaRadius, getObject()->getControllingPlayer(), m_attackAreaDecal);
 	data->m_targetingReticleDecalTemplate.createRadiusDecal( *getObject()->getPosition(), data->m_targetingReticleRadius, getObject()->getControllingPlayer(), m_targetingReticleDecal);
 
@@ -475,6 +476,7 @@ UpdateSleepTime SpectreGunshipUpdate::update()
         }
 
         m_attackAreaDecal.setPosition( m_initialTargetPosition );
+        SkinMark_noteArea( gunship, m_initialTargetPosition, data->m_attackAreaRadius );
         m_targetingReticleDecal.setPosition( m_overrideTargetDestination );
 
 
@@ -669,7 +671,7 @@ UpdateSleepTime SpectreGunshipUpdate::update()
 			{
 
 				// This makes the client smoke effects of the gattling cannon strafing the ground toward the attack position
-						  ParticleSystem *sys = TheParticleSystemManager->createParticleSystem(data->m_gattlingStrafeFXParticleSystem);
+						  ParticleSystem *sys = TheParticleSystemManager->createParticleSystemOf(data->m_gattlingStrafeFXParticleSystem, gunship);
 						  if (sys)
 				{
 				  Coord3D impactPosition;

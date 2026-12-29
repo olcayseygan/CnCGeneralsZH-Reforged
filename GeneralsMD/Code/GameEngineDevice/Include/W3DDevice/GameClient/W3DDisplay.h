@@ -131,6 +131,7 @@ public:
 																Real innerRadius, Real outerRadius, Real fromRadians, Real sweepRadians, Color color = 0xFFFFFFFF );
 
 	virtual void drawImageTriangles( const Image *image, const std::vector< ImageCorner > &corners, DrawImageMode mode = DRAW_IMAGE_ALPHA );
+	virtual void makeTextRing( const AsciiString &texture, const UnicodeString &text );
 	virtual void drawImageRibbon( const Image *image, const std::vector< RibbonRung > &rungs, Real halfWidth, Bool mirrored,
 																Color color = 0xFFFFFFFF, DrawImageMode mode = DRAW_IMAGE_ALPHA );
 
@@ -162,7 +163,7 @@ public:
 	virtual Bool drawShowcase( Int stage, std::vector< ShowcaseUnit > &units, const IRegion2D &board, Real seconds, Real up );
 	virtual void closeShowcase( void );
 	virtual AsciiString getSkinUnit( const AsciiString &templateName );	///< W3DModelPreview.cpp
-	virtual Bool openUnitStage( const AsciiString &templateName, UnsignedInt64 skins = 0, TankSkinSlot shown = TANK_SKIN_LOOK );
+	virtual Bool openUnitStage( const AsciiString &templateName, SkinLoadout skins = 0, TankSkinSlot shown = TANK_SKIN_LOOK );
 	virtual void closeUnitStage( void );
 
 	virtual void toggleLetterBox(void);	///<enabled letter-boxed display

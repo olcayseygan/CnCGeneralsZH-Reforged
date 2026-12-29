@@ -45,6 +45,7 @@
 #include "Common/Xfer.h"
 
 #include "GameClient/Drawable.h"
+#include "GameClient/FXList.h"
 #include "GameClient/InGameUI.h"
 #include "GameClient/ControlBar.h"
 
@@ -812,6 +813,7 @@ void OpenContain::onContaining( Object *rider, Bool wasSelected )
 		AudioEventRTS enterSound = *getObject()->getTemplate()->getSoundEnter();
 		enterSound.setObjectID(getObject()->getID());
 		TheAudio->addAudioEvent(&enterSound);
+		FXList::doMoment( SkinMoment::ENTERED, getObject() );
 	}
 }
 
@@ -825,6 +827,7 @@ void OpenContain::onRemoving( Object *rider)
 	AudioEventRTS exitSound = *getObject()->getTemplate()->getSoundExit();
 	exitSound.setObjectID(getObject()->getID());
 	TheAudio->addAudioEvent(&exitSound);
+	FXList::doMoment( SkinMoment::LEFT, getObject() );
 
 	if (rider) {
 		// This is a misnomer, but it makes it clearer for the user.

@@ -280,7 +280,7 @@ static void drawStripSkin( const OnlineBoard &board, const OnlineMatchSkin &skin
 		board.words( left, TO_GO, sayCount( "GUI:OnlinePassToGo", skin.toGo ), TEXT_HINT, UIStyle::MUTED, FALSE, HOME_LEFT, WORDS_ROOM );
 	else if (TankSkin_describe( skin.id, unit, unitLabel, label ))
 		homeKey( board.pane, board.at( left, foot - KEY_UP, left + KEY_WIDE, foot - KEY_UP + KEY_TALL ), say( "GUI:OnlineSkinsWear" ), onlineWearSkin, skin.id,
-			( TankSkin_localLoadout() & (SkinLoadout)1 << skin.id ) == 0 );
+			( TankSkin_localLoadout() & TankSkin_alone( skin.id ) ) == 0 );
 	const IRegion2D picture = board.at( right - PAD - PICTURE, PAD, right - PAD, foot - PAD );
 	onlinePassPicture( picture, skin.id );
 	if (skin.isNew)

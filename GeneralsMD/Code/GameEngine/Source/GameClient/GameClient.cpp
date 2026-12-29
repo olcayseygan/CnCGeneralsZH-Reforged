@@ -51,6 +51,7 @@
 #include "Common/Player.h"
 #include "Common/PlayerList.h"
 #include "Common/PlayerTemplate.h"
+#include "Common/SpecialPower.h"
 #include "Common/ThingFactory.h"
 #include "Common/ThingTemplate.h"
 #include "Common/Xfer.h"
@@ -68,6 +69,7 @@
 #include "GameClient/Drawable.h"
 #include "GameClient/DrawGroupInfo.h"
 #include "GameClient/Eva.h"
+#include "GameClient/FXList.h"
 #include "GameClient/PlayerColorScheme.h"
 #include "GameClient/GameWindowManager.h"
 #include "GameClient/GlobalLanguage.h"
@@ -93,6 +95,7 @@
 #include "GameClient/PhotoMode.h"
 #include "GameClient/PlaceEventTranslator.h"
 #include "GameClient/RayEffect.h"
+#include "GameClient/SecondDawn.h"
 #include "GameClient/SelectionXlat.h"
 #include "GameClient/Shell.h"
 #include "GameClient/Snow.h"
@@ -106,6 +109,9 @@
 #include "GameLogic/FPUControl.h"
 #include "GameLogic/GameLogic.h"
 #include "GameLogic/GhostObject.h"
+#include "GameLogic/Module/BodyModule.h"
+#include "GameLogic/Module/JetAIUpdate.h"
+#include "GameLogic/Module/SpecialPowerModule.h"
 #include "GameLogic/Object.h"
 #include "GameLogic/PartitionManager.h"
 #include "GameLogic/ScriptEngine.h"		// For TheScriptEngine - jkmcd
@@ -781,6 +787,81 @@ static Bool updatePlainUnit( Drawable *draw, void *context )
 }
 
 //-------------------------------------------------------------------------------------------------
+/// TankSkinWhen::REARMING while its weapon loads
+//-------------------------------------------------------------------------------------------------
+static UnsignedInt rearmingForSkin( const Object *object )
+{
+	if( object->isKindOf( KINDOF_FS_SUPERWEAPON ) )
+	{
+		const SpecialPowerModuleInterface *power = object->findAnyShortcutSpecialPowerModuleInterface();
+		// a shared timer is left alone: asking for its first ready frame starts it, which is the logic's to do
+		const Bool ownTimer = power && !power->getSpecialPowerTemplate()->isSharedNSync();
+		return ownTimer && !power->isReady() ? TankSkinWhen::REARMING : TankSkinWhen::NOTHING;
+	}
+	const AIUpdateInterface *ai = object->getAI();
+	const JetAIUpdate *jet = ai ? ai->getJetAIUpdate() : NULL;
+	return jet && jet->isReloading() ? TankSkinWhen::REARMING : TankSkinWhen::NOTHING;
+}
+
+//-------------------------------------------------------------------------------------------------
+/// a building out of power itself, and every other one of a player who has too little
+//-------------------------------------------------------------------------------------------------
+static Bool isUnpowered( const Object *object )
+{
+	return object->isKindOf( KINDOF_STRUCTURE )
+		&& ( object->isDisabledByType( DISABLED_UNDERPOWERED ) || !object->getControllingPlayer()->getEnergy()->hasSufficientPower() );
+}
+
+//-------------------------------------------------------------------------------------------------
+/// TankSkinWhen::Doing bits
+//-------------------------------------------------------------------------------------------------
+static UnsignedInt doingForSkin( const Object *object )
+{
+	const UnsignedInt HEALING_FRAMES = LOGICFRAMES_PER_SECOND / 2;		// a building mends in pulses
+	if( object->testStatus( OBJECT_STATUS_SOLD ) )
+		return TankSkinWhen::SELLING;
+	if( object->testStatus( OBJECT_STATUS_RECONSTRUCTING ) )
+		return TankSkinWhen::REBUILDING;
+	if( object->testStatus( OBJECT_STATUS_UNDER_CONSTRUCTION ) )
+		return TankSkinWhen::UNDER_CONSTRUCTION;
+	const UnsignedInt healed = object->getBodyModule()->getLastHealingTimestamp(), frame = TheGameLogic->getFrame();
+	UnsignedInt doing = rearmingForSkin( object );
+	if( healed <= frame && frame - healed < HEALING_FRAMES )
+		doing |= TankSkinWhen::REPAIRING;
+	if( isUnpowered( object ) )
+		doing |= TankSkinWhen::UNPOWERED;
+	return doing;
+}
+
+//-------------------------------------------------------------------------------------------------
+/// how much of a building stands while it is built or sold, else how whole it is, 0 to 1
+//-------------------------------------------------------------------------------------------------
+static Real workDoneForSkin( const Object *object, UnsignedInt doing )
+{
+	const Real PERCENT = 0.01f;
+	// a sale runs its percentage below zero, with the building's model gone since zero
+	if( doing & ( TankSkinWhen::SELLING | TankSkinWhen::UNDER_CONSTRUCTION | TankSkinWhen::REBUILDING ) )
+		return clamp( 0.0f, object->getConstructionPercent() * PERCENT, 1.0f );
+	const BodyModuleInterface *body = object->getBodyModule();
+	return body->getMaxHealth() > 0.0f ? body->getHealth() / body->getMaxHealth() : 1.0f;
+}
+
+//-------------------------------------------------------------------------------------------------
+/// what the skins on that object lay over it now, forDraw being taken already
+//-------------------------------------------------------------------------------------------------
+static void takeSkinCover( Drawable *draw, const Object *object, const Drawable::ObjectForDraw &forDraw )
+{
+	const SkinLoadout loadout = TankSkin_ofPlayer( forDraw.skinPlayerIndex );
+	if( loadout == 0 && !draw->getSkinCover().isStanding() )
+		return;
+	const Bool isPlain = loadout == 0 || forDraw.awaitingBuilder || forDraw.empDisabled || object->isDisabledByType( DISABLED_HACKED )
+		|| object->isEffectivelyDead();
+	const TankSkinCover *cover = isPlain ? NULL : TankSkin_coverOn( loadout, object->getTemplate()->getName(), object->isKindOf( KINDOF_STRUCTURE ),
+		draw->getModelConditionFlags(), forDraw.heightAboveTerrain, forDraw.researched, forDraw.doing );
+	draw->skinCover().take( cover, cover ? workDoneForSkin( object, forDraw.doing ) : 1.0f, TheGameLogic->getFrame() );
+}
+
+//-------------------------------------------------------------------------------------------------
 /// what the scene asks of a drawable's object, taken where no tick runs
 //-------------------------------------------------------------------------------------------------
 static void takeObjectForDraw( Drawable *draw, Object *object )
@@ -796,12 +877,19 @@ static void takeObjectForDraw( Drawable *draw, Object *object )
 	const Player *player = object->getControllingPlayer();
 	forDraw.playerIndex = player->getPlayerIndex();
 	forDraw.skinPlayerIndex = TankSkin_seenPlayerIndex( object );
+	if( TankSkin_ofPlayer( forDraw.skinPlayerIndex ) != 0 )
+	{
+		forDraw.researched = ThePlayerList->getNthPlayer( forDraw.skinPlayerIndex )->getCompletedUpgradeMask();
+		forDraw.doing = doingForSkin( object );
+		forDraw.heightAboveTerrain = draw->getHeightAboveTerrain();
+	}
 	forDraw.playerColor = clientPlayerColor( player );
 	forDraw.safeOcclusionFrame = object->getSafeOcclusionFrame();
 	forDraw.layer = object->getLayer();
 	if( forDraw.layer != LAYER_GROUND )
 		forDraw.layerHeight = TheTerrainLogic->getLayerHeight( draw->getPosition()->x, draw->getPosition()->y, forDraw.layer );
 	draw->setObjectForDraw( forDraw );
+	takeSkinCover( draw, object, forDraw );
 }
 
 //-------------------------------------------------------------------------------------------------
@@ -1333,6 +1421,9 @@ void GameClient::update( void )
 	GameEngine_notePark( PARK_DRAWREADS, parkStart );
 
 	CaptureLook_update();
+	SkinCover_update();
+	FXList::playDue();
+	SecondDawn_update();
 
 	// update all particle systems
 	if( !freezeTime )

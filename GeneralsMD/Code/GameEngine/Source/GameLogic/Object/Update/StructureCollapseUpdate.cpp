@@ -320,7 +320,7 @@ void StructureCollapseUpdate::doPhaseStuff(StructureCollapsePhaseType scphase, c
 			const FXVec& v = d->m_fxs[scphase];
 			DEBUG_ASSERTCRASH(idx>=0&&idx<v.size(),("bad idx"));
 			const FXList* fxl = v[idx];
-			FXList::doFXPos(fxl, target);
+			FXList::doFXPosFor(fxl, getObject(), target);
 		}
 	}
 

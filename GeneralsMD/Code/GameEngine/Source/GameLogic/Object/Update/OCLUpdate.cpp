@@ -37,6 +37,7 @@
 #include "Common/Player.h"
 #include "Common/PlayerTemplate.h"
 #include "Common/UnicodeString.h"
+#include "GameClient/FXList.h"
 #include "GameLogic/GameLogic.h"
 #include "GameLogic/Object.h"
 #include "GameLogic/ObjectCreationList.h"
@@ -186,6 +187,7 @@ UpdateSleepTime OCLUpdate::update( void )
 		}
 
 		setNextCreationFrame();
+		FXList::doMoment( SkinMoment::SENT_FOR, getObject() );
 
 		Coord3D creationCoord;
 		if( getOCLUpdateModuleData()->m_isCreateAtEdge )

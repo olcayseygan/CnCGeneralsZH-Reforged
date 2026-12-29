@@ -79,16 +79,17 @@ namespace
 	AirMap s_air;
 	UnsignedInt s_lastFrame = 0;
 
-	ParticleSystem *create( const char *name )
+	/// the system, or what the effect skin its owner wears on that aircraft or bomb has in its place
+	ParticleSystem *create( const char *name, const Object *obj )
 	{
 		const ParticleSystemTemplate *tmp = TheParticleSystemManager->findTemplate( name );
-		return tmp ? TheParticleSystemManager->createParticleSystem( tmp ) : NULL;
+		return tmp ? TheParticleSystemManager->createParticleSystemOf( tmp, obj ) : NULL;
 	}
 
-	/// a one-off system placed in the world
-	void spawn( const char *name, const Coord3D &pos )
+	/// a one-off system placed in the world by obj, by nobody for NULL
+	void spawn( const Object *obj, const char *name, const Coord3D &pos )
 	{
-		ParticleSystem *sys = create( name );
+		ParticleSystem *sys = create( name, obj );
 		if( sys )
 		{
 			sys->setPosition( &pos );
@@ -102,7 +103,7 @@ namespace
 		if( id != INVALID_PARTICLE_SYSTEM_ID && TheParticleSystemManager->findParticleSystem( id ) )
 			return;
 		id = INVALID_PARTICLE_SYSTEM_ID;
-		ParticleSystem *sys = create( name );
+		ParticleSystem *sys = create( name, draw->getObject() );
 		if( sys == NULL )
 			return;
 		sys->setPosition( &local );
@@ -263,7 +264,7 @@ namespace
 		{
 			Coord3D behind = toWorld( obj, local( -r, 0.0f, 0.0f ) );
 			behind.z = surface + 0.5f;
-			spawn( "ReforgedJetSprayWater", behind );
+			spawn( obj, "ReforgedJetSprayWater", behind );
 		}
 
 		// the runway: tyre smoke on touchdown, the tarmac's dust blown back on the takeoff roll
@@ -272,14 +273,14 @@ namespace
 			if( !s.touchedDown && s.airborneAt != 0 && now - s.airborneAt < LOGICFRAMES_PER_SECOND && speed > 30.0f )
 			{
 				s.touchedDown = TRUE;
-				spawn( "ReforgedTyreSmoke", toWorld( obj, local( -0.2f * r, 0.15f * r, -1.0f ) ) );
-				spawn( "ReforgedTyreSmoke", toWorld( obj, local( -0.2f * r, -0.15f * r, -1.0f ) ) );
+				spawn( obj, "ReforgedTyreSmoke", toWorld( obj, local( -0.2f * r, 0.15f * r, -1.0f ) ) );
+				spawn( obj, "ReforgedTyreSmoke", toWorld( obj, local( -0.2f * r, -0.15f * r, -1.0f ) ) );
 			}
 			if( speed > ROLL_MIN_SPEED && accel > 0.0f && ( now & 1 ) == 0 )
 			{
 				Coord3D behind = toWorld( obj, local( -1.2f * r, 0.0f, 0.0f ) );
 				behind.z = surface + 0.5f;
-				spawn( byGround( name, sizeof( name ), "ReforgedRunwayBlast", behind.x, behind.y, FALSE ), behind );
+				spawn( obj, byGround( name, sizeof( name ), "ReforgedRunwayBlast", behind.x, behind.y, FALSE ), behind );
 			}
 		}
 
@@ -298,7 +299,7 @@ namespace
 			{
 				hold( s.fall, "ReforgedJetFallSmoke", draw, s.tip[ 0 ] );
 				if( now % 10 == 0 )
-					spawn( "ReforgedJetFallDebris", *pos );
+					spawn( obj, "ReforgedJetFallDebris", *pos );
 			}
 			else if( !s.scorched )
 			{
@@ -343,14 +344,14 @@ namespace
 		under.z = surface + 1.0f;
 		char name[ 64 ];
 		byGround( name, sizeof( name ), "ReforgedRotorWash", pos->x, pos->y, water );
-		spawn( name, under );
+		spawn( obj, name, under );
 		// over water, a ring of condensation off the rotor tips at the rotor's height, apart from the
 		// spray on the water below it
 		if( water && now % 4 == 0 )
 		{
 			Coord3D rotor = *pos;
 			rotor.z += 0.8f * obj->getGeometryInfo().getMaxHeightAbovePosition();
-			spawn( "ReforgedRotorTipRing", rotor );
+			spawn( obj, "ReforgedRotorTipRing", rotor );
 		}
 	}
 
@@ -412,10 +413,10 @@ void AircraftEffects_plough( const Coord3D &position, Real radius )
 		beside.x += GameClientRandomValueReal( -DUST_SPREAD, DUST_SPREAD ) * radius;
 		beside.y += GameClientRandomValueReal( -DUST_SPREAD, DUST_SPREAD ) * radius;
 		beside.z += 1.0f;
-		spawn( name, beside );
+		spawn( NULL, name, beside );
 	}
 	if( now % DEBRIS_FRAMES == 0 )
-		spawn( "ReforgedJetFallDebris", position );
+		spawn( NULL, "ReforgedJetFallDebris", position );
 	if( now % FURROW_FRAMES == 0 )
 		TheGameClient->addScorch( &position, radius * FURROW, SCORCH_1 );
 }

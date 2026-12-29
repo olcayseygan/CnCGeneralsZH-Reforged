@@ -69,11 +69,15 @@ public:
 
 	virtual void setModelName(AsciiString name, Color color, ShadowType t);
 	virtual void setAnimNames(AsciiString initial, AsciiString flying, AsciiString final, const FXList* finalFX);
+	virtual void setProp(const AsciiString& name, Color color, Int skin, const std::vector<AsciiString>& hiddenParts);
+	virtual void bendBone(const AsciiString& bone, const Matrix3D& by);
 
 	virtual DebrisDrawInterface* getDebrisDrawInterface() { return this; }
 	virtual const DebrisDrawInterface* getDebrisDrawInterface() const { return this; }
 
 private:
+
+	void setPaintedModel(const AsciiString& name, Color color, ShadowType t, Int skin);
 
 	enum AnimStateType
 	{

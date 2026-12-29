@@ -44,6 +44,7 @@
 #include "Common/Xfer.h"
 #include "GameClient/ControlBar.h"
 #include "GameClient/Drawable.h"
+#include "GameClient/FXList.h"
 #include "GameClient/InGameUI.h"
 #include "GameClient/ParticleSys.h"
 #include "GameClient/TankSkin.h"
@@ -506,6 +507,8 @@ void ActiveBody::attemptDamage( DamageInfo *damageInfo )
 
 					// Convert it to the neutral team so it renders gray giving visual representation that it is unmanned.
 					obj->setTeam( ThePlayerList->getNeutralPlayer()->getDefaultTeam() );
+					if (damager)
+						FXList::doMoment( SkinMoment::PILOT_KILLED, damager, obj );
 				}
 
 				//We don't care which team sniped the vehicle... we use this information to flag whether or not
@@ -600,6 +603,8 @@ void ActiveBody::attemptDamage( DamageInfo *damageInfo )
 		if( wasSubdued != nowSubdued )
 		{
 			onSubdualChange(nowSubdued);
+			if( damager && nowSubdued )
+				FXList::doMoment( obj->isKindOf( KINDOF_PROJECTILE ) ? SkinMoment::JAMMED : SkinMoment::STOPPED, damager, obj );
 		}
 
 		getObject()->notifySubdualDamage(amount);
@@ -1245,8 +1250,7 @@ void ActiveBody::createParticleSystems( const AsciiString &boneBaseName,
 											 ("ActiveBody::createParticleSystems, Unable to select particle system index\n") );
 
 		// create particle system here
-		const Int skin = us->isKindOf( KINDOF_STRUCTURE ) ? TankSkin_forBuilding( TankSkin_ofOwner( us ), systemTemplate->getName() ) : 0;
-		ParticleSystem *particleSystem = TheParticleSystemManager->createWornParticleSystem( systemTemplate, skin );
+		ParticleSystem *particleSystem = TheParticleSystemManager->createParticleSystemOf( systemTemplate, us );
 		if( particleSystem )
 		{
 

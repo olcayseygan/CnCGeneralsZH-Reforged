@@ -34,6 +34,7 @@
 #include "Common/ThingFactory.h"
 #include "Common/ThingTemplate.h"
 #include "GameClient/Drawable.h"
+#include "GameClient/FXList.h"
 #include "GameClient/InGameUI.h"
 #include "GameClient/GameText.h"
 #include "GameLogic/ExperienceTracker.h"
@@ -585,6 +586,7 @@ StateReturnType HackInternetState::update()
 
 
 					TheInGameUI->addMoneyText( (Int)amount, &pos, owner->getControllingPlayer() );
+					FXList::doMoment( SkinMoment::EARNED, owner );
 				}
 
 				AudioEventRTS sound = *(owner->getTemplate()->getPerUnitSound( "UnitCashPing" ));

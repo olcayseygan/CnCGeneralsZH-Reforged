@@ -44,7 +44,6 @@
 #include "GameLogic/Object.h"
 #include "GameLogic/ObjectCreationList.h"
 #include "GameClient/Drawable.h"
-#include "GameClient/TankSkin.h"
 #include "GameLogic/Module/BoneFXUpdate.h"
 #include "GameLogic/Module/BoneFXDamage.h"
 
@@ -411,7 +410,7 @@ void BoneFXUpdate::doFXListAtBone(const FXList *fxList, const Coord3D *bonePosit
 	building->convertBonePosToWorldPos(bonePosition, NULL, &newPos, NULL);
 
 	// execute the fx list at the calculated bone position.
-	FXList::doFXPos(fxList, &newPos, NULL);
+	FXList::doFXPosFor(fxList, building, &newPos);
 }
 
 //-------------------------------------------------------------------------------------------------
@@ -455,10 +454,7 @@ void BoneFXUpdate::doParticleSystemAtBone(const ParticleSystemTemplate *particle
 
 	Object *building = getObject();
 
-	const Int abilitySkin = !particleSystemTemplate ? 0 : building->isKindOf(KINDOF_STRUCTURE)
-		? TankSkin_forBuilding(TankSkin_ofOwner(building), particleSystemTemplate->getName())
-		: TankSkin_forParticles(TankSkin_ofOwner(building), particleSystemTemplate->getName());
-	ParticleSystem *psys = TheParticleSystemManager->createWornParticleSystem(particleSystemTemplate, abilitySkin);
+	ParticleSystem *psys = TheParticleSystemManager->createParticleSystemOf(particleSystemTemplate, building);
 	if (psys != NULL)
 	{
 		// The dead ones are dropped when the game is saved, outside the tick: logic may not ask the client

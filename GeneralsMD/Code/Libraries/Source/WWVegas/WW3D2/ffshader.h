@@ -246,7 +246,9 @@ enum
 	DRAW_EFFECT_DISSOLVE_CLIP = 7,	///< the same object's adding or multiplying draws: eaten by the same front, no ember
 	DRAW_EFFECT_CAPTURE = 8,	///< a building being taken: the captor's colour on its skin (captureshader.h)
 	DRAW_EFFECT_WRECK = 9,		///< a hulk drawn from its machine's own model: ash, scorch and soot on the paint, and the burn-away
-	DRAW_EFFECT_COUNT = 10
+	DRAW_EFFECT_SKIN = 10,		///< what an effect skin lays over the whole of its unit or building (skinshader.h)
+	DRAW_EFFECT_SKIN_LIGHT = 11,	///< the same object's adding draws: they go out by as much of the paint as the look takes away
+	DRAW_EFFECT_COUNT = 12
 };
 
 // Tree tags share the mesh queue with pixel effects but select a vertex

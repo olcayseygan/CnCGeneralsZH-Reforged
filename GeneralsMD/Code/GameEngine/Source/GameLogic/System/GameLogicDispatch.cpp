@@ -196,6 +196,7 @@ static Object *pickRepairBuilder( Player *player, const Object *target )
 #include "GameClient/ControlBar.h"
 #include "GameClient/Drawable.h"
 #include "GameClient/Eva.h"
+#include "GameClient/FXList.h"
 #include "GameClient/GameConsole.h"
 #include "GameClient/GameText.h"
 #include "GameClient/GameWindowTransitions.h"
@@ -2821,6 +2822,7 @@ void GameLogic::logicMessageDispatcher( GameMessage *msg, AIGroup *orderedGroup 
 					aSound.setPlayerIndex(thisPlayer->getPlayerIndex());
 					aSound.setPosition(&pos);
 					TheAudio->addAudioEvent(&aSound);
+					FXList::doSignal(thisPlayer->getPlayerIndex(), pos);
 
 					// beacons are a rare event; play a nifty radar event thingie
 					TheRadar->createEvent( object->getPosition(), RADAR_EVENT_INFORMATION );
@@ -2906,6 +2908,7 @@ void GameLogic::logicMessageDispatcher( GameMessage *msg, AIGroup *orderedGroup 
 			const ObjectID target = msg->getArgumentCount() > 2 ? msg->getArgument( 2 )->objectID : INVALID_ID;
 			TheInGameUI->addSignalMark( (SignalKind)kind, pos, origin, target, clientPlayerColor( thisPlayer ),
 				getFrame() + (UnsignedInt)( LOGICFRAMES_PER_SECOND * SIGNAL_SECONDS ) );
+			FXList::doSignal( senderIndex, pos );
 
 			// The event is what the spacebar jumps to; the mark draws itself.  Never RADAR_EVENT_UNDER_ATTACK:
 			// Radar::tryEvent refuses a real attack warning within ten seconds of one of those.

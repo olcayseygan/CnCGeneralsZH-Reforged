@@ -337,6 +337,72 @@ inline bool trackPose( const Collapse &c, unsigned fragment, float frame, float 
 	return true;
 }
 
+/** A skin's fall: the structure as a row of slabs across its longer side that go over one after another, each
+	onto the next.  Model space. */
+struct Dominoes
+{
+	int along;						///< 0 or 1, the axis of the row
+	float way;						///< 1 or -1, the end of it they go over toward
+	float low, width;			///< where the row begins, and one slab's share of it
+	int count;
+	float lean;						///< how far over a slab comes to lie on the next one, radians
+};
+const float DOMINO_FALLS = 0.8f;		// seconds a slab takes to go over
+const float DOMINO_NEXT = 0.17f;		// seconds after it that the next one goes
+
+inline Dominoes rowOf( const Asset &a, float way )
+{
+	const float SLAB_WIDTH = 14.0f, STEEPEST = 0.9f;
+	const int FEWEST = 3, MOST = 8;
+	Dominoes row;
+	row.along = a.boxMax[1] - a.boxMin[1] > a.boxMax[0] - a.boxMin[0] ? 1 : 0;
+	row.way = way < 0.0f ? -1.0f : 1.0f;
+	row.low = a.boxMin[row.along];
+	const float length = a.boxMax[row.along] - row.low;
+	row.count = std::min( std::max( (int)( length / SLAB_WIDTH ), FEWEST ), MOST );
+	row.width = length / (float)row.count;
+	row.lean = acosf( std::min( STEEPEST, row.width / std::max( a.boxMax[2], row.width ) ) );
+	return row;
+}
+
+/// Which slab a point is in, counted in the order they go.
+inline int dominoAt( const Dominoes &row, const float at[3] )
+{
+	const int slab = std::min( std::max( (int)( ( at[row.along] - row.low ) / row.width ), 0 ), row.count - 1 );
+	return row.way > 0.0f ? slab : row.count - 1 - slab;
+}
+
+/// The seconds after the first one starts that this slab has come down.
+inline float dominoDown( int domino ) { return (float)domino * DOMINO_NEXT + DOMINO_FALLS; }
+
+/// Where a point of that slab is by then, turned about the foot of the side it goes over; returns how far over, radians.
+inline float dominoPose( const Dominoes &row, int domino, const float at[3], float seconds, float out[3] )
+{
+	const float share = std::min( std::max( 1.0f - ( dominoDown( domino ) - seconds ) / DOMINO_FALLS, 0.0f ), 1.0f );
+	const float over = row.lean * share * share;
+	const int slab = row.way > 0.0f ? domino : row.count - 1 - domino;
+	const float foot = row.low + row.width * (float)( row.way > 0.0f ? slab + 1 : slab );
+	const float ahead = ( at[row.along] - foot ) * row.way;
+	memcpy( out, at, 3 * sizeof( float ) );
+	out[row.along] = foot + row.way * ( ahead * cosf( over ) + at[2] * sinf( over ) );
+	out[2] = at[2] * cosf( over ) - ahead * sinf( over );
+	return over;
+}
+
+/** A skin's fall into itself, before it is thrown out again: where a point is once share of that has gone, 0 to 1,
+	drawn slowly and then ever faster to the middle and wound round it; returns how far round, radians. */
+inline float pulledIn( const float at[3], float middleHeight, float share, float out[3] )
+{
+	const float PULL = 0.62f, WOUND = 0.9f;
+	const float gone = std::min( std::max( share, 0.0f ), 1.0f );
+	const float left = 1.0f - PULL * gone * gone * gone;
+	const float round = WOUND * gone * gone;
+	out[0] = left * ( at[0] * cosf( round ) - at[1] * sinf( round ) );
+	out[1] = left * ( at[0] * sinf( round ) + at[1] * cosf( round ) );
+	out[2] = middleHeight + left * ( at[2] - middleHeight );
+	return round;
+}
+
 /// A box in the world, as a piece of the ruin lies.
 struct Box { float low[3], high[3]; };
 

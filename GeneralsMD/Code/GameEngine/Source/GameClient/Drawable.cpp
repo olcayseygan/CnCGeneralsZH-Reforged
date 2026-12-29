@@ -108,6 +108,7 @@
 #include "GameClient/LanguageFilter.h"
 #include "GameClient/Mouse.h"
 #include "GameClient/Shadow.h"
+#include "GameClient/TankSkin.h"
 #include "GameClient/GameText.h"
 #include "GameLogic/DayNightCycle.h"
 
@@ -1261,6 +1262,8 @@ Drawable::Drawable( const ThingTemplate *thingTemplate, DrawableStatus statusBit
 	m_objectForDraw.outage = FALSE;
 	m_objectForDraw.playerIndex = 0;
 	m_objectForDraw.skinPlayerIndex = -1;
+	m_objectForDraw.doing = TankSkinWhen::NOTHING;
+	m_objectForDraw.heightAboveTerrain = 0.0f;
 	m_objectForDraw.playerColor = 0;
 	m_objectForDraw.safeOcclusionFrame = 0;
 	m_objectForDraw.layer = LAYER_GROUND;
@@ -2611,10 +2614,19 @@ void Drawable::applyPhysicsXform(Matrix3D* mtx)
 		}
 		mtx->Translate(0.0f, 0.0f, info.m_totalZ);
 		mtx->Rotate_Y( info.m_totalPitch );
-		mtx->Rotate_X( -info.m_totalRoll );
+		mtx->Rotate_X( -info.m_totalRoll - m_rocking.rolledAt( TheGameLogic->getFrame() ) );
 		mtx->Rotate_Z( info.m_totalYaw );
 
 	}
+}
+
+//-------------------------------------------------------------------------------------------------
+Real Drawable::Rocking::rolledAt( UnsignedInt frame ) const
+{
+	if( frame < startFrame || frame >= startFrame + frames )
+		return 0.0f;
+	const Real done = (Real)( frame - startFrame ) / frames;
+	return angle * (Real)( sin( PI * done ) * sin( 2.0f * PI * times * done ) );
 }
 
 //-------------------------------------------------------------------------------------------------
@@ -6673,6 +6685,15 @@ void Drawable::drawVeterancy( const IRegion2D *healthBarRegion )
 	Real vetBoxWidth  = image->getImageWidth()*objScale;
 	Real vetBoxHeight = image->getImageHeight()*objScale;
 
+	const Bool isBurning = level == LEVEL_HEROIC && TankSkin_wearsScreen( TankSkin_ofPlayer( TankSkin_seenPlayerIndex( obj ) ), SKIN_SCREEN_BURNING_STAR );
+	const auto drawStar = [ & ]( Int left, Int top, Int right, Int bottom )
+	{
+		const IRegion2D star = { { left, top }, { right, bottom } };
+		if( isBurning )
+			SkinScreen_drawStarFire( star, SkinScreen_clock(), obj->getID() );
+		TheDisplay->drawImage( image, left, top, right, bottom );
+	};
+
 	//
 	// With a bar, the chevrons stand just past its right end, centred on it. EA hung them from the
 	// bar's middle over its right end, which sat on the old ammo strip: an amber chevron on the
@@ -6715,7 +6736,7 @@ void Drawable::drawVeterancy( const IRegion2D *healthBarRegion )
 			if( m_iconInfo && m_iconInfo->m_icon[ ICON_DISABLED ] )
 				y -= m_iconInfo->m_icon[ ICON_DISABLED ]->getCurrentFrameHeight();
 		}
-		TheDisplay->drawImage( image, x, y, x + w, y + h );
+		drawStar( x, y, x + w, y + h );
 		return;
 	}
 
@@ -6737,7 +6758,7 @@ void Drawable::drawVeterancy( const IRegion2D *healthBarRegion )
 	screenCenter.x += healthBoxWidth * scale * 0.5f;
 
 	// draw the image
-	TheDisplay->drawImage(image, screenCenter.x + 1, screenCenter.y + 1, screenCenter.x + 1 + vetBoxWidth, screenCenter.y + 1 + vetBoxHeight);
+	drawStar( screenCenter.x + 1, screenCenter.y + 1, screenCenter.x + 1 + vetBoxWidth, screenCenter.y + 1 + vetBoxHeight );
 
 }  // end drawVeterancy
 

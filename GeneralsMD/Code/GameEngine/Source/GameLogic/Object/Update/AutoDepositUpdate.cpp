@@ -65,6 +65,7 @@
 #include "GameLogic/Module/AutoDepositUpdate.h"
 #include "GameLogic/Module/AIUpdate.h"
 #include "GameLogic/Object.h"
+#include "GameClient/FXList.h"
 #include "GameClient/InGameUI.h"
 #include "GameClient/Color.h"
 #include "GameClient/GameText.h"
@@ -198,6 +199,7 @@ UpdateSleepTime AutoDepositUpdate::update( void )
       
       
 			  TheInGameUI->addMoneyText( moneyAmount, &pos, owner->getControllingPlayer() );
+			  FXList::doMoment( SkinMoment::EARNED, getObject() );
       }
 		}
 	}

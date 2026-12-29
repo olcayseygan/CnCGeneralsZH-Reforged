@@ -9,6 +9,7 @@
 #include "W3DDevice/GameClient/GrassDetail.h"
 #include "W3DDevice/GameClient/GrassArt.h"
 #include "W3DDevice/GameClient/ShrubArt.h"
+#include "W3DDevice/GameClient/TextRing.h"
 
 #include <math.h>
 #include <algorithm>
@@ -121,6 +122,36 @@ TEST(a_tree_sways_under_a_passing_aircraft_and_stands_still_again)
 	}
 	CHECK(!moving);
 	CHECK_NEAR(sway.x, x, 0.001f);
+
+	// a blast's wind leans it further than any aircraft, and it comes to rest there too
+	AirSway blown;
+	const float BLAST = 2*MOST_AIR_LEAN;
+	for (int tick = 0; tick < 300; ++tick)
+	{
+		blown.blow(BLAST, 0);
+		moving = blown.step(TICK);
+	}
+	CHECK(!moving);
+	CHECK_NEAR(blown.x, BLAST, 0.001f);
+}
+
+/// A name bent into a ring begins at the top and goes clockwise, its letters' tops outwards, and leaves the middle empty.
+TEST(a_ring_of_text_reads_clockwise_from_the_top)
+{
+	const int WIDE = 400, TALL = 60, SIDE = 256, HALF = SIDE/2;
+	std::vector<unsigned char> strip(WIDE*TALL, 0), ring(SIDE*SIDE);
+	for (int row = 0; row < TALL/2; ++row)		// only the upper half of the first half of the words
+		for (int column = 0; column < WIDE/2; ++column)
+			strip[row*WIDE + column] = 255;
+	TextRing::bend(strip.data(), WIDE, TALL, SIDE, ring.data());
+	const int nearTop = (int)(HALF*(1 - (TextRing::OUTER*3 + TextRing::INNER)/4)), nearFeet = (int)(HALF*(1 - (TextRing::OUTER + TextRing::INNER*3)/4));
+	const int ASIDE = 6;
+	CHECK_EQ((int)ring[nearTop*SIDE + HALF + ASIDE], 255);
+	CHECK_EQ((int)ring[nearTop*SIDE + HALF - ASIDE], 0);
+	CHECK_EQ((int)ring[nearFeet*SIDE + HALF + ASIDE], 0);
+	CHECK_EQ((int)ring[HALF*SIDE + HALF], 0);
+	CHECK(TextRing::timesRound(WIDE, TALL, SIDE) > TextRing::timesRound(2*WIDE, TALL, SIDE));
+	CHECK_EQ(TextRing::timesRound(100*WIDE, TALL, SIDE), 1);
 }
 
 TEST(foliage_class_density_follows_the_name_only_for_region_sets)

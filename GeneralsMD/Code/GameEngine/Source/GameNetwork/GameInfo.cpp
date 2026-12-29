@@ -2018,11 +2018,11 @@ void GameInfoSeatUnitsFromCommandLine( GameInfo *game )
 	}
 }
 
-Bool ApplySkinRequest( GameInfo *game, GameSlot *slot, UnsignedInt64 skins )
+Bool ApplySkinRequest( GameInfo *game, GameSlot *slot, const SkinLoadout &skins )
 {
 	if (skins == slot->getSkins() || !slot->isHuman())
 		return FALSE;
-	const UnsignedInt64 was = slot->getSkins();
+	const SkinLoadout was = slot->getSkins();
 	slot->setSkins(skins);
 	if (GameInfoToAsciiString(game).isEmpty())
 		slot->setSkins(was);

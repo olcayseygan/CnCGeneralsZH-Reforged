@@ -22,6 +22,7 @@
 #include "dx11layout.h"
 #include "dx11resource.h"
 #include "selflit.h"
+#include "skinshader.h"
 
 #include <d3dcommon.h>
 #include <condition_variable>
@@ -2106,15 +2107,15 @@ void DX11BackendClass::Set_Hemi_Ambient(bool hemi)
 	}
 }
 
-/** An opaque fixed-function draw into the scene's own target, under no look but a capture's, whose
-		building keeps its own flag lit until the plates reach it: blended, the
+/** An opaque fixed-function draw into the scene's own target, under no look but a capture's or a skin's,
+		whose building keeps its own flag lit until the plates or the paint reach it: blended, the
 		stripe would add light behind a fading or cloaked body, and a mirror, a portrait or the sun's
 		map has no bloom to feed.  Like Additive_Glow it wants the half float scene (a gain off one)
 		and not Classic, whose picture is -d3d9's (SoftParticlesAllowed carries that setting). */
 bool DX11BackendClass::Takes_Paint_Glow() const
 {
 	const unsigned effect = Draw_Effect();
-	return (effect == DRAW_EFFECT_NONE || effect == DRAW_EFFECT_CAPTURE)
+	return (effect == DRAW_EFFECT_NONE || effect == DRAW_EFFECT_CAPTURE || effect == DRAW_EFFECT_SKIN)
 		&& AdditiveGain != 1.0f && SoftParticlesAllowed
 		&& !ShadowMapBound && CurrentTarget == NULL
 		&& VertexProgram == ENGINE_SHADER_NONE && PixelProgram == ENGINE_SHADER_NONE
@@ -2328,7 +2329,8 @@ void DX11BackendClass::Resume_Scene()
 /** Which look the current draw takes.  Only the scene's own world draws, and in the sun's map only
 		the cloak's thinned shadow: not a mirror or a filter target, not a screen space quad and not a transcribed program.  A draw
 		adding light (ONE as either factor) takes the outage alone, which puts a building's glow cards
-		out with it; dressed in arcs or a rim, the card's whole quad would show.  A multiplying pass
+		out with it, and a skin's look in the half that only takes light away; dressed in arcs or a rim,
+		the card's whole quad would show.  A multiplying pass
 		takes none.  The cloak needs the scene's copy, and without one the object keeps its plain
 		translucency. */
 unsigned DX11BackendClass::Draw_Effect() const
@@ -2359,6 +2361,9 @@ unsigned DX11BackendClass::Draw_Effect() const
 			return DRAW_EFFECT_NONE;
 		}
 		if (source == D3DBLEND_ONE || destination == D3DBLEND_ONE) {
+			if (DrawEffect == DRAW_EFFECT_SKIN) {
+				return DRAW_EFFECT_SKIN_LIGHT;
+			}
 			return (DrawEffect == DRAW_EFFECT_OUTAGE) ? DRAW_EFFECT_OUTAGE : DRAW_EFFECT_NONE;
 		}
 	}
@@ -4319,10 +4324,13 @@ bool DX11BackendClass::Draws_Instanced() const
 
 /** An object drawn plain for the half second its look compiles is better than one gone from the picture,
 		and so is a lit window: at the first dusk every night sheet asks for a new program at once.
-		A draw wearing neither has nothing to leave out, and waits as before. */
+		A draw wearing neither has nothing to leave out, and waits as before, and so does a building
+		whose look alone says that most of it does not stand yet. */
 bool DX11BackendClass::Resolve_Without_Effect(Pipeline & pipeline)
 {
-	if (Draw_Effect() == DRAW_EFFECT_NONE && !Self_Lit() && Paint() == 0) {
+	const unsigned effect = Draw_Effect();
+	if ((effect == DRAW_EFFECT_NONE && !Self_Lit() && Paint() == 0)
+		|| (effect == DRAW_EFFECT_SKIN && SkinShader_Hides_Body(DrawEffectNumbers))) {
 		++DrawsWaitedForProgram;
 		return false;
 	}

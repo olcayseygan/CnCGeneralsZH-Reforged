@@ -193,7 +193,7 @@ void W3DTruckDraw::createEmitters( void )
 			sysTemplate = TheParticleSystemManager->findTemplate(getW3DTruckDrawModuleData()->m_dustEffectName);
 			if (sysTemplate)
 			{
-				m_dustEffect = TheParticleSystemManager->createParticleSystem( sysTemplate );
+				m_dustEffect = TheParticleSystemManager->createWornParticleSystem( sysTemplate, particleSkin( sysTemplate ) );
 				m_dustEffect->attachToObject(getDrawable()->getObject());
 				// important: mark it as do-not-save, since we'll just re-create it when we reload.
 				m_dustEffect->setSaveable(FALSE);
@@ -209,7 +209,7 @@ void W3DTruckDraw::createEmitters( void )
 			sysTemplate = TheParticleSystemManager->findTemplate(getW3DTruckDrawModuleData()->m_dirtEffectName);
 			if (sysTemplate)
 			{
-				m_dirtEffect = TheParticleSystemManager->createParticleSystem( sysTemplate );
+				m_dirtEffect = TheParticleSystemManager->createWornParticleSystem( sysTemplate, particleSkin( sysTemplate ) );
 				m_dirtEffect->attachToObject(getDrawable()->getObject());
 				// important: mark it as do-not-save, since we'll just re-create it when we reload.
 				m_dirtEffect->setSaveable(FALSE);
@@ -224,7 +224,7 @@ void W3DTruckDraw::createEmitters( void )
 			sysTemplate = TheParticleSystemManager->findTemplate(getW3DTruckDrawModuleData()->m_powerslideEffectName);
 			if (sysTemplate)
 			{
-				m_powerslideEffect = TheParticleSystemManager->createParticleSystem( sysTemplate );
+				m_powerslideEffect = TheParticleSystemManager->createWornParticleSystem( sysTemplate, particleSkin( sysTemplate ) );
 				m_powerslideEffect->attachToObject(getDrawable()->getObject());
 				// important: mark it as do-not-save, since we'll just re-create it when we reload.
 				m_powerslideEffect->setSaveable(FALSE);

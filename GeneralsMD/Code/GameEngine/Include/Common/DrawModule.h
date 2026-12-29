@@ -162,6 +162,10 @@ class DebrisDrawInterface
 public:
 	virtual void setModelName(AsciiString name, Color color, ShadowType t) = 0;
 	virtual void setAnimNames(AsciiString initial, AsciiString flying, AsciiString final, const FXList* finalFX) = 0;
+	/// a skin's model (SkinProp.h) in that paint, without the parts of those names
+	virtual void setProp(const AsciiString& name, Color color, Int skin, const std::vector<AsciiString>& hiddenParts) = 0;
+	/// moves a bone of it, with what hangs there, from where it rests
+	virtual void bendBone(const AsciiString& bone, const Matrix3D& by) = 0;
 };
 
 //-------------------------------------------------------------------------------------------------

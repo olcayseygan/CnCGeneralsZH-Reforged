@@ -404,7 +404,7 @@ struct BoardCard
 	Bool zebra;
 	AsciiString vehicle;			///< his general's signature vehicle, for a player without a unit of his own
 	AsciiString unit;					///< his own unit on the showcase, empty without one
-	UnsignedInt64 skins;			///< the SkinLoadout it wears there
+	SkinLoadout skins;				///< what it wears there
 };
 
 /// a name plate under a unit's feet on the showcase, on the 1080 board from its feet

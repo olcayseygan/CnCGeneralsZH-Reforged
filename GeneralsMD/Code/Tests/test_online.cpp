@@ -1318,8 +1318,8 @@ TEST(online_adapter_quick_match)
 		CHECK_EQ( r[2].qmStatus.side[0], -25 );
 		CHECK_EQ( r[2].qmStatus.color[1], -1 );
 		CHECK_EQ( r[2].qmStatus.nat[0], 1 );
-		CHECK( r[2].qmStatus.skins[0] == ( ( (SkinLoadout)1 << 1 ) | ( (SkinLoadout)1 << 3 ) ) );		// each seat as its account wears them
-		CHECK( r[2].qmStatus.skins[1] == 0 );
+		CHECK( r[2].qmSkins[0] == ( ( (SkinLoadout)1 << 1 ) | ( (SkinLoadout)1 << 3 ) ) );		// each seat as its account wears them
+		CHECK( r[2].qmSkins[1] == 0 );
 	}
 	CHECK_STR( OnlineSession::get().matchId.c_str(), "q1" );
 }
@@ -1637,9 +1637,9 @@ TEST(online_adapter_skins_owned_saved_and_refused)
 	OnlineSaveSkins( two );
 	CHECK( rig.sent.empty() );
 
-	rig.feed( "{\"t\":\"auth.ok\",\"id\":7,\"nick\":\"Tank\",\"token\":\"t\",\"ticket\":\"00112233445566778899aabbccddeeff\",\"skins\":[1],\"owned\":[1,2,3,64]}" );
+	rig.feed( "{\"t\":\"auth.ok\",\"id\":7,\"nick\":\"Tank\",\"token\":\"t\",\"ticket\":\"00112233445566778899aabbccddeeff\",\"skins\":[1],\"owned\":[1,2,3,1024]}" );
 	CHECK_EQ( (int)OnlineGetSkins( owned, error ), (int)ONLINE_SKINS_READY );
-	CHECK( owned == ( one | two | three ) );		// 64 is past any loadout
+	CHECK( owned == ( one | two | three ) );		// 1024 is past any loadout
 	CHECK( TankSkin_localLoadout() == one );
 
 	rig.sent.clear();
@@ -1655,6 +1655,12 @@ TEST(online_adapter_skins_owned_saved_and_refused)
 	CHECK_EQ( (int)OnlineGetSkins( owned, error ), (int)ONLINE_SKINS_READY );
 	CHECK( owned == ( one | two | three | ( (SkinLoadout)1 << 5 ) ) );
 	CHECK( TankSkin_localLoadout() == ( two | three ) );		// the next room's seat
+
+	rig.feed( "{\"t\":\"skins.ok\",\"owned\":[2,148,1000],\"skins\":[2,148]}" );		// past the 63 of v6
+	OnlineGetSkins( owned, error );
+	CHECK( owned == ( two | TankSkin_alone( 148 ) | TankSkin_alone( 1000 ) ) );
+	CHECK( TankSkin_localLoadout() == ( two | TankSkin_alone( 148 ) ) );
+	rig.feed( "{\"t\":\"skins.ok\",\"owned\":[1,2,3,5],\"skins\":[2,3]}" );
 
 	// Default everywhere is an empty list; a refusal keeps the loadout and says why
 	rig.sent.clear();

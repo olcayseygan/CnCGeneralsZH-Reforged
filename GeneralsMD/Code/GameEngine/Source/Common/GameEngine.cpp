@@ -125,6 +125,7 @@
 #include "GameClient/CinemaDirector.h"
 #include "GameClient/Display.h"
 #include "GameClient/FXList.h"
+#include "GameClient/TankSkin.h"		// -wearskins
 #include "GameClient/GameClient.h"
 #include "GameClient/HotKey.h"
 #include "GameClient/Keyboard.h"
@@ -987,6 +988,7 @@ static void startAutoSkirmish( Int numPlayersWanted )
 		{
 			slot.setState( SLOT_PLAYER, localName );
 			slot.setName( localName );
+			slot.setSkins( TankSkin_localLoadout() );		// -wearskins
 		}
 		else if (takeover && (TheGlobalData->m_autoSkirmishTakeoverSlots == 0 || (TheGlobalData->m_autoSkirmishTakeoverSlots & (1u << i)) != 0))
 		{

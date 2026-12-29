@@ -393,6 +393,7 @@ OnlineMessage OnlineHelloLine( UnsignedInt exe, UnsignedInt ini, const char *ver
 	hello.setInt( "names", 1 );		// shown names with their tags, and name.ok; without it every nick is a username
 	hello.setInt( "xp", 1 );			// levels, the battle pass and the profile page
 	hello.setInt( "clan", 1 );
+	hello.setInt( "skinMax", TANK_SKIN_MAX_ID );	// the last skin id this build reads; a seat's ids past it stay on the server
 	// the platform the lobbies mark before our nick; the server relays it as "plat" on our cards, an older one drops it
 	hello.setString( "plat", std::string( 1, NetLocalPlatform() ) );
 	return hello;
@@ -863,7 +864,7 @@ void OnlineSession::matched( const OnlineMessage &m )
 	const std::vector<std::string> skins = m.getStrings( "skins" );		// each seat's "K1.3", as its account wears them
 	for (size_t i = 0; i < nicks.size() && i < (size_t)MAX_SLOTS; ++i)
 	{
-		r.qmStatus.skins[i] = i < skins.size() ? TankSkin_fromSlotField( skins[i].c_str() ) : 0;
+		r.qmSkins[i] = i < skins.size() ? TankSkin_fromSlotField( skins[i].c_str() ) : 0;
 		r.stagingRoomPlayerNames[i] = nicks[i];
 		r.qmStatus.IP[i] = i < v.size() ? (UnsignedInt)v[i] : 0;		// host order, as GameSpy's matchbot sent it
 		r.qmStatus.side[i] = i < sides.size() ? seatSide( sides[i] ) : -1;
@@ -882,7 +883,7 @@ void OnlineSession::noteSkins( const OnlineMessage &m )
 	skinsOwned = TankSkin_setLocalLoadout( wear.c_str() );		// a skin worn is owned, whatever owned[] says
 	for (size_t i = 0; i < owned.size(); ++i)
 		if (owned[i] >= 1 && owned[i] <= TANK_SKIN_MAX_ID)
-			skinsOwned |= (SkinLoadout)1 << owned[i];
+			skinsOwned.set( (size_t)owned[i] );
 	skinsState = ONLINE_SKINS_READY;
 	skinsError.clear();
 }
@@ -2734,18 +2735,18 @@ void OnlineRequestSkins( void )
 	askSkins( m );
 }
 
-void OnlineSaveSkins( UnsignedInt64 wear )
+void OnlineSaveSkins( const SkinLoadout &wear )
 {
 	std::vector<long long> ids;
 	for (Int id = 1; id <= TANK_SKIN_MAX_ID; ++id)
-		if (wear & ((SkinLoadout)1 << id))
+		if (wear[id])
 			ids.push_back( id );
 	OnlineMessage m;
 	m.setString( "t", "skins.set" ).setInts( "skins", ids );
 	askSkins( m );
 }
 
-OnlineSkinsState OnlineGetSkins( UnsignedInt64 &owned, AsciiString &error )
+OnlineSkinsState OnlineGetSkins( SkinLoadout &owned, AsciiString &error )
 {
 	const OnlineSession &s = OnlineSession::get();
 	owned = s.authed ? s.skinsOwned : 0;

@@ -79,6 +79,7 @@
 #include "GameClient/ControlBar.h"
 #include "GameClient/Drawable.h"
 #include "GameClient/Eva.h"
+#include "GameClient/FXList.h"
 #include "GameClient/GameClient.h"
 #include "GameClient/GameText.h"
 #include "GameClient/InGameUI.h"
@@ -1857,6 +1858,8 @@ void Player::preTeamDestroy( const Team *team )
 //-------------------------------------------------------------------------------------------------
 void Player::onStructureCreated( Object *builder, Object *structure )
 {
+	if( structure->testStatus( OBJECT_STATUS_UNDER_CONSTRUCTION ) && !structure->testStatus( OBJECT_STATUS_RECONSTRUCTING ) )
+		FXList::doMoment( SkinMoment::SITED, structure );
 }  // end onStructureCreated
 
 static void logSuperweaponRation( Player *player, const Object *structure );
@@ -2864,6 +2867,7 @@ void Player::doBountyForKill(const Object* killer, const Object* victim)
 		pos.set( killer->getPosition() );
 		pos.z += 10.0f; //add a little z to make it show up above the unit.
 		TheInGameUI->addMoneyText( bounty, &pos, this );
+		FXList::doMoment( SkinMoment::BOUNTY, killer, victim );
 		MatchMessages_note( NOTE_BOUNTY, this, NULL, bounty );
 	}
 }
@@ -4388,6 +4392,18 @@ static void doPowerDisable( Object *obj, void *userData )
 }
 
 //-------------------------------------------------------------------------------------------------
+/// the finished power plant built last, into the const Object * userData points at
+//------------------------------------------------------------------------------------------------
+static void findLatestPlant( Object *obj, void *userData )
+{
+	const Object *&latest = *(const Object **)userData;
+	// one made finished joins its team before it has a place on the map
+	if( obj->isKindOf( KINDOF_FS_POWER ) && obj->areModulesReady() && !obj->testStatus( OBJECT_STATUS_UNDER_CONSTRUCTION )
+			&& ( latest == NULL || obj->getID() > latest->getID() ) )
+		latest = obj;
+}
+
+//-------------------------------------------------------------------------------------------------
 //-------------------------------------------------------------------------------------------------
 void Player::onPowerBrownOutChange( Bool brownOut )
 {
@@ -4397,6 +4413,9 @@ void Player::onPowerBrownOutChange( Bool brownOut )
 	if( TheGameState->isInLoadGame() )
 		return;
 
+	// this is called at every change of the supply, a brown-out before it or not
+	const Bool isPowerBack = !brownOut && m_radarDisabled;
+
 	// Everything that changes due to Player's power supply goes in here.
 	if( brownOut )
 		disableRadar();
@@ -4404,6 +4423,12 @@ void Player::onPowerBrownOutChange( Bool brownOut )
 		enableRadar(); //This doesn't give radar necessarily, it just removes the restriction
 
 	iterateObjects( doPowerDisable, &brownOut );// This function is so cool.
+
+	const Object *plant = NULL;
+	if( isPowerBack )
+		iterateObjects( findLatestPlant, &plant );
+	if( plant )
+		FXList::doMoment( SkinMoment::POWER_BACK, plant );
 }
 
 

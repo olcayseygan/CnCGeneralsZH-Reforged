@@ -26593,6 +26593,10 @@ GUI:UnitSlotFire
 "ВОГОНЬ"
 END
 
+GUI:UnitSlotEffect
+"ЕФЕКТ"
+END
+
 GUI:UnitBuildings
 "Будівлі"
 END

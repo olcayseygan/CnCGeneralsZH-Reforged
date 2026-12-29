@@ -47,6 +47,7 @@
 #include "GameClient/ControlBar.h"
 #include "GameClient/Drawable.h"
 #include "GameClient/Eva.h"
+#include "GameClient/FXList.h"
 #include "GameClient/GameText.h"
 #include "GameClient/InGameUI.h"
 #include "GameClient/ObserverCamera.h"
@@ -999,6 +1000,8 @@ UpdateSleepTime ProductionUpdate::update( void )
 							AudioEventRTS voiceCreate = *newObj->getTemplate()->getVoiceCreated();
 							voiceCreate.setObjectID(newObj->getID());
 							TheAudio->addAudioEvent(&voiceCreate);
+							FXList::doMoment( SkinMoment::PRODUCED, creationBuilding );
+							FXList::doMoment( SkinMoment::ROLLED_OUT, newObj );
 
 							// call the onUnitCreated for the player
 							creationBuilding->getControllingPlayer()->onUnitCreated( creationBuilding, newObj );
@@ -1080,6 +1083,7 @@ UpdateSleepTime ProductionUpdate::update( void )
 
 			// a recording's broadcast hangs the upgrade's flag under the player's card; this only tells the client
 			TheObserverCamera.noteUpgrade( player, upgrade );
+			FXList::doMoment( SkinMoment::UPGRADED, us );
 
 			// print a message to the local player, if it wants one
 			if( us->isLocallyControlled() && !upgrade->getDisplayNameLabel().isEmpty() )

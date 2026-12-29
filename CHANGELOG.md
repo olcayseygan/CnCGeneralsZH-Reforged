@@ -478,6 +478,8 @@ This is drawn and never counted: no unit is slower for it, and an enemy you cann
 
 A winter map had a white floor. Now snow lies on it in drifts the wind has laid, a long climb to the crest and a short drop behind it, thin enough in the hollows for last year's grass to show. A tank presses two furrows through it with the snow thrown up along their edges, a truck leaves its wheels, a soldier a shallow trail, and where an army went through the furrows cross and run into each other. A road is no exception: the tracks go over it and on into the field behind. Falling snow fills them again in about a minute and a half. On a clear day the wind takes three.
 
+Vehicles stood on that ground as clean as in the desert. On a winter map snow now lies on their roofs and decks, and it stays where it is on the machine when it drives off or swings its turret. A fresh wreck is still too hot for more than a dusting and whitens over as it cools, in under half a minute.
+
 It is a picture and nothing else. Nobody is slower in snow, and a tank you cannot see leaves no track you can see. A green meadow with a few patches of snow on it stays a meadow: grey smears used to lie over the grass on Alpine Assault. Options > World > Snow Cover turns it off. It needs Direct3D 11 and is off under Classic Graphics.
 
 ## Random maps you can get lost on
@@ -595,6 +597,8 @@ Rangers, Red Guards, Rebels and Black Lotus all take buildings this way, an oil 
 A tank that died burned away a few seconds later, and a building's ruin lay for twelve seconds before the ground was clean again. Both now lie where they fell for the rest of the match, so the pass where two armies met still looks like it an hour later. Drive a vehicle through a wreck and it burns away; put a building on top of one and it is gone. The pieces an explosion throws off still disappear as they did.
 
 A wreck is a picture and nothing else. Units walk and shoot through it as if the ground were empty, it cannot be clicked, and it tells you nothing about ground you cannot see: a wreck in the fog stands there until you look again, even if somebody has driven through it since. The oldest goes once 150 vehicles or 40 buildings are lying about. Options > World > Wrecks Stay turns it off, each player for himself, and Classic Graphics never has it. It needs Direct3D 11.
+
+What lies there is now the very machine you lost. EA made a second, plainer model of each vehicle for its wreck, so an Overlord turned into something else the moment it died. Now it keeps its own shape, its paint greyed with ash and burnt black in patches. How hard the last blow was decides about the turret: a Tomahawk nearly always tears it off, while a tank worn down by machine guns mostly keeps it, knocked askew on its ring. 33 ground vehicles die this way, with Wrecks Stay on or off. The Battle Bus keeps its old wreck, because soldiers go on fighting from it.
 
 ## Aircraft fall like aircraft
 

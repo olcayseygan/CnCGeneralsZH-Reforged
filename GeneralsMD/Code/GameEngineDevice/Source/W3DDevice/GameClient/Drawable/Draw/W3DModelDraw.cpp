@@ -3286,26 +3286,60 @@ static void stopTracks( RenderObjClass& wreck )
 }
 
 //-------------------------------------------------------------------------------------------------
-/** The shader wreck trial (-wreckshader, off without it): these hulks lie as the whole machine's own
-	* model, short of the parts a wreck has lost, and DRAW_EFFECT_WRECK burns the paint.  Drawing only:
-	* the bones the simulation asks for stay the hulk model's own (setModelState).
-	* ponytail: chosen when the hulk is made, so turning Classic on mid-match leaves the ones lying
-	* unburnt; make them again on that switch if the look ships. */
+/** The Direct3D 11 frame's wrecks: these hulks lie as the whole machine's own model, short of the parts
+	* a wreck has lost, and DRAW_EFFECT_WRECK burns the paint.  Drawing only: the bones the simulation asks
+	* for stay the hulk model's own (setModelState).  A hulk that is not here keeps its model: the Battle
+	* Bus, whose wreck soldiers fight from, and what flies.  A mod's own file by one of these names is read
+	* under the mod's prefix, so it keeps its model too. */
 struct ShaderWreck
 {
 	const char *hulk;
 	const char *machine;
-	const char *turretBone;		///< NULL when its hulk has no turret to keep: the Quad Cannon's three gun mounts all lie in one model
-	const char *turretPieces[2];
+	const char *turretBone;				///< NULL when no blow leaves the turret on: EA's hulk has none, or the machine has three gun mounts in one model
+	const char *keptPieces[2];		///< what the death throws that is still on the wreck when the turret is, or always without a turretBone
+	const char *lostParts[4];			///< by how their names begin, beside PARTS_A_WRECK_LOSES
 };
 static const ShaderWreck SHADER_WRECKS[] =
 {
-	{ "UVQuadCann_D1", "UVQuadCann", NULL, { NULL, NULL } },
+	// a crushed tank of any side leaves the Crusader's hulk; what crushes it takes the turret off for certain
+	{ "AVLeopard_D1", "AVLeopard", "TURRET", { "AVLeopard_D2" }, { "BARREL" } },	// its middle is the owner's colour, and without it the muzzle hangs in the air
+	{ "AVLaserTnk_D1", "AVLaserTnk", "TURRET" },
+	{ "AVPaladin_D1", "AVPaladin", "TURRET01", { "AVPaladin_D2", "AVPaladin_D3" }, { "LASER", "DLASER" } },
+	{ "AVAVNGER_D1", "AVAVNGER", "TURRET01", {}, { "LASER", "BARREL" } },
+	{ "AVThundrblt_D1", "AVTHUNDRBLT", NULL, {}, { "PROJECTORGLOW" } },
+	{ "AVHUMMER_D1", "AVHUMMER" },
+	{ "AVAmbulance_D1", "AVAmbulance" },
+	{ "AVTomahawk_D1", "AVTomahawk", NULL, {}, { "MISSILE", "RADAR" } },
+	{ "AVSENTRY_D1", "AVSENTRY", "TURRET01", {}, { "GUARDS" } },
+	{ "avconstdoz_D1", "avconstdoz_a", NULL, {}, { "BUCKET", "ARMS", "ARM_PINS" } },
 	{ "NVBtMstr_D1", "NVBtMstr", "TURRET01", { "NVBtMstr_D2", "NVBtMstr_D3" } },
+	{ "NVOvrlrd_D1", "NVOvrlrd", "TURRET01", { "NVOvrlrd_D3" }, { "RADARDISH" } },
+	{ "NVDragon_D1", "NVDragon", "TURRET", { "NVDragon_D3" } },
+	{ "NVGattTank_D1", "NVGattTank", "TURRET01", { "NVGattTank_D2", "NVGattTank_D3" } },
+	{ "NVBanshee_D1", "NVBANSHEE", "TURRET01", { "NVBanshee_D2" }, { "BLINKING" } },
+	{ "NVInferno_D1", "NVInferno", "TURRET", { "NVInferno_D2" } },
+	{ "NVNukeCn_D1", "NVNukeCn", NULL, {}, { "GUNBARREL", "LIFTERS", "ELEVATIONBARREL" } },
+	{ "NVSSupplyTK_D1", "NVSSUPPLYTK", NULL, {}, { "CARGO" } },
+	{ "NVLOUTPOST_D3", "NVLOUTPOST", NULL, { "NVLOUTPOST_D2" } },		// EA threw the body and left the cab lying
+	{ "NVTCrawler_D1", "NVTCrawler" },
+	{ "NVTClrI_D1", "NVTClrI" },
+	{ "nvconstdoz_D1", "nvconstdoz_a", NULL, {}, { "BUCKET", "ARMS", "DARMS" } },
+	{ "UVLiteTank_D1", "UVLiteTank", "TURRET", {}, { "TURRETEL01", "BARREL02", "MISSLERACK", "WEAPONA" } },
+	{ "UVMarauder_D1", "UVMarauder", "TURRET", { "UVMarauder_D2", "UVMarauder_D4" } },
+	{ "UVTECHJEEP_D1", "UVTechTrck" },
+	{ "UVRadarVan_D1", "UVRadarVan", NULL, {}, { "RADAR", "DRADAR" } },
+	{ "UVRockBug_D1", "UVRockBug" },
+	{ "UVScudLchr_D1", "UVScudLchr", NULL, {}, { "WEAPON" } },
+	{ "UVToxinTrk_D1", "UVToxinTrk", NULL, {}, { "TOXTANKS" } },
+	{ "UVBmbTruk_D1", "UVBMBTRUK", NULL, {}, { "BOMBLOAD02", "BOMBLOAD03", "BOMBLOAD04" } },	// the first of its three loads burns on the bed
+	{ "UVQuadCann_D1", "UVQuadCann", NULL, {}, { "OBJECT", "RADARDISH", "TIRE02" } },
+	{ "CVTank_D1", "CVTank", "TURRET01", { "CVTank_D2", "CVTank_D3" } },
+	{ "CVToxSpplyTk_D1", "CVToxSpplyTk" },
 };
+/// Flashes and lights, the owner's colour, and the parts an upgrade shows: which ones the machine had is not known by now.
 static const char *const PARTS_A_WRECK_LOSES[] =
-	{ "MUZZLE", "OBJECT", "RADARDISH", "HEADLIGHT", "HOUSECOLOR", "FENDL", "TIRE02" };
-static const char *const PARTS_OF_A_TURRET[] = { "TURRET", "DTURRET", "BARREL" };
+	{ "MUZZLE", "TURRETFX", "BARRELFX", "HEADLIGHT", "LIGHT", "HOUSECOLOR", "ARMORUP", "TURRETUP", "BARRELUP" };
+static const char *const PARTS_OF_A_TURRET[] = { "TURRET", "DTURRET", "BARREL", "DBARREL" };
 
 // A tank shell takes about a seventh of a Battlemaster's health and a Tomahawk two fifths: the first
 // tears the turret off four times in ten, the second nearly always, a machine gun one time in six
@@ -3315,9 +3349,17 @@ const Real KEPT_TURRET_MOST_TURN = DEG_TO_RADF( 55.0f );
 const Real KEPT_TURRET_LEAST_TILT = DEG_TO_RADF( 3.0f );
 const Real KEPT_TURRET_MOST_TILT = DEG_TO_RADF( 8.0f );
 
-static bool isShaderWreckTried()
+/// Whether the wrecks and the snow on vehicles are the shader's.  -eawrecks draws EA's, to compare in one build.
+static bool isWreckShaderOn()
 {
-	static const bool isAsked = findEarlyCommandLineOption( L"-wreckshader" ) != NULL;
+	static const bool isRefused = findEarlyCommandLineOption( L"-eawrecks" ) != NULL;
+	return !isRefused && RenderEffects::DissolveAvailable();
+}
+
+/// Off without -shaderbuildings: the derived hurt files have to be in the game's data first, or the soot lands on sheets painted burnt.
+static bool isBuildingShaderTried()
+{
+	static const bool isAsked = findEarlyCommandLineOption( L"-shaderbuildings" ) != NULL;
 	return isAsked && RenderEffects::DissolveAvailable();
 }
 
@@ -3340,34 +3382,37 @@ static TurretFate drawTurretFate( const Drawable::KillingBlow &blow )
 	return fate;
 }
 
-Bool isTurretPieceKept( const Drawable &piece, const AsciiString &modelName )
+Bool isPieceStillOnWreck( const Drawable &piece, const AsciiString &modelName )
 {
-	if( !isShaderWreckTried() )
+	if( !isWreckShaderOn() )
 		return FALSE;
 	for( const ShaderWreck &wreck : SHADER_WRECKS )
 	{
-		for( const char *turretPiece : wreck.turretPieces )
+		for( const char *keptPiece : wreck.keptPieces )
 		{
-			if( turretPiece && modelName.compareNoCase( turretPiece ) == 0 )
-				return !drawTurretFate( piece.getKillingBlow() ).isTornOff;
+			if( keptPiece && modelName.compareNoCase( keptPiece ) == 0 )
+				return wreck.turretBone == NULL || !drawTurretFate( piece.getKillingBlow() ).isTornOff;
 		}
 	}
 	return FALSE;
 }
 
-static const char *findWholeMachine( const AsciiString &hulkModel )
+/// NULL for a model that is no hulk's, or one that keeps its own look.
+static const ShaderWreck *findShaderWreck( const AsciiString &model )
 {
-	if( !isShaderWreckTried() )
+	// asked with every state of everything that is drawn, and only a hulk's name ends in _D and a number
+	const char *mark = strrchr( model.str(), '_' );
+	if( mark == NULL || toupper( (unsigned char)mark[1] ) != 'D' || !isdigit( (unsigned char)mark[2] ) || !isWreckShaderOn() )
 		return NULL;
 	for( const ShaderWreck &wreck : SHADER_WRECKS )
 	{
-		if( hulkModel.compareNoCase( wreck.hulk ) == 0 )
-			return wreck.machine;
+		if( model.compareNoCase( wreck.hulk ) == 0 )
+			return &wreck;
 	}
 	return NULL;
 }
 
-/** The one model trial, behind the same switch: a side's building is drawn from its whole file and from
+/** The one model trial (-shaderbuildings): a side's building is drawn from its whole file and from
 	* one derived file for each way it is hurt.  The snow and the soot are the shader's, and a hurt one's
 	* night is its own hidden panes and lamps.  The name says all of it: the side's letter, a B, the
 	* building, and after the last _ the part (A1) with the state among it, D, E or R for the hurt, N for
@@ -3390,11 +3435,12 @@ static const char *const STATES_WITH_OWN_HURT[] =
 };
 static const char *const LIT_PARTS[] = { "NIGHTGLOW" };
 
+/// A NULL among the prefixes is a place left empty.
 template<size_t COUNT> static bool startsWithAny( const char *name, const char *const (&prefixes)[COUNT] )
 {
 	for( const char *prefix : prefixes )
 	{
-		if( strncasecmp( name, prefix, strlen( prefix ) ) == 0 )
+		if( prefix && strncasecmp( name, prefix, strlen( prefix ) ) == 0 )
 			return true;
 	}
 	return false;
@@ -3429,7 +3475,7 @@ static BuildingState readBuildingState( const char *modelName )
 {
 	BuildingState state;
 	state.snowless = state.drawn = modelName;
-	if( !isShaderWreckTried() || !*modelName || !strchr( SIDE_LETTERS, toupper( (unsigned char)modelName[0] ) )
+	if( !isBuildingShaderTried() || !*modelName || !strchr( SIDE_LETTERS, toupper( (unsigned char)modelName[0] ) )
 		|| toupper( (unsigned char)modelName[1] ) != 'B' || startsWithAny( modelName, STATES_WITH_OWN_SNOW ) )
 		return state;
 	state.takesSnow = true;
@@ -3460,10 +3506,9 @@ static BuildingState readBuildingState( const char *modelName )
 /// The model a state is drawn with, which is the one its skin is looked up for.
 static AsciiString drawnModelName( const AsciiString &stateModel )
 {
-	if( !isShaderWreckTried() )
-		return stateModel;
-	const char *machine = findWholeMachine( stateModel );
-	return AsciiString( machine ? machine : readBuildingState( stateModel.str() ).drawn.c_str() );
+	if( const ShaderWreck *wreck = findShaderWreck( stateModel ) )
+		return AsciiString( wreck->machine );
+	return isBuildingShaderTried() ? AsciiString( readBuildingState( stateModel.str() ).drawn.c_str() ) : stateModel;
 }
 
 /** A state's animation as the drawn model's file has it.  A hurt file brings the day's and the night's,
@@ -3472,7 +3517,7 @@ static HAnimClass *getDrawnAnimHandle( const W3DAnimationInfo &info )
 {
 	const char *name = info.getName().str();
 	const char *dot = strchr( name, '.' );
-	if( dot == NULL || !isShaderWreckTried() )
+	if( dot == NULL || !isBuildingShaderTried() )
 		return info.getAnimHandle();
 	const std::string stateModel( name, dot );
 	const std::string drawn = readBuildingState( stateModel.c_str() ).drawn + '.' + readBuildingState( dot + 1 ).snowless;
@@ -3490,51 +3535,47 @@ static const char *bareModelName( const RenderObjClass &model )
 
 UnsignedInt shaderPaint( const Drawable *draw, const RenderObjClass &model )
 {
-	if( !isShaderWreckTried() )
+	if( !isWreckShaderOn() )
 		return 0;
 	const Bool isSnowy = TheGlobalData->m_weather == WEATHER_SNOWY;
 	if( draw == NULL || draw->isKindOf( KINDOF_STRUCTURE ) )
 	{
+		if( !isBuildingShaderTried() )
+			return 0;
 		const BuildingState building = readBuildingState( bareModelName( model ) );
 		const UnsignedInt soot = building.hurt == 0 ? 0 : (building.hurt == 'D' ? DRAW_PAINT_SOOT : DRAW_PAINT_SOOT_RUIN);
 		return soot | (isSnowy && building.takesSnow ? DRAW_PAINT_SNOW_BUILDING : 0);
 	}
-	const Bool standsInSnow = isSnowy && !draw->isKindOf( KINDOF_AIRCRAFT )
+	const Bool standsInSnow = isSnowy && TheGlobalData->m_snowCover && !draw->isKindOf( KINDOF_AIRCRAFT )
 		&& (draw->isKindOf( KINDOF_VEHICLE ) || draw->isKindOf( KINDOF_HULK ));
 	return standsInSnow ? DRAW_PAINT_SNOW : 0;
 }
 
-Bool isShaderWreck( const Drawable &draw, const RenderObjClass &model )
+Bool isShaderWreck( Drawable &draw, const RenderObjClass &model )
 {
-	if( !isShaderWreckTried() || !draw.isKindOf( KINDOF_HULK ) )
-		return FALSE;
-	for( const ShaderWreck &wreck : SHADER_WRECKS )
-	{
-		if( strcasecmp( bareModelName( model ), wreck.machine ) == 0 )
-			return TRUE;
-	}
-	return FALSE;
+	return draw.getDrawableInfo()->m_wreckModel == &model;
 }
 
 /// Hides what the wreck has lost.  A turret the blow left on it lies turned and tipped on its ring.
-static void hideLostParts( RenderObjClass &wreck, const AsciiString &hulkModel, const Drawable::KillingBlow &blow )
+static void hideLostParts( RenderObjClass &wreck, const ShaderWreck &kind, const Drawable::KillingBlow &blow )
 {
 	const TurretFate fate = drawTurretFate( blow );
-	Int turretBone = 0;
-	for( const ShaderWreck &kind : SHADER_WRECKS )
-	{
-		if( kind.turretBone && !fate.isTornOff && hulkModel.compareNoCase( kind.hulk ) == 0 )
-			turretBone = wreck.Get_Bone_Index( kind.turretBone );
-	}
+	const Int turretBone = kind.turretBone ? wreck.Get_Bone_Index( kind.turretBone ) : 0;
+	const bool isTurretKept = turretBone != 0 && !fate.isTornOff;
+	const auto parentOf = [&wreck]( Int bone ) { return wreck.Get_HTree()->Get_Parent_Index( bone ); };
 	for( Int i = 0; i < wreck.Get_Num_Sub_Objects(); ++i )
 	{
 		RenderObjClass *mesh = wreck.Get_Sub_Object( i );
 		const char *dot = strchr( mesh->Get_Name(), '.' );
-		if( dot && (startsWithAny( dot + 1, PARTS_A_WRECK_LOSES ) || (turretBone == 0 && startsWithAny( dot + 1, PARTS_OF_A_TURRET ))) )
+		const char *part = dot ? dot + 1 : mesh->Get_Name();
+		const Int bone = wreck.Get_Sub_Object_Bone_Index( 0, i );
+		const bool ridesTurret = turretBone != 0 && (bone == turretBone || SubObjectBoneWalk::isBelow( parentOf, turretBone, bone ));
+		if( startsWithAny( part, PARTS_A_WRECK_LOSES ) || startsWithAny( part, kind.lostParts )
+			|| (!isTurretKept && (ridesTurret || startsWithAny( part, PARTS_OF_A_TURRET ))) )
 			mesh->Set_Hidden( TRUE );
 		mesh->Release_Ref();
 	}
-	if( turretBone != 0 )
+	if( isTurretKept )
 	{
 		Matrix3D rest( 1 );
 		rest.Rotate_Z( fate.turn );
@@ -3601,8 +3642,15 @@ void W3DModelDraw::applyConditionStateSubObjects(const ModelConditionInfo& state
 	const std::vector<AsciiString>& putOut = TankSkin_hiddenParts(ownerSkin(getDrawable(), state.m_modelName, TANK_SKIN_ENGINE));
 	for (size_t i = 0; m_renderObject && i < putOut.size(); ++i)
 		hideShowSubObject(m_renderObject, putOut[i].str(), TRUE);
-	if (m_renderObject && findWholeMachine(state.m_modelName))
-		hideLostParts(*m_renderObject, state.m_modelName, getDrawable()->getKillingBlow());
+	DrawableInfo& info = *getDrawable()->getDrawableInfo();
+	const ShaderWreck* wreck = m_renderObject ? findShaderWreck(state.m_modelName) : NULL;
+	if (wreck)
+	{
+		hideLostParts(*m_renderObject, *wreck, getDrawable()->getKillingBlow());
+		info.m_wreckModel = m_renderObject;
+	}
+	else if (info.m_wreckModel == m_renderObject)
+		info.m_wreckModel = NULL;	// a new model at the old one's address
 	const BuildingState building = readBuildingState(state.m_modelName.str());
 	if (m_renderObject && building.hurt != 0)
 		lightLamps(*m_renderObject, building.isNight);

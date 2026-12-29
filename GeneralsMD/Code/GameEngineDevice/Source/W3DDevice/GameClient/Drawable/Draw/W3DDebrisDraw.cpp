@@ -132,9 +132,9 @@ void W3DDebrisDraw::setPaintedModel(const AsciiString& name, Color color, Shadow
 {
   if (m_renderObject == NULL && !name.isEmpty())
 	{
-		// its turret stayed on the wreck: the piece flies on for the simulation, unseen and without its smoke.
+		// the wreck still has it: the piece flies on for the simulation, unseen and without its smoke.
 		// ponytail: its clang on landing is still heard, among the scraps' own
-		if (isTurretPieceKept(*getDrawable(), name))
+		if (isPieceStillOnWreck(*getDrawable(), name))
 		{
 			m_modelName = name;
 			m_modelColor = color;

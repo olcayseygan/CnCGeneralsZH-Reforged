@@ -9,6 +9,8 @@
 #include "Common/INI.h"
 #include "Common/Player.h"
 #include "Common/PlayerList.h"
+#include "Common/ThingTemplate.h"
+#include "GameLogic/GameLogic.h"
 #include "GameLogic/Module/StealthUpdate.h"
 #include "GameLogic/Object.h"
 #include "GameNetwork/GameInfo.h"
@@ -25,13 +27,11 @@ namespace
 		std::vector<AsciiString> models;	///< the models it is drawn on, empty for all of the skin's
 	};
 
-	struct NameSwap
-	{
-		AsciiString from, to;
-	};
+	typedef TankSkinSwap NameSwap;
 
-	const char *const SLOT_NAMES[] = { "Look", "Engine", "Ability", "Steam", "Fire", NULL };		// TankSkinSlot
+	const char *const SLOT_NAMES[] = { "Look", "Engine", "Ability", "Steam", "Fire", "Effect", NULL };		// TankSkinSlot
 	const RGBColor NO_TINT = { 0.0f, 0.0f, 0.0f };
+	const TankSkinBeam AS_IT_IS = { 1.0f, 1.0f, 0.0f, 0, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f };
 
 	const char *const RARITY_NAMES[] = { "Common", "Uncommon", "Rare", "Mythical", "Legendary", "Immortal", NULL };		// TankSkinRarity
 	const Color RARITY_COLORS[ TANK_SKIN_RARITIES ] = { GameMakeColor( 176, 195, 217, 255 ), GameMakeColor( 94, 152, 217, 255 ),
@@ -56,12 +56,21 @@ namespace
 		std::vector<TankSkinMotion> motions;
 		std::vector<AsciiString> hidden;		///< the model's own parts it puts out
 		std::vector<AsciiString> buttons;	///< the command buttons of the ability it dresses, the menus' own first
-		std::vector<AsciiString> weapons;	///< the weapons whose shots and hits burn in its tint
+		std::vector<AsciiString> weapons;	///< the weapons whose shots and hits burn in its tint; an effect's may be projectiles, units and buildings too
 		RGBColor tint;										///< NO_TINT for none
 		RGBColor core;										///< what an upgraded flame burns inside the tint
 		std::vector<AsciiString> upgraded;	///< the systems and stream sheets of that flame
+		std::vector<NameSwap> effectLists;	///< an FX list of its own in the place of the game's
+		std::vector<TankSkinBurn> burns;
+		std::vector<TankSkinGlow> lamps;
+		TankSkinBeam beam;
 
-		Bool changesSomething() const { return !( sheets.empty() && modelSwaps.empty() && glows.empty() && particles.empty() && trails.empty() ); }
+		Bool changesSomething() const { return !( sheets.empty() && modelSwaps.empty() && glows.empty() && particles.empty() && trails.empty() && !dressesEffects() ); }
+		Bool dressesEffects() const { return dressesBeams() || !( effectLists.empty() && burns.empty() && lamps.empty() ); }
+		Bool dressesBeams() const { return beam.strands > 0 || beam.width != 1.0f || beam.light != 1.0f || beam.flicker != 0.0f || beam.end.isNotEmpty(); }
+		/// an effect all of the player's units and buildings have, for it names none of them
+		Bool dressesAll() const { return slot == TANK_SKIN_EFFECT && models.empty() && weapons.empty(); }
+		Bool burnsOrGlows() const { return !( burns.empty() && lamps.empty() ); }
 		Bool hasTint() const { return tint.red + tint.green + tint.blue > 0.0f; }
 	};
 
@@ -84,8 +93,8 @@ namespace
 		( (std::vector<SheetSwap> *)store )->push_back( swap );
 	}
 
-	/// ModelSwap = <model> <drawn in its place>
-	void parseModelSwap( INI *ini, void * /*instance*/, void *store, const void * /*userData*/ )
+	/// ModelSwap = <model> <drawn in its place>, FX = <FX list> <played in its place>
+	void parseNameSwap( INI *ini, void * /*instance*/, void *store, const void * /*userData*/ )
 	{
 		NameSwap swap;
 		swap.from = ini->getNextToken();
@@ -148,12 +157,14 @@ namespace
 	}
 
 	const Int GLOW_HEX_DIGITS = 6;
+	const Int MAX_BURNS = 32;			// TankSkin_burnsLit's bits
+	const Int MAX_STRANDS = 32;
 
-	/** NightGlow = <bone> <colour> <size> <x> <y> <z>: the colour as RRGGBB or Team, the offset from the
-		bone along its own axes. */
-	void parseNightGlow( INI *ini, void * /*instance*/, void *store, const void * /*userData*/ )
+	/// <bone> <colour> <size> <x> <y> <z>: the colour as RRGGBB or Team, the offset from the bone along its own axes
+	TankSkinGlow scanGlow( INI *ini )
 	{
 		TankSkinGlow glow;
+		glow.period = glow.litShare = glow.phase = 0.0f;
 		glow.bone = ini->getNextToken();
 		for( Int i = 0; i < glow.bone.getLength(); ++i )
 			glow.spacedBone.concat( glow.bone.getCharAt( i ) == '_' ? ' ' : glow.bone.getCharAt( i ) );
@@ -166,7 +177,7 @@ namespace
 			const unsigned long rgb = strtoul( color, &end, 16 );
 			if( (Int)strlen( color ) != GLOW_HEX_DIGITS || *end != '\0' )
 			{
-				DEBUG_LOG(( "NightGlow colour '%s' is neither RRGGBB nor Team\n", color ));
+				DEBUG_LOG(( "Glow colour '%s' is neither RRGGBB nor Team\n", color ));
 				throw INI_INVALID_DATA;
 			}
 			glow.red = ( ( rgb >> 16 ) & 0xFF ) / 255.0f;
@@ -176,13 +187,147 @@ namespace
 		glow.size = INI::scanReal( ini->getNextToken() );
 		if( glow.size <= 0.0f )
 		{
-			DEBUG_LOG(( "NightGlow size %g on bone %s, wanted above 0\n", glow.size, glow.bone.str() ));
+			DEBUG_LOG(( "Glow size %g on bone %s, wanted above 0\n", glow.size, glow.bone.str() ));
 			throw INI_INVALID_DATA;
 		}
 		glow.offsetX = INI::scanReal( ini->getNextToken() );
 		glow.offsetY = INI::scanReal( ini->getNextToken() );
 		glow.offsetZ = INI::scanReal( ini->getNextToken() );
-		( (std::vector<TankSkinGlow> *)store )->push_back( glow );
+		return glow;
+	}
+
+	/// NightGlow = <glow>
+	void parseNightGlow( INI *ini, void * /*instance*/, void *store, const void * /*userData*/ )
+	{
+		( (std::vector<TankSkinGlow> *)store )->push_back( scanGlow( ini ) );
+	}
+
+	const struct { const char *word; TankSkinWhen::Doing doing; } AT_WORK[] =
+	{
+		{ "Rearming",						TankSkinWhen::REARMING },
+		{ "Rebuilding",					TankSkinWhen::REBUILDING },
+		{ "UnderConstruction",	TankSkinWhen::UNDER_CONSTRUCTION },
+		{ "Selling",						TankSkinWhen::SELLING }
+	};
+
+	/// NOTHING for a word that names none
+	TankSkinWhen::Doing doingNamed( const char *word )
+	{
+		for( const auto &work : AT_WORK )
+			if( stricmp( word, work.word ) == 0 )
+				return work.doing;
+		return TankSkinWhen::NOTHING;
+	}
+
+	/// the rest of the line: names of model conditions to wait for, a '!' before one that must not be there, and of upgrades
+	TankSkinWhen scanWhen( INI *ini )
+	{
+		const Real LOW_CEILING = 45.0f;			// a helicopter flies at 100 and washes up dust below this
+		const char UPGRADE_PREFIX[] = "Upgrade_";
+		TankSkinWhen when;
+		when.ceiling = FLT_MAX;
+		when.atWork = TankSkinWhen::NOTHING;
+		while( const char *name = ini->getNextTokenOrNull() )
+		{
+			if( strncmp( name, UPGRADE_PREFIX, sizeof( UPGRADE_PREFIX ) - 1 ) == 0 )
+			{
+				// a mod may have thrown the upgrade out, and then nobody ever has it
+				const UpgradeTemplate *upgrade = TheUpgradeCenter->findUpgrade( name );
+				if( upgrade )
+					when.researched.set( upgrade->getUpgradeMask() );
+				else
+					when.ceiling = -FLT_MAX;
+				continue;
+			}
+			if( stricmp( name, TANK_SKIN_LOW ) == 0 )
+			{
+				when.ceiling = LOW_CEILING;
+				continue;
+			}
+			if( const TankSkinWhen::Doing doing = doingNamed( name ) )
+			{
+				when.atWork |= doing;
+				continue;
+			}
+			const Bool isForbidden = name[0] == '!';
+			ModelConditionFlags &wanted = isForbidden ? when.off : when.on;
+			wanted.set( INI::scanIndexList( isForbidden ? name + 1 : name, ModelConditionFlags::getBitNames() ) );
+		}
+		return when;
+	}
+
+	/// Lamp = <glow> <seconds a beat> <share of it lit> <phase> [condition ...]
+	void parseLamp( INI *ini, void * /*instance*/, void *store, const void * /*userData*/ )
+	{
+		TankSkinGlow lamp = scanGlow( ini );
+		lamp.period = INI::scanReal( ini->getNextToken() );
+		lamp.litShare = INI::scanReal( ini->getNextToken() );
+		lamp.phase = INI::scanReal( ini->getNextToken() );
+		if( lamp.period < 0.0f || lamp.litShare <= 0.0f || lamp.litShare > 1.0f )
+		{
+			DEBUG_LOG(( "Lamp on bone %s beats every %g s and is lit for %g of it, wanted 0 or more and a share above 0\n",
+				lamp.bone.str(), lamp.period, lamp.litShare ));
+			throw INI_INVALID_DATA;
+		}
+		lamp.when = scanWhen( ini );
+		( (std::vector<TankSkinGlow> *)store )->push_back( lamp );
+	}
+
+	/// Burn = <bone or place> <system> <x> <y> <z> [condition ...]
+	void parseBurn( INI *ini, void * /*instance*/, void *store, const void * /*userData*/ )
+	{
+		std::vector<TankSkinBurn> &burns = *(std::vector<TankSkinBurn> *)store;
+		TankSkinBurn burn;
+		burn.bone = ini->getNextToken();
+		burn.particles = ini->getNextToken();
+		burn.offset.x = INI::scanReal( ini->getNextToken() );
+		burn.offset.y = INI::scanReal( ini->getNextToken() );
+		burn.offset.z = INI::scanReal( ini->getNextToken() );
+		burn.when = scanWhen( ini );
+		if( burns.size() == MAX_BURNS )
+		{
+			DEBUG_LOG(( "Burn %s on %s is one more than the %d a skin can have\n", burn.particles.str(), burn.bone.str(), MAX_BURNS ));
+			throw INI_INVALID_DATA;
+		}
+		burns.push_back( burn );
+	}
+
+	/// Beam = <width> <light> <flicker>: shares of the beam's own, 1 1 0 as it is
+	void parseBeam( INI *ini, void *instance, void * /*store*/, const void * /*userData*/ )
+	{
+		TankSkinBeam &beam = ( (SkinDef *)instance )->beam;
+		beam.width = INI::scanReal( ini->getNextToken() );
+		beam.light = INI::scanReal( ini->getNextToken() );
+		beam.flicker = INI::scanReal( ini->getNextToken() );
+	}
+
+	/// Strands = <count> <width> <off the middle> <turns in 100 units> <turns a second>
+	void parseStrands( INI *ini, void *instance, void * /*store*/, const void * /*userData*/ )
+	{
+		TankSkinBeam &beam = ( (SkinDef *)instance )->beam;
+		beam.strands = INI::scanInt( ini->getNextToken() );
+		beam.strandWidth = INI::scanReal( ini->getNextToken() );
+		beam.distance = INI::scanReal( ini->getNextToken() );
+		beam.turns = INI::scanReal( ini->getNextToken() );
+		beam.spin = INI::scanReal( ini->getNextToken() );
+		if( beam.strands < 1 || beam.strands > MAX_STRANDS || beam.strandWidth <= 0.0f )
+		{
+			DEBUG_LOG(( "Strands: %d of width %g, wanted 1 to %d above 0 wide\n", beam.strands, beam.strandWidth, MAX_STRANDS ));
+			throw INI_INVALID_DATA;
+		}
+	}
+
+	void parseBeamEnd( INI *ini, void *instance, void *store, const void *userData )
+	{
+		INI::parseAsciiString( ini, instance, &( (SkinDef *)instance )->beam.end, userData );
+	}
+
+	/// Dashes = <length> <units a second>: the Strands as dashes that run along the beam
+	void parseDashes( INI *ini, void *instance, void * /*store*/, const void * /*userData*/ )
+	{
+		TankSkinBeam &beam = ( (SkinDef *)instance )->beam;
+		beam.dash = INI::scanReal( ini->getNextToken() );
+		beam.pour = INI::scanReal( ini->getNextToken() );
 	}
 
 	const FieldParse theSkinFieldParse[] =
@@ -195,7 +340,7 @@ namespace
 		{ "PassLevel",	INI::parseInt,											NULL, offsetof( SkinDef, passLevel ) },
 		{ "Model",		INI::parseAsciiStringVectorAppend,	NULL, offsetof( SkinDef, models ) },
 		{ "Texture",	parseSheetSwap,											NULL, offsetof( SkinDef, sheets ) },
-		{ "ModelSwap",	parseModelSwap,											NULL, offsetof( SkinDef, modelSwaps ) },
+		{ "ModelSwap",	parseNameSwap,											NULL, offsetof( SkinDef, modelSwaps ) },
 		{ "NightGlow",	parseNightGlow,											NULL, offsetof( SkinDef, glows ) },
 		{ "Particle",	parseParticleSwap,									NULL, offsetof( SkinDef, particles ) },
 		{ "Trail",		parseTrail,													NULL, offsetof( SkinDef, trails ) },
@@ -206,6 +351,13 @@ namespace
 		{ "Weapon",		INI::parseAsciiStringVectorAppend,	NULL, offsetof( SkinDef, weapons ) },
 		{ "Tint",			INI::parseRGBColor,									NULL, offsetof( SkinDef, tint ) },
 		{ "Core",			parseCore,													NULL, 0 },
+		{ "FX",				parseNameSwap,											NULL, offsetof( SkinDef, effectLists ) },
+		{ "Burn",			parseBurn,													NULL, offsetof( SkinDef, burns ) },
+		{ "Lamp",			parseLamp,													NULL, offsetof( SkinDef, lamps ) },
+		{ "Beam",			parseBeam,													NULL, 0 },
+		{ "BeamEnd",	parseBeamEnd,												NULL, 0 },
+		{ "Strands",	parseStrands,												NULL, 0 },
+		{ "Dashes",		parseDashes,												NULL, 0 },
 		{ NULL,				NULL,																NULL, 0 }
 	};
 
@@ -214,7 +366,7 @@ namespace
 
 	SkinDef *findSkin( Int id )
 	{
-		for( size_t i = 0; i < theSkins.size(); ++i )
+		for( size_t i = 0; id != 0 && i < theSkins.size(); ++i )
 			if( theSkins[i].id == id )
 				return &theSkins[i];
 		return NULL;
@@ -250,13 +402,21 @@ void INI::parseSkinDefinition( INI *ini )
 	skin.passLevel = 0;
 	skin.rarity = TANK_SKIN_COMMON;
 	skin.tint = skin.core = NO_TINT;
+	skin.beam = AS_IT_IS;
 	ini->initFromINI( &skin, theSkinFieldParse );
-	if( skin.unit.isEmpty() || ( skin.models.empty() && skin.slot != TANK_SKIN_FIRE ) || !skin.changesSomething() )
+	const Bool isEffect = skin.slot == TANK_SKIN_EFFECT;
+	if( skin.unit.isEmpty() || ( skin.models.empty() && skin.slot != TANK_SKIN_FIRE && !isEffect )
+			|| !( skin.changesSomething() || ( isEffect && skin.hasTint() ) ) )
 		throw INI_INVALID_DATA;
 	const Bool isAbility = skin.slot == TANK_SKIN_ABILITY, isTinted = isAbility || dressesBuildings( skin );
-	if( isAbility == skin.buttons.empty() || isTinted != skin.hasTint() )
+	if( isAbility == skin.buttons.empty() || ( isTinted != skin.hasTint() && !isEffect ) )
 	{
-		DEBUG_LOG(( "Skin %d: an Ability skin has a Button and a Tint, a Steam or a Fire a Tint, one of another slot neither\n", id ));
+		DEBUG_LOG(( "Skin %d: an Ability skin has a Button and a Tint, a Steam or a Fire a Tint, an Effect may, one of another slot neither\n", id ));
+		throw INI_INVALID_DATA;
+	}
+	if( skin.dressesEffects() && ( !isEffect || ( skin.burnsOrGlows() && skin.models.empty() && !skin.weapons.empty() ) ) )
+	{
+		DEBUG_LOG(( "Skin %d: only an Effect skin has an FX, a Burn, a Lamp or a Beam, and a Burn or a Lamp of a skin with a Weapon needs the Models it is on\n", id ));
 		throw INI_INVALID_DATA;
 	}
 
@@ -393,13 +553,14 @@ const std::vector<AsciiString> &TankSkin_hiddenParts( Int id )
 	return skin ? skin->hidden : NONE;
 }
 
-const char *TankSkin_replacementParticles( Int id, const AsciiString &particles )
+const char *TankSkin_replacementParticles( Int id, const AsciiString &particles, UnsignedInt turn )
 {
 	const SkinDef *skin = findSkin( id );
+	std::vector<const char *> inTheirPlace;
 	for( size_t i = 0; skin && i < skin->particles.size(); ++i )
 		if( skin->particles[i].from.compareNoCase( particles ) == 0 )
-			return skin->particles[i].to.str();
-	return NULL;
+			inTheirPlace.push_back( skin->particles[i].to.str() );
+	return inTheirPlace.empty() ? NULL : inTheirPlace[ turn % inTheirPlace.size() ];
 }
 
 /// the skin in the loadout that `dresses` says yes to, 0 for none
@@ -418,6 +579,87 @@ static Int abilityWorn( SkinLoadout loadout, Dresses dresses )
 	return skinWorn( loadout, [&]( const SkinDef &skin ) { return skin.slot == TANK_SKIN_ABILITY && dresses( skin ); } );
 }
 
+/// the effect skin of all the player's that has something in the place of that system, 0 for none
+static Int commonEffectWorn( SkinLoadout loadout, const AsciiString &particles )
+{
+	return skinWorn( loadout, [&]( const SkinDef &skin ) { return skin.dressesAll() && TankSkin_replacementParticles( skin.id, particles ) != NULL; } );
+}
+
+void TankSkin_effectsOf( SkinLoadout loadout, const AsciiString &name, std::vector<Int> &ids )
+{
+	ids.clear();
+	for( size_t i = 0; loadout != 0 && i < theSkins.size(); ++i )
+	{
+		const SkinDef &skin = theSkins[i];
+		if( skin.slot != TANK_SKIN_EFFECT || ( loadout & bit( skin.id ) ) == 0 )
+			continue;
+		if( isListed( skin.weapons, name.str() ) )
+			ids.insert( ids.begin(), skin.id );
+		else if( skin.dressesAll() )
+			ids.push_back( skin.id );
+	}
+}
+
+const std::vector<TankSkinSwap> &TankSkin_effectLists( Int id )
+{
+	static const std::vector<TankSkinSwap> NONE;
+	const SkinDef *skin = findSkin( id );
+	return skin ? skin->effectLists : NONE;
+}
+
+const char *const TANK_SKIN_PLACE_GROUND = "Ground";
+const char *const TANK_SKIN_PLACE_FOOTPRINT = "Footprint";
+const char *const TANK_SKIN_PLACE_ROOF = "Roof";
+const char *const TANK_SKIN_PLACE_HULL = "Hull";
+const char *const TANK_SKIN_LOW = "Low";
+
+const std::vector<TankSkinBurn> &TankSkin_burns( Int id )
+{
+	static const std::vector<TankSkinBurn> NONE;
+	const SkinDef *skin = findSkin( id );
+	return skin ? skin->burns : NONE;
+}
+
+UnsignedInt TankSkin_burnsLit( Int id, const ModelConditionFlags &conditions, Real height, const UpgradeMaskType &completed, UnsignedInt doing )
+{
+	const std::vector<TankSkinBurn> &burns = TankSkin_burns( id );
+	UnsignedInt lit = 0;
+	for( size_t i = 0; i < burns.size(); ++i )
+		if( burns[i].when.holds( conditions, height, completed, doing ) )
+			lit |= 1u << i;
+	return lit;
+}
+
+void TankSkin_burningOnAll( SkinLoadout loadout, std::vector<Int> &ids )
+{
+	ids.clear();
+	for( size_t i = 0; loadout != 0 && i < theSkins.size(); ++i )
+		if( ( loadout & bit( theSkins[i].id ) ) && theSkins[i].dressesAll() && theSkins[i].burnsOrGlows() )
+			ids.push_back( theSkins[i].id );
+}
+
+const std::vector<TankSkinGlow> &TankSkin_lamps( Int id )
+{
+	static const std::vector<TankSkinGlow> NONE;
+	const SkinDef *skin = findSkin( id );
+	return skin ? skin->lamps : NONE;
+}
+
+Real TankSkin_lampLight( const TankSkinGlow &lamp, UnsignedInt milliseconds )
+{
+	if( lamp.period <= 0.0f )
+		return 1.0f;
+	const double SECONDS_PER_MILLISECOND = 0.001;
+	const double inBeat = fmod( milliseconds * SECONDS_PER_MILLISECOND / lamp.period + lamp.phase, 1.0 );
+	return inBeat < lamp.litShare ? (Real)sin( PI * inBeat / lamp.litShare ) : 0.0f;
+}
+
+const TankSkinBeam *TankSkin_beam( Int id )
+{
+	const SkinDef *skin = findSkin( id );
+	return skin && skin->dressesBeams() ? &skin->beam : NULL;
+}
+
 Int TankSkin_forButton( SkinLoadout loadout, const AsciiString &button )
 {
 	return abilityWorn( loadout, [&]( const SkinDef &skin ) { return isListed( skin.buttons, button.str() ); } );
@@ -425,12 +667,39 @@ Int TankSkin_forButton( SkinLoadout loadout, const AsciiString &button )
 
 Int TankSkin_forWeapon( SkinLoadout loadout, const AsciiString &weapon )
 {
-	return abilityWorn( loadout, [&]( const SkinDef &skin ) { return isListed( skin.weapons, weapon.str() ); } );
+	return skinWorn( loadout, [&]( const SkinDef &skin ) {
+		return ( skin.slot == TANK_SKIN_ABILITY || skin.slot == TANK_SKIN_EFFECT ) && isListed( skin.weapons, weapon.str() );
+	} );
 }
 
 Int TankSkin_forParticles( SkinLoadout loadout, const AsciiString &particles )
 {
-	return abilityWorn( loadout, [&]( const SkinDef &skin ) { return TankSkin_replacementParticles( skin.id, particles ) != NULL; } );
+	const Int ability = abilityWorn( loadout, [&]( const SkinDef &skin ) { return TankSkin_replacementParticles( skin.id, particles ) != NULL; } );
+	return ability != 0 ? ability : commonEffectWorn( loadout, particles );
+}
+
+Int TankSkin_forParticlesOf( SkinLoadout loadout, const AsciiString &object, const AsciiString &particles )
+{
+	return skinWorn( loadout, [&]( const SkinDef &skin ) {
+		return skin.slot == TANK_SKIN_EFFECT && isListed( skin.weapons, object.str() )
+			&& TankSkin_replacementParticles( skin.id, particles ) != NULL;
+	} );
+}
+
+Int TankSkin_forParticlesOn( const Object *obj, const AsciiString &particles )
+{
+	const SkinLoadout loadout = TankSkin_ofPlayer( TankSkin_seenPlayerIndex( obj ) );
+	if( loadout == 0 )
+		return 0;
+	// a missile burns as the unit that fired it says before its own name does: two units may fire the same one
+	const Object *shooter = obj->isKindOf( KINDOF_PROJECTILE ) ? TheGameLogic->findObjectByID( obj->getProducerID() ) : NULL;
+	for( const Object *named : { shooter, obj } )
+	{
+		const Int own = named ? TankSkin_forParticlesOf( loadout, named->getTemplate()->getName(), particles ) : 0;
+		if( own != 0 )
+			return own;
+	}
+	return obj->isKindOf( KINDOF_STRUCTURE ) ? TankSkin_forBuilding( loadout, particles ) : TankSkin_forParticles( loadout, particles );
 }
 
 Int TankSkin_forStream( SkinLoadout loadout, const AsciiString &sheet )
@@ -440,10 +709,11 @@ Int TankSkin_forStream( SkinLoadout loadout, const AsciiString &sheet )
 
 Int TankSkin_forBuilding( SkinLoadout loadout, const AsciiString &particles, const char *modelName )
 {
-	return skinWorn( loadout, [&]( const SkinDef &skin ) {
+	const Int own = skinWorn( loadout, [&]( const SkinDef &skin ) {
 		return dressesBuildings( skin ) && ( skin.models.empty() || ( modelName && isListed( skin.models, modelName ) ) )
 			&& TankSkin_replacementParticles( skin.id, particles ) != NULL;
 	} );
+	return own != 0 ? own : commonEffectWorn( loadout, particles );
 }
 
 AsciiString TankSkin_abilityButton( Int id )

@@ -15,6 +15,8 @@
 
 #include "Lib/BaseType.h"
 #include "Common/AsciiString.h"
+#include "Common/ModelState.h"
+#include "Common/Upgrade.h"
 #include "GameClient/Color.h"
 
 class Object;
@@ -24,8 +26,9 @@ class Object;
 typedef UnsignedInt64 SkinLoadout;
 enum { TANK_SKIN_MAX_ID = 63 };
 
-/// what a skin changes on its unit, the INI's Slot; a unit wears one skin in each.  Steam and Fire are buildings'
-enum TankSkinSlot { TANK_SKIN_LOOK, TANK_SKIN_ENGINE, TANK_SKIN_ABILITY, TANK_SKIN_STEAM, TANK_SKIN_FIRE, TANK_SKIN_SLOTS };
+/** What a skin changes on its unit, the INI's Slot; a unit wears one skin in each.  Steam and Fire are buildings',
+	* Effect is what the unit shoots, lights, leaves behind it and goes up in. */
+enum TankSkinSlot { TANK_SKIN_LOOK, TANK_SKIN_ENGINE, TANK_SKIN_ABILITY, TANK_SKIN_STEAM, TANK_SKIN_FIRE, TANK_SKIN_EFFECT, TANK_SKIN_SLOTS };
 
 /// the skin id in this loadout that dresses this model in that slot (case ignored), 0 for none
 Int TankSkin_forModel( SkinLoadout loadout, const char *modelName, TankSkinSlot slot = TANK_SKIN_LOOK );
@@ -97,8 +100,29 @@ AsciiString TankSkin_rarityLabel( TankSkinRarity rarity );
 Color TankSkin_rarityColor( TankSkinRarity rarity );
 Color TankSkin_frame( Int id );		///< its rarity's
 
-/** A point a skin lights at night (NightGlow in SkinsReforged.ini): a glow card riding a bone of the
-	* model, lit while the unit shows its NIGHT condition, in the Reforged look only. */
+/** What a Lamp or a Burn waits for: all of the model conditions named, none of the ones with a '!' before them, with
+	* TANK_SKIN_LOW a unit near the ground, what it has to be at (Rearming, Rebuilding, UnderConstruction, Selling), and
+	* the player's upgrades named (Upgrade_...). */
+struct TankSkinWhen
+{
+	/// what a unit or a building is at without a model condition of its own: one going up and one being sold share theirs
+	enum Doing : UnsignedInt { NOTHING = 0, REARMING = 1, REBUILDING = 2, UNDER_CONSTRUCTION = 4, SELLING = 8 };
+
+	ModelConditionFlags on, off;
+	UpgradeMaskType researched;
+	Real ceiling;												///< the height above the ground it goes out at
+	UnsignedInt atWork;									///< Doing bits
+
+	Bool holds( const ModelConditionFlags &conditions, Real height, const UpgradeMaskType &completed, UnsignedInt doing ) const
+	{
+		return height <= ceiling && ( atWork & ~doing ) == 0 && conditions.testSetAndClear( on, off )
+			&& completed.testSetAndClear( researched, UpgradeMaskType() );
+	}
+};
+extern const char *const TANK_SKIN_LOW;
+
+/** A point a skin lights: a glow card riding a bone of the model, in the Reforged look only.  A NightGlow is lit
+	* while the unit shows its NIGHT condition, a Lamp by day too, on its own beat and while its conditions hold. */
 struct TankSkinGlow
 {
 	AsciiString bone;										///< the skeleton's bone as written; an '_' may stand for a space in its name
@@ -107,7 +131,13 @@ struct TankSkinGlow
 	Real red, green, blue;							///< 0 to 1
 	Real size;													///< the card's width in world units
 	Real offsetX, offsetY, offsetZ;			///< from the bone along its own axes, world units
+	Real period;												///< a lamp's beat in seconds, 0 for one that stays lit
+	Real litShare;											///< how much of each beat it is lit for, 0 to 1
+	Real phase;													///< where in its beat it starts, 0 to 1: lamps that light one after the other
+	TankSkinWhen when;
 };
+/// how much of its size a lamp has at that time, 0 while it is dark: it swells and dies away inside its share of the beat
+Real TankSkin_lampLight( const TankSkinGlow &lamp, UnsignedInt milliseconds );
 
 /// how many night glows skin `id` lights, 0 for none or an id the table lacks
 Int TankSkin_nightGlowCount( Int id );
@@ -137,11 +167,63 @@ Real TankSkin_motionAngle( const TankSkinMotion &motion, UnsignedInt millisecond
 /// the model's parts skin `id` hides, its own painted flame (Hide)
 const std::vector<AsciiString> &TankSkin_hiddenParts( Int id );
 /// the particle system skin `id` lights in the place of that one (Particle), NULL for none
-const char *TankSkin_replacementParticles( Int id, const AsciiString &particles );
+const char *TankSkin_replacementParticles( Int id, const AsciiString &particles, UnsignedInt turn = 0 );
+
+/// a particle system an effect skin burns on its unit while the conditions hold (Burn)
+struct TankSkinBurn
+{
+	AsciiString bone;										///< a bone of the model, or one of the places below
+	AsciiString particles;
+	Coord3D offset;											///< from there along the model's axes
+	TankSkinWhen when;
+};
+/** a Burn's places for a unit or a building without a bone there: its middle on the ground, a flat box as wide as it, there and on its
+	* top, and the point its offset gives in halves of its length and its width and in its height (1 0 1, the front edge of the roof) */
+extern const char *const TANK_SKIN_PLACE_GROUND;
+extern const char *const TANK_SKIN_PLACE_FOOTPRINT;
+extern const char *const TANK_SKIN_PLACE_ROOF;
+extern const char *const TANK_SKIN_PLACE_HULL;
+/// skin `id`'s burns, none for an id the table lacks
+const std::vector<TankSkinBurn> &TankSkin_burns( Int id );
+/// bit n set for burn n whose conditions these are, that high above the ground and with those upgrades of the player's
+UnsignedInt TankSkin_burnsLit( Int id, const ModelConditionFlags &conditions, Real height, const UpgradeMaskType &completed, UnsignedInt doing );
+/// the effect skins for all of the player's in the loadout that have a Burn or a Lamp: those show on every building of his
+void TankSkin_burningOnAll( SkinLoadout loadout, std::vector<Int> &ids );
+/// skin `id`'s lamps, none for an id the table lacks
+const std::vector<TankSkinGlow> &TankSkin_lamps( Int id );
+
+/** What an effect skin makes of its unit's beams (Beam, Strands, Dashes): the beam's own layers wider or thinner and
+	* brighter or dimmer, and threads wound round its middle, whole or in dashes that run along it. */
+struct TankSkinBeam
+{
+	Real width, light;									///< of the beam's own layers, 1 as they are, 0 for none of them
+	Real flicker;												///< the share of its light that trembles, 0 to 1
+	Int strands;
+	Real strandWidth;										///< world units
+	Real distance;											///< a thread's off the beam's middle, world units
+	Real turns;													///< round the middle, in 100 world units of beam
+	Real spin;													///< turns a second
+	Real dash;													///< a dash's length in world units, 0 for whole threads
+	Real pour;													///< world units a second the dashes run
+	AsciiString end;										///< a particle system that goes along where the beam lands, instead of the beam's own
+};
+/// skin `id`'s beam, NULL for a skin that leaves beams alone but for its Tint
+const TankSkinBeam *TankSkin_beam( Int id );
+
+/** The name of the FX list skin `id` plays in the place of each one it changes (FX), from and to by turns. */
+struct TankSkinSwap
+{
+	AsciiString from, to;
+};
+const std::vector<TankSkinSwap> &TankSkin_effectLists( Int id );
+/** The effect skins in this loadout for that weapon, projectile, unit or building: the ones that name it first, then
+	* the ones that name none and so dress all of the player's. */
+void TankSkin_effectsOf( SkinLoadout loadout, const AsciiString &name, std::vector<Int> &ids );
 
 /** The ability skin in this loadout that dresses the ability on that command button (Button), the shots of
 	* that weapon (Weapon), that particle system (Particle) or that sheet of a flame's stream (Texture), 0 for
-	* none.  The skins of the other slots answer to none of these. */
+	* none.  An effect skin answers to a weapon it names, and to a system when it dresses all of the player's;
+	* the skins of the other slots answer to none of these. */
 Int TankSkin_forButton( SkinLoadout loadout, const AsciiString &button );
 Int TankSkin_forWeapon( SkinLoadout loadout, const AsciiString &weapon );
 Int TankSkin_forParticles( SkinLoadout loadout, const AsciiString &particles );
@@ -160,6 +242,10 @@ RGBColor TankSkin_tinted( Int id, const RGBColor &color );
 const RGBColor *TankSkin_core( Int id, const AsciiString &burning );
 /// the loadout of the player that object belongs to, whatever a disguise shows; none for no object
 SkinLoadout TankSkin_ofOwner( const Object *obj );
+/// the effect skin in this loadout that names that object and has something in that system's place, 0 for none
+Int TankSkin_forParticlesOf( SkinLoadout loadout, const AsciiString &object, const AsciiString &particles );
+/// the skin of its owner's that a system lit on that object, its exhaust or its fire, burns in, 0 for none
+Int TankSkin_forParticlesOn( const Object *obj, const AsciiString &particles );
 
 /** The house colour part of a sheet's name, or NULL: the name itself for one of EA's ZHC sheets
 	* (ZHCA_UIWorker.tga), the part after the skin's prefix for a skin's copy of one

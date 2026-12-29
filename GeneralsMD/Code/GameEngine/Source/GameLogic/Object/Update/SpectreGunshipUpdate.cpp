@@ -669,7 +669,7 @@ UpdateSleepTime SpectreGunshipUpdate::update()
 			{
 
 				// This makes the client smoke effects of the gattling cannon strafing the ground toward the attack position
-						  ParticleSystem *sys = TheParticleSystemManager->createParticleSystem(data->m_gattlingStrafeFXParticleSystem);
+						  ParticleSystem *sys = TheParticleSystemManager->createParticleSystemOf(data->m_gattlingStrafeFXParticleSystem, gunship);
 						  if (sys)
 				{
 				  Coord3D impactPosition;

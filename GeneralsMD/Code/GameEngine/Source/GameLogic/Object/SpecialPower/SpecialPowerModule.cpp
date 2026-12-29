@@ -53,6 +53,7 @@
 
 #include "GameClient/ChromaKeyboard.h"
 #include "GameClient/Eva.h"
+#include "GameClient/FXList.h"
 #include "GameClient/InGameUI.h"
 #include "GameClient/ControlBar.h"
 #include "GameClient/ObserverCamera.h"
@@ -602,6 +603,7 @@ void SpecialPowerModule::aboutToDoSpecialPower( const Coord3D *location )
 		getObject()->isKindOf( KINDOF_FS_SUPERWEAPON ), getSpecialPowerModuleData()->m_specialPowerTemplate, getObject()->getTemplate() );
 	if( TheInGameUI != NULL )
 		TheInGameUI->noteUnitAbilityUsed( getObject(), getSpecialPowerModuleData()->m_specialPowerTemplate );
+	FXList::doPower( getSpecialPowerModuleData()->m_specialPowerTemplate->getName(), getObject(), location );
 	// and the score screen's graphs mark it; nothing in the logic reads that back
 	TheMatchHistory.notePower( getObject()->getControllingPlayer(), getSpecialPowerModuleData()->m_specialPowerTemplate,
 		getObject()->getTemplate(), getObject()->isKindOf( KINDOF_FS_SUPERWEAPON ) );

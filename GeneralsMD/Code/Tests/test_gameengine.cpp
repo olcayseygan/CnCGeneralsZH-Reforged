@@ -36103,6 +36103,191 @@ TEST(skin_bones_spin_round_and_swing_to_and_fro)
 	TankSkin_clearTable();
 }
 
+/* An Effect skin: the FX lists it plays by the weapon or the object it names, burns that wait for their conditions,
+	 a lamp that swells once in its beat, and a beam's threads.  One that names nothing dresses all of the player's, after
+	 the ones that do, and a loadout without one finds none.  The slots before it take none of its lines. */
+TEST(effect_skins_dress_what_they_name_and_wait_for_their_conditions)
+{
+	CHECK( bootOnce() );
+	TankSkin_clearTable();
+	UpgradeCenter *const before = TheUpgradeCenter;
+	TheUpgradeCenter = NEW UpgradeCenter;
+	const UpgradeMaskType nuclear = TheUpgradeCenter->newUpgrade( "Upgrade_ZhrTestNuclear" )->getUpgradeMask();
+	const Int LANTERN = 50, EVERYWHERE = 51, BUILDING_SITES = 53;
+	writeFile( TEST_INI,
+		"Skin 51\n  Unit = Everything\n  Slot = Effect\n  FX = WeaponFX_A WeaponFX_C\n  Particle = AutoSmall OwnSmall\n  Particle = AutoSmall OwnLarge\nEnd\n"
+		"Skin 53\n  Unit = Sites\n  Slot = Effect\n  Burn = Footprint OwnDust 0 0 0 UnderConstruction\n  Burn = Hull OwnMist 1 0 1 Selling\nEnd\n"
+		"Skin 50\n  Unit = Crusader\n  Slot = Effect\n  Model = AVLeopard\n  Weapon = CrusaderTankGun AmericaTankCrusader\n"
+		"  FX = WeaponFX_A WeaponFX_B\n  Particle = TreadDirt OwnChips\n  Burn = Ground OwnMist 0 0 1\n  Burn = TURRET OwnSparks 0 0 4 MOVING !DAMAGED\n"
+		"  Burn = Ground OwnDust 0 0 0 Low\n  Burn = Ground OwnHum 0 0 0 Upgrade_ZhrTestNuclear\n"
+		"  Burn = Ground OwnHum 0 0 0 Upgrade_ZhrTestNobodyHas\n  Lamp = Model FFCC40 6 0 0 12 2 0.5 0\n  Beam = 0.5 1 0.25\n  Strands = 2 0.4 1.5 3 1\n  Dashes = 4 60\n  BeamEnd = OwnHum\nEnd\n" );
+	CHECK( loadIni( TEST_INI ) );
+	delete TheUpgradeCenter;
+	TheUpgradeCenter = before;
+	const SkinLoadout both = TankSkin_alone( LANTERN ) | TankSkin_alone( EVERYWHERE );
+
+	std::vector<Int> skins;
+	TankSkin_effectsOf( both, "crusadertankgun", skins );
+	CHECK( skins.size() == 2 && skins[0] == LANTERN && skins[1] == EVERYWHERE );
+	TankSkin_effectsOf( both, "PaladinTankGun", skins );
+	CHECK( skins == std::vector<Int>( 1, EVERYWHERE ) );
+	TankSkin_effectsOf( 0, "CrusaderTankGun", skins );
+	CHECK( skins.empty() );
+	CHECK_EQ( TankSkin_forWeapon( both, "CrusaderTankGun" ), LANTERN );
+	CHECK_EQ( TankSkin_forWeapon( both, "PaladinTankGun" ), 0 );
+	CHECK_EQ( TankSkin_forModel( both, "avleopard", TANK_SKIN_EFFECT ), LANTERN );
+	CHECK_EQ( TankSkin_forModel( both, "avleopard" ), 0 );
+	CHECK_EQ( TankSkin_forParticles( both, "AutoSmall" ), EVERYWHERE );
+	CHECK_EQ( TankSkin_forBuilding( both, "AutoSmall" ), EVERYWHERE );
+	static const char *const IN_TURN[] = { "OwnSmall", "OwnLarge", "OwnSmall" };
+	for( UnsignedInt turn = 0; turn < 3; ++turn )
+		CHECK( strcmp( TankSkin_replacementParticles( EVERYWHERE, "AutoSmall", turn ), IN_TURN[turn] ) == 0 );
+	CHECK_EQ( TankSkin_forParticles( TankSkin_alone( LANTERN ), "AutoSmall" ), 0 );
+	CHECK_EQ( TankSkin_forParticlesOf( both, "AmericaTankCrusader", "TreadDirt" ), LANTERN );
+	CHECK_EQ( TankSkin_forParticlesOf( both, "AmericaTankPaladin", "TreadDirt" ), 0 );
+	CHECK_EQ( TankSkin_forParticlesOf( both, "AmericaTankCrusader", "AutoSmall" ), 0 );
+	CHECK( TankSkin_effectLists( LANTERN ).size() == 1 && TankSkin_effectLists( LANTERN )[0].to == "WeaponFX_B" );
+	CHECK( TankSkin_effectLists( 0 ).empty() );
+
+	const UnsignedInt MIST = 1, SPARKS = 2, DUST = 4, HUM = 8;
+	const UpgradeMaskType nothing;
+	ModelConditionFlags standing, moving, limping;
+	moving.set( MODELCONDITION_MOVING );
+	limping.set( MODELCONDITION_MOVING );
+	limping.set( MODELCONDITION_DAMAGED );
+	const Real ON_THE_GROUND = 0.0f, HIGH_UP = 100.0f;
+	const UnsignedInt AT_REST = TankSkinWhen::NOTHING;
+	CHECK_EQ( TankSkin_burnsLit( LANTERN, standing, ON_THE_GROUND, nothing, AT_REST ), MIST | DUST );
+	CHECK_EQ( TankSkin_burnsLit( LANTERN, standing, HIGH_UP, nothing, AT_REST ), MIST );
+	CHECK_EQ( TankSkin_burnsLit( LANTERN, moving, HIGH_UP, nothing, AT_REST ), MIST | SPARKS );
+	CHECK_EQ( TankSkin_burnsLit( LANTERN, limping, HIGH_UP, nothing, AT_REST ), MIST );
+	CHECK_EQ( TankSkin_burnsLit( LANTERN, standing, HIGH_UP, nuclear, AT_REST ), MIST | HUM );
+	CHECK_EQ( TankSkin_burnsLit( 0, moving, HIGH_UP, nuclear, AT_REST ), 0u );
+
+	const UnsignedInt GOING_UP = 1, TAKEN_DOWN = 2;
+	CHECK_EQ( TankSkin_burnsLit( BUILDING_SITES, standing, ON_THE_GROUND, nothing, AT_REST ), 0u );
+	CHECK_EQ( TankSkin_burnsLit( BUILDING_SITES, standing, ON_THE_GROUND, nothing, TankSkinWhen::UNDER_CONSTRUCTION ), GOING_UP );
+	CHECK_EQ( TankSkin_burnsLit( BUILDING_SITES, standing, ON_THE_GROUND, nothing, TankSkinWhen::SELLING ), TAKEN_DOWN );
+	TankSkin_burningOnAll( both | TankSkin_alone( BUILDING_SITES ), skins );
+	CHECK( skins == std::vector<Int>( 1, BUILDING_SITES ) );
+	TankSkin_burningOnAll( both, skins );
+	CHECK( skins.empty() );
+
+	CHECK_EQ( (Int)TankSkin_lamps( LANTERN ).size(), 1 );
+	const TankSkinGlow lamp = TankSkin_lamps( LANTERN )[0];
+	CHECK_NEAR( TankSkin_lampLight( lamp, 0 ), 0.0f, 0.001f );
+	CHECK_NEAR( TankSkin_lampLight( lamp, 500 ), 1.0f, 0.001f );
+	CHECK_NEAR( TankSkin_lampLight( lamp, 1500 ), 0.0f, 0.001f );
+	CHECK_NEAR( TankSkin_lampLight( lamp, 2500 ), 1.0f, 0.001f );
+
+	const TankSkinBeam *beam = TankSkin_beam( LANTERN );
+	CHECK( beam != NULL && beam->width == 0.5f && beam->light == 1.0f && beam->flicker == 0.25f );
+	CHECK( beam != NULL && beam->strands == 2 && beam->turns == 3.0f && beam->dash == 4.0f && beam->pour == 60.0f );
+	CHECK( beam != NULL && beam->end == "OwnHum" );
+	CHECK( TankSkin_beam( EVERYWHERE ) == NULL );
+	CHECK( TankSkin_beam( 0 ) == NULL );
+
+	const char *const REFUSED[] = {
+		"Skin 52\n  Unit = Crusader\n  Model = AVLeopard\n  FX = WeaponFX_A WeaponFX_B\nEnd\n",		// a Look
+		"Skin 52\n  Unit = Crusader\n  Slot = Effect\n  Weapon = CrusaderTankGun\n  Burn = Ground OwnMist 0 0 1\nEnd\n",		// on no model
+		"Skin 52\n  Unit = Crusader\n  Slot = Effect\n  Model = AVLeopard\n  Burn = Ground OwnMist 0 0 1 HUNGRY\nEnd\n",
+		"Skin 52\n  Unit = Crusader\n  Slot = Effect\n  Model = AVLeopard\n  Lamp = Model FFCC40 6 0 0 12 2 0 0\nEnd\n",
+		"Skin 52\n  Unit = Crusader\n  Slot = Effect\n  Weapon = CrusaderTankGun\n  Strands = 0 1 1 1 1\nEnd\n",
+		"Skin 52\n  Unit = Crusader\n  Slot = Effect\n  Weapon = CrusaderTankGun\nEnd\n" };		// changes nothing
+	for( const char *block : REFUSED )
+	{
+		writeFile( TEST_INI, block );
+		CHECK( !loadIni( TEST_INI ) );
+	}
+	remove( TEST_INI );
+	TankSkin_clearTable();
+}
+
+/* A system of the skin's own stands in the place of the game's as it is written, one the skin only colours takes the
+	 Tint, and a skin that names neither, or none, leaves the game's. */
+TEST(a_worn_system_is_the_skins_own_or_the_games_in_its_tint)
+{
+	CHECK( bootOnce() );
+	TankSkin_clearTable();
+	GameClient *savedClient = TheGameClient;
+	TheGameClient = getTestGameClient();
+	ParticleSystemManager *savedManager = TheParticleSystemManager;
+	{
+		TestParticleSystemManager manager;
+		TheParticleSystemManager = &manager;
+		const std::string RED = "  Type = PARTICLE\r\n  Shader = ADDITIVE\r\n  Color1 = R:200 G:20 B:0 0\r\nEnd\r\n";
+		const std::string BLUE = "  Type = PARTICLE\r\n  Shader = ADDITIVE\r\n  Color1 = R:0 G:20 B:200 0\r\nEnd\r\n";
+		const Int EFFECT = 50;
+		writeFile( TEST_INI, ( "ParticleSystem GameSmoke\r\n" + RED + "ParticleSystem GameFire\r\n" + RED + "ParticleSystem OwnSmoke\r\n" + BLUE
+			+ "Skin 50\r\n  Unit = Everything\r\n  Slot = Effect\r\n  Tint = R:0 G:255 B:0\r\n"
+				"  Particle = GameSmoke OwnSmoke\r\n  Particle = GameFire\r\nEnd\r\n" ).c_str() );
+		CHECK( loadIni( TEST_INI ) );
+		remove( TEST_INI );
+		const struct { const char *name; Int skin; const char *shown; Bool isGreen; } systems[] = {
+			{ "GameSmoke", EFFECT, "OwnSmoke", FALSE }, { "GameFire", EFFECT, "GameFire", TRUE }, { "GameSmoke", 0, "GameSmoke", FALSE } };
+		for( const auto &system : systems )
+		{
+			ParticleSystem *worn = manager.createWornParticleSystem( manager.findTemplate( system.name ), system.skin );
+			CHECK_STR( worn->getTemplate()->getName().str(), system.shown );
+			const RGBColor &color = worn->m_colorKey[ 0 ].color;
+			CHECK_EQ( system.isGreen, color.green > color.red && color.green > color.blue );
+			worn->deleteInstance();
+		}
+	}
+	TheParticleSystemManager = savedManager;
+	TheGameClient = savedClient;
+	TankSkin_clearTable();
+}
+
+/* A burst of an orbiting system stands evenly round the emitter's line and flies away from it, a level one lies round
+	 the upright and may fly around it, and a system with no orbit stays on the line. */
+TEST(particlesys_an_orbit_deals_a_burst_round_the_emitters_line)
+{
+	CHECK( bootOnce() );
+	GlobalData *savedGlobals = TheWritableGlobalData;
+	TheWritableGlobalData = NEW GlobalData;
+	GameClient *savedClient = TheGameClient;
+	TheGameClient = getTestGameClient();
+	ParticleSystemManager *savedManager = TheParticleSystemManager;
+	{
+		TestParticleSystemManager manager;
+		TheParticleSystemManager = &manager;
+		const std::string POINT ="  Type = PARTICLE\r\n  Shader = ALPHA\r\n  VolumeType = POINT\r\n  VelocityType = ORTHO\r\n";
+		writeFile( TEST_INI, ( "ParticleSystem Ring\r\n" + POINT + "  Orbit = 4.0 2.0 0.0 4 1.0\r\nEnd\r\n"
+			"ParticleSystem Whirl\r\n" + POINT + "  Orbit = 4.0 4.0 0.0 4 0.0 1.0 Level\r\nEnd\r\nParticleSystem Straight\r\n" + POINT + "End\r\n" ).c_str() );
+		CHECK( loadIni( TEST_INI ) );
+		remove( TEST_INI );
+
+		const Int BURST = 4;
+		const Real NEAR_ENOUGH = 0.001f;
+		const Coord3D quarters[ BURST ] = { { 0, 4, 0 }, { 0, 0, 2 }, { 0, -4, 0 }, { 0, 0, -2 } };
+		ParticleSystem *ring = manager.createParticleSystem( manager.findTemplate( "Ring" ) );
+		ParticleSystem *whirl = manager.createParticleSystem( manager.findTemplate( "Whirl" ) );
+		ParticleSystem *straight = manager.createParticleSystem( manager.findTemplate( "Straight" ) );
+		for( Int i = 0; i < BURST; ++i )
+		{
+			const ParticleInfo inWhirl = *whirl->generateParticleInfo( i, BURST );
+			CHECK_NEAR( inWhirl.m_pos.z, 0.0f, NEAR_ENOUGH );
+			CHECK_NEAR( inWhirl.m_pos.length(), 4.0f, NEAR_ENOUGH );
+			CHECK_NEAR( inWhirl.m_vel.x * inWhirl.m_pos.x + inWhirl.m_vel.y * inWhirl.m_pos.y, 0.0f, NEAR_ENOUGH );
+			CHECK( inWhirl.m_vel.length() > 0.0f );
+			const ParticleInfo onRing = *ring->generateParticleInfo( i, BURST );
+			CHECK_NEAR( onRing.m_pos.x, quarters[ i ].x, NEAR_ENOUGH );
+			CHECK_NEAR( onRing.m_pos.y, quarters[ i ].y, NEAR_ENOUGH );
+			CHECK_NEAR( onRing.m_pos.z, quarters[ i ].z, NEAR_ENOUGH );
+			CHECK( onRing.m_vel.y * quarters[ i ].y + onRing.m_vel.z * quarters[ i ].z > 0.0f );
+			CHECK_NEAR( straight->generateParticleInfo( i, BURST )->m_pos.length(), 0.0f, NEAR_ENOUGH );
+		}
+		ring->deleteInstance();
+		whirl->deleteInstance();
+		straight->deleteInstance();
+	}
+	TheParticleSystemManager = savedManager;
+	TheGameClient = savedClient;
+	delete TheWritableGlobalData;
+	TheWritableGlobalData = savedGlobals;
+}
+
 /* Classic Graphics shuts every Reforged archive, HD Textures off the base art and Detailed Models off the
 	 model batches.  ReforgedSkins.big holds only the online skins' sheets, a Classic and a Reforged copy
 	 each, and no model, so every combination mounts it: the Classic gold would never load otherwise.

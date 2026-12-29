@@ -51,6 +51,7 @@
 #include "Common/Player.h"
 #include "Common/PlayerList.h"
 #include "Common/PlayerTemplate.h"
+#include "Common/SpecialPower.h"
 #include "Common/ThingFactory.h"
 #include "Common/ThingTemplate.h"
 #include "Common/Xfer.h"
@@ -106,6 +107,8 @@
 #include "GameLogic/FPUControl.h"
 #include "GameLogic/GameLogic.h"
 #include "GameLogic/GhostObject.h"
+#include "GameLogic/Module/JetAIUpdate.h"
+#include "GameLogic/Module/SpecialPowerModule.h"
 #include "GameLogic/Object.h"
 #include "GameLogic/PartitionManager.h"
 #include "GameLogic/ScriptEngine.h"		// For TheScriptEngine - jkmcd
@@ -781,6 +784,29 @@ static Bool updatePlainUnit( Drawable *draw, void *context )
 }
 
 //-------------------------------------------------------------------------------------------------
+/// TankSkinWhen::Doing bits
+//-------------------------------------------------------------------------------------------------
+static UnsignedInt doingForSkin( const Object *object )
+{
+	if( object->testStatus( OBJECT_STATUS_SOLD ) )
+		return TankSkinWhen::SELLING;
+	if( object->testStatus( OBJECT_STATUS_RECONSTRUCTING ) )
+		return TankSkinWhen::REBUILDING;
+	if( object->testStatus( OBJECT_STATUS_UNDER_CONSTRUCTION ) )
+		return TankSkinWhen::UNDER_CONSTRUCTION;
+	if( object->isKindOf( KINDOF_FS_SUPERWEAPON ) )
+	{
+		const SpecialPowerModuleInterface *power = object->findAnyShortcutSpecialPowerModuleInterface();
+		// a shared timer is left alone: asking for its first ready frame starts it, which is the logic's to do
+		const Bool ownTimer = power && !power->getSpecialPowerTemplate()->isSharedNSync();
+		return ownTimer && !power->isReady() ? TankSkinWhen::REARMING : TankSkinWhen::NOTHING;
+	}
+	const AIUpdateInterface *ai = object->getAI();
+	const JetAIUpdate *jet = ai ? ai->getJetAIUpdate() : NULL;
+	return jet && jet->isReloading() ? TankSkinWhen::REARMING : TankSkinWhen::NOTHING;
+}
+
+//-------------------------------------------------------------------------------------------------
 /// what the scene asks of a drawable's object, taken where no tick runs
 //-------------------------------------------------------------------------------------------------
 static void takeObjectForDraw( Drawable *draw, Object *object )
@@ -796,6 +822,12 @@ static void takeObjectForDraw( Drawable *draw, Object *object )
 	const Player *player = object->getControllingPlayer();
 	forDraw.playerIndex = player->getPlayerIndex();
 	forDraw.skinPlayerIndex = TankSkin_seenPlayerIndex( object );
+	if( TankSkin_ofPlayer( forDraw.skinPlayerIndex ) != 0 )
+	{
+		forDraw.researched = ThePlayerList->getNthPlayer( forDraw.skinPlayerIndex )->getCompletedUpgradeMask();
+		forDraw.doing = doingForSkin( object );
+		forDraw.heightAboveTerrain = draw->getHeightAboveTerrain();
+	}
 	forDraw.playerColor = clientPlayerColor( player );
 	forDraw.safeOcclusionFrame = object->getSafeOcclusionFrame();
 	forDraw.layer = object->getLayer();

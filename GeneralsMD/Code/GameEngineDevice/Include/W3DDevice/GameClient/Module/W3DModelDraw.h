@@ -508,7 +508,10 @@ protected:
 	void handleClientTurretPositioning();
 	void handleClientRecoil();
 	void recalcBonesForClientParticleSystems();
-	void startBoneParticles(const AsciiString& boneName, const ParticleSystemTemplate* particles, Int abilitySkin);
+	/// the skin that system burns in on this model: its own effect skin's, a building's, an ability's or one for all, 0 for none
+	Int particleSkin(const ParticleSystemTemplate* particles) const;
+	ParticleSystem* startBoneParticles(const AsciiString& boneName, const ParticleSystemTemplate* particles, Int abilitySkin);	///< NULL for none started
+	void updateBurns();		///< the effect skins' own systems, each while its conditions hold
 	virtual void stopClientParticleSystems();
 	void doHideShowSubObjs(const std::vector<ModelConditionInfo::HideShowSubObjInfo>* vec);
 	virtual void adjustTransformMtx(Matrix3D& mtx) const;
@@ -554,7 +557,15 @@ private:
 	{
 		ParticleSystemID id;
 		Int				boneIndex;
+		Int				burn;						///< which of its skin's Burns it is, NO_BURN for the model state's own
+		Int				skin;						///< the effect skin whose Burn it is
 	};
+	enum { NO_BURN = -1 };
+
+	void placeBurn(ParticleSystem& system, const TankSkinBurn& burn, Int boneIndex) const;
+	void updateBurnsOf(Int effectSkin);
+	void findCommonEffects(std::vector<Int>& ids);		///< what m_commonEffects should hold now
+	Bool hasSkinLamps() const;
 
 
 	typedef std::vector<WeaponRecoilInfo>	WeaponRecoilInfoVec;
@@ -567,6 +578,8 @@ private:
 	UnsignedInt										m_nextStateAnimLoopDuration;			
 	Int														m_hexColor;
 	Int														m_skin;														///< the owner's skin id the render object was made with (TankSkin.h), 0 for none
+	Int														m_effectSkin;											///< the owner's effect skin for that model, 0 for none
+	std::vector<Int>							m_commonEffects;									///< his effect skins for every building that burn or glow, on a building's first model alone
 	Int														m_whichAnimInCurState;						///< the index of the currently playing anim in cur state (if any)
 	WeaponRecoilInfoVec						m_weaponRecoilInfoVec[WEAPONSLOT_COUNT];
 	Real													m_drawnTurretPitch[MAX_TURRETS];		///< the pitch handleClientTurretPositioning gave each turret's pitch bone this frame

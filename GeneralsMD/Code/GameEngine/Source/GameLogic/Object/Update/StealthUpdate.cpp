@@ -769,7 +769,8 @@ UpdateSleepTime StealthUpdate::update( void )
 
 		// If we haven't stealthed yet( still destealthed ), play stealthOn here
 		//if ( ( self->getStatusBits() && OBJECT_STATUS_STEALTHED ) == 0 )
-		if( !self->getStatusBits().test( OBJECT_STATUS_STEALTHED ) )
+		const Bool isSlippingAway = !self->getStatusBits().test( OBJECT_STATUS_STEALTHED );
+		if( isSlippingAway )
 		{
 			AudioEventRTS soundEvent = *self->getTemplate()->getSoundStealthOn();
 			soundEvent.setObjectID(self->getID());
@@ -778,6 +779,8 @@ UpdateSleepTime StealthUpdate::update( void )
 
 		// The timer is zero, so if we aren't stealthed, do so now!
 		self->setStatus( MAKE_OBJECT_STATUS_MASK( OBJECT_STATUS_STEALTHED ) );
+		if( isSlippingAway )
+			FXList::doMoment( SkinMoment::HID, self );
 	}
 	else
 	{

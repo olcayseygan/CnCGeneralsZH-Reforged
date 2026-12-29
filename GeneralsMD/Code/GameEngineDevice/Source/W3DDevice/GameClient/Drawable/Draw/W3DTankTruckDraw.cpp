@@ -126,7 +126,7 @@ m_prevRenderObj(NULL)
 		sysTemplate = TheParticleSystemManager->findTemplate(getW3DTankTruckDrawModuleData()->m_treadDebrisNameLeft);
 		if (sysTemplate)
 		{
-			m_treadDebrisLeft = TheParticleSystemManager->createParticleSystem( sysTemplate );
+			m_treadDebrisLeft = TheParticleSystemManager->createWornParticleSystem( sysTemplate, particleSkin( sysTemplate ) );
 			m_treadDebrisLeft->attachToDrawable(getDrawable());
 DEBUG_CRASH(("test me, may not work (srj)"));
 			// important: mark it as do-not-save, since we'll just re-create it when we reload.
@@ -136,7 +136,7 @@ DEBUG_CRASH(("test me, may not work (srj)"));
 		sysTemplate = TheParticleSystemManager->findTemplate(getW3DTankTruckDrawModuleData()->m_treadDebrisNameRight);
 		if (sysTemplate)
 		{
-			m_treadDebrisRight = TheParticleSystemManager->createParticleSystem( sysTemplate );
+			m_treadDebrisRight = TheParticleSystemManager->createWornParticleSystem( sysTemplate, particleSkin( sysTemplate ) );
 			m_treadDebrisRight->attachToDrawable(getDrawable());
 DEBUG_CRASH(("test me, may not work (srj)"));
 			// important: mark it as do-not-save, since we'll just re-create it when we reload.
@@ -250,7 +250,7 @@ void W3DTankTruckDraw::createEmitters( void )
 			sysTemplate = TheParticleSystemManager->findTemplate(getW3DTankTruckDrawModuleData()->m_dustEffectName);
 			if (sysTemplate)
 			{
-				m_dustEffect = TheParticleSystemManager->createParticleSystem( sysTemplate );
+				m_dustEffect = TheParticleSystemManager->createWornParticleSystem( sysTemplate, particleSkin( sysTemplate ) );
 				m_dustEffect->attachToObject(getDrawable()->getObject());
 				// important: mark it as do-not-save, since we'll just re-create it when we reload.
 				m_dustEffect->setSaveable(FALSE);
@@ -266,7 +266,7 @@ void W3DTankTruckDraw::createEmitters( void )
 			sysTemplate = TheParticleSystemManager->findTemplate(getW3DTankTruckDrawModuleData()->m_dirtEffectName);
 			if (sysTemplate)
 			{
-				m_dirtEffect = TheParticleSystemManager->createParticleSystem( sysTemplate );
+				m_dirtEffect = TheParticleSystemManager->createWornParticleSystem( sysTemplate, particleSkin( sysTemplate ) );
 				m_dirtEffect->attachToObject(getDrawable()->getObject());
 				// important: mark it as do-not-save, since we'll just re-create it when we reload.
 				m_dirtEffect->setSaveable(FALSE);
@@ -281,7 +281,7 @@ void W3DTankTruckDraw::createEmitters( void )
 			sysTemplate = TheParticleSystemManager->findTemplate(getW3DTankTruckDrawModuleData()->m_powerslideEffectName);
 			if (sysTemplate)
 			{
-				m_powerslideEffect = TheParticleSystemManager->createParticleSystem( sysTemplate );
+				m_powerslideEffect = TheParticleSystemManager->createWornParticleSystem( sysTemplate, particleSkin( sysTemplate ) );
 				m_powerslideEffect->attachToObject(getDrawable()->getObject());
 				// important: mark it as do-not-save, since we'll just re-create it when we reload.
 				m_powerslideEffect->setSaveable(FALSE);

@@ -25573,6 +25573,10 @@ GUI:UnitSlotFire
 "النار"
 END
 
+GUI:UnitSlotEffect
+"المؤثرات"
+END
+
 GUI:UnitBuildings
 "المباني"
 END

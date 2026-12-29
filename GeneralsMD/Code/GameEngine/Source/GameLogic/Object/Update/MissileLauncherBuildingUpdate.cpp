@@ -91,7 +91,7 @@ void MissileLauncherBuildingUpdate::switchToState(DoorStateType dst)
 			if (d->m_closedFX)
 			{
 				const Coord3D *pos = getObject()->getPosition();
-				FXList::doFXPos(d->m_closedFX, pos);
+				FXList::doFXPosFor(d->m_closedFX, getObject(), pos);
 			}
 			if (m_openIdleAudio.isCurrentlyPlaying()) 
 			{
@@ -113,7 +113,7 @@ void MissileLauncherBuildingUpdate::switchToState(DoorStateType dst)
 			if (d->m_openingFX)
 			{
 				const Coord3D *pos = getObject()->getPosition();
-				FXList::doFXPos(d->m_openingFX, pos);
+				FXList::doFXPosFor(d->m_openingFX, getObject(), pos);
 			}
 			if (m_openIdleAudio.isCurrentlyPlaying()) 
 			{
@@ -133,7 +133,7 @@ void MissileLauncherBuildingUpdate::switchToState(DoorStateType dst)
 			if (d->m_openFX)
 			{
 				const Coord3D *pos = getObject()->getPosition();
-				FXList::doFXPos(d->m_openFX, pos);
+				FXList::doFXPosFor(d->m_openFX, getObject(), pos);
 			}
 			if (!m_openIdleAudio.isCurrentlyPlaying())
 			{
@@ -153,7 +153,7 @@ void MissileLauncherBuildingUpdate::switchToState(DoorStateType dst)
 			if (d->m_waitingToCloseFX)
 			{
 				const Coord3D *pos = getObject()->getPosition();
-				FXList::doFXPos(d->m_waitingToCloseFX, pos);
+				FXList::doFXPosFor(d->m_waitingToCloseFX, getObject(), pos);
 			}
 			if (m_openIdleAudio.isCurrentlyPlaying()) 
 			{
@@ -180,7 +180,7 @@ void MissileLauncherBuildingUpdate::switchToState(DoorStateType dst)
 			if (d->m_closingFX)
 			{
 				const Coord3D *pos = getObject()->getPosition();
-				FXList::doFXPos(d->m_closingFX, pos);
+				FXList::doFXPosFor(d->m_closingFX, getObject(), pos);
 			}
 			if (m_openIdleAudio.isCurrentlyPlaying()) 
 			{

@@ -25097,6 +25097,10 @@ GUI:UnitSlotFire
 "FEUER"
 END
 
+GUI:UnitSlotEffect
+"EFFEKT"
+END
+
 GUI:UnitBuildings
 "Gebäude"
 END

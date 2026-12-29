@@ -49,6 +49,7 @@
 #include "GameClient/Eva.h"
 #include "GameClient/InGameUI.h"
 #include "GameClient/PlayerColorScheme.h"
+#include "GameClient/TankSkin.h"
 #include "GameClient/ControlBar.h"
 #include "GameClient/GameText.h"
 
@@ -1220,6 +1221,7 @@ Bool SpecialAbilityUpdate::initLaser(Object* specialObject, Object* target )
   {
     endPos = startPos;
   }
+  update->wearSkin( TankSkin_forWeapon( TankSkin_ofOwner( getObject() ), getObject()->getTemplate()->getName() ) );
   update->initLaser( getObject(), target, &startPos, &endPos, data->m_specialObjectAttachToBoneName );
   return true;
 }
@@ -1389,7 +1391,7 @@ void SpecialAbilityUpdate::triggerAbilityEffect()
   AudioEventRTS sound = data->m_triggerSound;
   sound.setObjectID( object->getID() );
   TheAudio->addAudioEvent( &sound );
-  
+  FXList::doMoment( SkinMoment::ABILITY, object );
 
   Bool okToLoseStealth = TRUE;
 
@@ -1505,7 +1507,7 @@ void SpecialAbilityUpdate::triggerAbilityEffect()
         const ParticleSystemTemplate *tmp = data->m_disableFXParticleSystem;
         if (tmp)
         {
-          ParticleSystem *sys = TheParticleSystemManager->createParticleSystem(tmp);
+          ParticleSystem *sys = TheParticleSystemManager->createParticleSystemOf(tmp, getObject());
           if (sys)
           {
             Coord3D offs = {0,0,0};

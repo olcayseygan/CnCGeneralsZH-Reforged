@@ -247,7 +247,7 @@ UpdateSleepTime NeutronMissileSlowDeathBehavior::update( void )
 		// record the frame
 		m_activationFrame = currFrame;
 
-		FXList::doFXPos( modData->m_fxList, &pos );
+		FXList::doFXPosFor( modData->m_fxList, getObject(), &pos );
 	}  // end if
 
 	// see if it's time for any explosions

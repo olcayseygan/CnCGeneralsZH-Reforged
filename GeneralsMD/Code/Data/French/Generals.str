@@ -26609,6 +26609,10 @@ GUI:UnitSlotFire
 "FEU"
 END
 
+GUI:UnitSlotEffect
+"EFFET"
+END
+
 GUI:UnitBuildings
 "Bâtiments"
 END

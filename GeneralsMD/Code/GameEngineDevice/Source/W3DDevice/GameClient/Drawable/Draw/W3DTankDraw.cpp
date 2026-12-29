@@ -148,7 +148,7 @@ void W3DTankDraw::createEmitters( void )
 		sysTemplate = TheParticleSystemManager->findTemplate(getW3DTankDrawModuleData()->m_treadDebrisNameLeft);
 		if (sysTemplate)
 		{
-			m_treadDebrisLeft = TheParticleSystemManager->createParticleSystem( sysTemplate );
+			m_treadDebrisLeft = TheParticleSystemManager->createWornParticleSystem( sysTemplate, particleSkin( sysTemplate ) );
 			m_treadDebrisLeft->attachToDrawable(getDrawable());
 			// important: mark it as do-not-save, since we'll just re-create it when we reload.
 			m_treadDebrisLeft->setSaveable(FALSE);
@@ -162,7 +162,7 @@ void W3DTankDraw::createEmitters( void )
 		sysTemplate = TheParticleSystemManager->findTemplate(getW3DTankDrawModuleData()->m_treadDebrisNameRight);
 		if (sysTemplate)
 		{
-			m_treadDebrisRight = TheParticleSystemManager->createParticleSystem( sysTemplate );
+			m_treadDebrisRight = TheParticleSystemManager->createWornParticleSystem( sysTemplate, particleSkin( sysTemplate ) );
 			m_treadDebrisRight->attachToDrawable(getDrawable());
 			// important: mark it as do-not-save, since we'll just re-create it when we reload.
 			m_treadDebrisRight->setSaveable(FALSE);

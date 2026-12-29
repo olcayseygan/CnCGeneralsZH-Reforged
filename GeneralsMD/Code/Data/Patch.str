@@ -11747,6 +11747,10 @@ GUI:UnitSlotFire
 "FIRE"
 END
 
+GUI:UnitSlotEffect
+"EFFECT"
+END
+
 GUI:UnitBuildings
 "Buildings"
 END

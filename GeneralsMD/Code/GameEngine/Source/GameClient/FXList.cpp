@@ -45,6 +45,7 @@
 #include "Common/ThingTemplate.h"
 #include "Common/ThingFactory.h"
 
+#include "GameLogic/Module/UpdateModule.h"
 #include "GameLogic/Object.h"
 #include "GameLogic/GameLogic.h"
 #include "GameLogic/TerrainLogic.h"
@@ -101,7 +102,16 @@ void FXObjectView::take( const Object *obj )
 	boundingCircleRadius = geom.getBoundingCircleRadius();
 	footprint.x = geom.getMajorRadius();
 	footprint.y = geom.getGeomType() == GEOMETRY_BOX ? geom.getMinorRadius() : geom.getMajorRadius();
+	height = geom.getMaxHeightAbovePosition();
+	Vector3 front(footprint.x, 0.0f, 0.0f);
+	transform.Transform_Vector(transform, front, &front);
+	door.set(front.X, front.Y, front.Z);
+	const ExitInterface *exit = obj->isKindOf(KINDOF_STRUCTURE) ? obj->getObjectExitInterface() : NULL;
+	Coord3D rallyPoint;
+	if (exit && exit->getNaturalRallyPoint(rallyPoint, FALSE))
+		door = rallyPoint;
 	alwaysClear = obj->isKindOf(KINDOF_ALWAYS_VISIBLE) || obj->friend_getPartitionData() == NULL;
+	onFoot = obj->isKindOf(KINDOF_INFANTRY);
 	drawable = obj->getDrawable();
 }
 
@@ -626,8 +636,13 @@ public:
 		m_createAtGroundHeight = FALSE;
 		m_useCallersRadius = FALSE;
 		m_atTarget = FALSE;
+		m_alongShot = FALSE;
 		m_rotateX = m_rotateY = m_rotateZ = 0;
 		m_footprintBox = 0.0f;
+		m_hullOffset.zero();
+		m_atDoor = FALSE;
+		m_onlyOnFoot = m_notOnFoot = FALSE;
+		m_onlyOverWater = FALSE;
 	}
 
 	virtual void doFXPos(const Coord3D *primary, const Matrix3D* primaryMtx, const Real /*primarySpeed*/, const Coord3D *secondary, const Real overrideRadius ) const
@@ -638,11 +653,23 @@ public:
 		if (m_atTarget)
 		{
 			DEBUG_ASSERTCRASH(secondary, ("ParticleSystem %s is AtTarget but the FX has no target\n", m_name.str()));
-			reallyDoFX(secondary, NULL, INVALID_ID, overrideRadius);
+			reallyDoFX(secondary, m_orientToObject ? primaryMtx : NULL, INVALID_ID, overrideRadius);
+		}
+		else if (primary && secondary && m_alongShot)
+		{
+			// AlongShot draws the burst out into a line from the muzzle to where the shot lands
+			const Real reach = calcDist(*primary, *secondary);
+			Matrix3D aim(1);
+			if (reach > 0.0f)
+				aim.buildTransformMatrix(Vector3(0.0f, 0.0f, 0.0f), Vector3((secondary->x - primary->x) / reach, (secondary->y - primary->y) / reach, (secondary->z - primary->z) / reach));
+			reallyDoFX(primary, &aim, INVALID_ID, reach);
 		}
 		else if (primary)
 		{
-			reallyDoFX(primary, primaryMtx, INVALID_ID, overrideRadius);
+			Coord3D surface = *primary;
+			if (m_onlyOverWater && !(TheTerrainLogic && TheTerrainLogic->isUnderwater(primary->x, primary->y, &surface.z)))
+				return;
+			reallyDoFX(&surface, primaryMtx, INVALID_ID, overrideRadius);
 		}
 		else
 		{
@@ -654,6 +681,8 @@ public:
 	{
 		if (primary)
 		{
+			if (primary->onFoot ? m_notOnFoot : m_onlyOnFoot)
+				return;
 
 			if (m_ricochet && secondary)
 			{
@@ -670,7 +699,7 @@ public:
 			else
 				// if we have an object, then adjust the offset and direction by the object's transformation
 				// matrix, so that (say) an offset of +10 in the z axis "follows" the orientation of the object.
-				reallyDoFX(&primary->position, &primary->transform, primary->id, 0.0f, &primary->footprint);
+				reallyDoFX(m_atDoor ? &primary->door : &primary->position, &primary->transform, primary->id, 0.0f, primary);
 		}
 		else
 		{
@@ -697,7 +726,13 @@ public:
 			{ "CreateAtGroundHeight",	INI::parseBool,							NULL, offsetof( ParticleSystemFXNugget, m_createAtGroundHeight ) },
 			{ "UseCallersRadius",			INI::parseBool,							NULL, offsetof( ParticleSystemFXNugget, m_useCallersRadius ) },
 			{ "AtTarget",							INI::parseBool,							NULL, offsetof( ParticleSystemFXNugget, m_atTarget ) },
+			{ "AlongShot",						INI::parseBool,							NULL, offsetof( ParticleSystemFXNugget, m_alongShot ) },
 			{ "FootprintBox",					INI::parseReal,							NULL, offsetof( ParticleSystemFXNugget, m_footprintBox ) },
+			{ "HullOffset",						INI::parseCoord3D,					NULL, offsetof( ParticleSystemFXNugget, m_hullOffset ) },
+			{ "AtDoor",								INI::parseBool,							NULL, offsetof( ParticleSystemFXNugget, m_atDoor ) },
+			{ "OnlyOnFoot",						INI::parseBool,							NULL, offsetof( ParticleSystemFXNugget, m_onlyOnFoot ) },
+			{ "NotOnFoot",						INI::parseBool,							NULL, offsetof( ParticleSystemFXNugget, m_notOnFoot ) },
+			{ "OnlyOverWater",				INI::parseBool,							NULL, offsetof( ParticleSystemFXNugget, m_onlyOverWater ) },
 			{ 0, 0, 0, 0 }
 		};
 
@@ -708,9 +743,17 @@ public:
 
 protected:
 
-	void reallyDoFX(const Coord3D *primary, const Matrix3D* mtx, ObjectID thingToAttachTo, Real overrideRadius, const Coord2D *footprint = NULL ) const
+	void reallyDoFX(const Coord3D *primary, const Matrix3D* mtx, ObjectID thingToAttachTo, Real overrideRadius, const FXObjectView *hull = NULL ) const
 	{
 		Coord3D offset = m_offset;
+		// HullOffset counts in halves of the hull's length and width and in its height: 0 0 1 is the middle of any roof
+		if (hull)
+		{
+			offset.x += m_hullOffset.x * hull->footprint.x;
+			offset.y += m_hullOffset.y * hull->footprint.y;
+			offset.z += m_hullOffset.z * hull->height;
+		}
+		const Coord3D alongHull = offset;
 		if (mtx)
 		{
 			adjustVector(&offset, mtx);
@@ -745,10 +788,12 @@ protected:
 						newPos.z += m_height.getValue();
 
 
-					if (m_orientToObject && mtx)
+					if ((m_orientToObject || m_alongShot) && mtx)
 					{
 						sys->setLocalTransform(mtx);
 					}
+					if (m_alongShot)
+						sys->setBurstLength(overrideRadius);
 					if (m_rotateX != 0.0f)
 						sys->rotateLocalTransformX(m_rotateX);
 					if (m_rotateY != 0.0f)
@@ -759,11 +804,11 @@ protected:
 					// FootprintBox emits over the caller's hull, this fraction of its length and width, as a
 					// flat box turned to its heading, so a long vehicle blasts long.  Played at a position,
 					// with no object, the system keeps its own volume.
-					if (m_footprintBox > 0.0f && footprint)
+					if (m_footprintBox > 0.0f && hull)
 					{
 						Coord3D halfSize;
-						halfSize.x = footprint->x * m_footprintBox;
-						halfSize.y = footprint->y * m_footprintBox;
+						halfSize.x = hull->footprint.x * m_footprintBox;
+						halfSize.y = hull->footprint.y * m_footprintBox;
 						halfSize.z = 0.0f;
 						sys->setEmissionVolumeBox(halfSize);
 						if (!m_orientToObject)
@@ -781,7 +826,12 @@ protected:
 					// by ID: an object the tick destroyed after asking for this is gone now, and the
 					// system lets go of it on its first update as it did of a dying one
 					if (m_attachToObject && thingToAttachTo != INVALID_ID)
+					{
+						// a HullOffset goes along with the object; a plain Offset never did
+						if (hull && m_hullOffset.length() > 0.0f)
+							sys->setPosition(&alongHull);
 						sys->attachToObjectID(thingToAttachTo);
+					}
 					else
 						sys->setPosition( &newPos );
 
@@ -816,11 +866,16 @@ private:
 	GameClientRandomVariable	m_delay;
 	Real						m_rotateX, m_rotateY, m_rotateZ;
 	Real						m_footprintBox;
+	Coord3D					m_hullOffset;
+	Bool						m_atDoor;
+	Bool						m_onlyOnFoot, m_notOnFoot;
+	Bool						m_onlyOverWater;			///< for a list played at a place, and then on the water's surface
 	Bool						m_orientToObject;
 	Bool						m_attachToObject;
 	Bool						m_createAtGroundHeight;
 	Bool						m_useCallersRadius;
 	Bool						m_atTarget;
+	Bool						m_alongShot;
 	Bool						m_ricochet;
 };  
 EMPTY_DTOR(ParticleSystemFXNugget)
@@ -1013,6 +1068,135 @@ void FXList::leaveBlastMark(const Coord3D *at) const
 }
 
 //-------------------------------------------------------------------------------------------------
+/// a list of the skin's own burns as it is written, and may play the list it stands for
+static const Int OWN_LIST_SKIN = 0;
+
+/// the list that skin plays in the place of this one (its FX lines), itself for none
+static const FXList *wornList(Int skin, const FXList *fx)
+{
+	const std::vector<TankSkinSwap> &swaps = TankSkin_effectLists(skin);
+	for (size_t i = 0; fx != NULL && i < swaps.size(); ++i)
+		if (TheFXListStore->findFXList(swaps[i].from.str()) == fx)
+			return TheFXListStore->findFXList(swaps[i].to.str());
+	return fx;
+}
+
+/// the effect skin of that object's owner that has a list in fx's place for that name, 0 for none
+static Int swappingSkin(const FXList *fx, const Object *obj, const AsciiString &name)
+{
+	const SkinLoadout loadout = TankSkin_ofOwner(obj);
+	if (loadout == 0)
+		return 0;
+	std::vector<Int> skins;
+	TankSkin_effectsOf(loadout, name, skins);
+	for (size_t i = 0; i < skins.size(); ++i)
+		if (wornList(skins[i], fx) != fx)
+			return skins[i];
+	return 0;
+}
+
+//-------------------------------------------------------------------------------------------------
+Int FXList::skinFor(const FXList *fx, const Object *obj, const AsciiString &name)
+{
+	// the unit's own name first: two units may fire the same weapon
+	const Int ownSwap = obj ? swappingSkin(fx, obj, obj->getTemplate()->getName()) : 0;
+	const Int swapping = ownSwap != 0 ? ownSwap : swappingSkin(fx, obj, name);
+	return swapping != 0 ? swapping : TankSkin_forWeapon(TankSkin_ofOwner(obj), name);
+}
+
+//-------------------------------------------------------------------------------------------------
+void FXList::doFXPos(const FXList *fx, const Coord3D *primary, const Matrix3D *primaryMtx, const Real primarySpeed, const Coord3D *secondary, const Real overrideRadius)
+{
+	const Int skin = FXSkinScope::worn();
+	const FXList *shown = wornList(skin, fx);
+	const FXSkinScope burning(shown == fx ? skin : OWN_LIST_SKIN);
+	if (shown)
+		shown->doFXPos(primary, primaryMtx, primarySpeed, secondary, overrideRadius);
+}
+
+//-------------------------------------------------------------------------------------------------
+/// the skin in scope, unless it leaves fx as it is and the effect skin for what obj is does not
+static Int skinInScopeOrFor(const FXList *fx, const Object *obj)
+{
+	const Int inScope = FXSkinScope::worn();
+	if (obj == NULL || wornList(inScope, fx) != fx)
+		return inScope;
+	const Int swapping = swappingSkin(fx, obj, obj->getTemplate()->getName());
+	return swapping != 0 ? swapping : inScope;
+}
+
+//-------------------------------------------------------------------------------------------------
+void FXList::doFXPosFor(const FXList *fx, const Object *owner, const Coord3D *primary)
+{
+	const FXSkinScope burning(skinInScopeOrFor(fx, owner));
+	doFXPos(fx, primary);
+}
+
+//-------------------------------------------------------------------------------------------------
+void FXList::doFXObj(const FXList *fx, const Object *primary, const Object *secondary)
+{
+	const Int skin = skinInScopeOrFor(fx, primary);
+	const FXList *shown = wornList(skin, fx);
+	const FXSkinScope burning(shown == fx ? skin : OWN_LIST_SKIN);
+	if (shown)
+		shown->doFXObj(primary, secondary);
+}
+
+//-------------------------------------------------------------------------------------------------
+/// what the effect skin for that name plays at the moment, of the player this machine sees as the owner; NULL for nothing
+static const FXList *momentList(const char *moment, const Object *owner, const AsciiString &name)
+{
+	const SkinLoadout loadout = TankSkin_ofPlayer(TankSkin_seenPlayerIndex(owner));
+	if (loadout == 0)
+		return NULL;
+	std::vector<Int> skins;
+	TankSkin_effectsOf(loadout, name, skins);
+	AsciiString ofThatName;
+	ofThatName.format("%s_%s", moment, name.str());
+	for (size_t i = 0; i < skins.size(); ++i)
+	{
+		const std::vector<TankSkinSwap> &swaps = TankSkin_effectLists(skins[i]);
+		for (size_t j = 0; j < swaps.size(); ++j)
+			if (swaps[j].from.compareNoCase(moment) == 0 || swaps[j].from.compareNoCase(ofThatName) == 0)
+				if (const FXList *fx = TheFXListStore->findFXList(swaps[j].to.str()))
+					return fx;
+	}
+	return NULL;
+}
+
+//-------------------------------------------------------------------------------------------------
+void FXList::doMoment(const char *moment, const Object *owner, const Object *at)
+{
+	const FXList *fx = momentList(moment, owner, owner->getTemplate()->getName());
+	const Object *seen = (at ? at : owner)->getOuterObject();
+	if (fx == NULL || !seen->isLogicallyVisible())
+		return;
+	// a mine hides from its first update on, so the puff it is laid with would tell an enemy where it lies
+	const Player *viewer = ThePlayerList->getLocalPlayer();
+	if (seen->isKindOf(KINDOF_MINE) && viewer && viewer->isPlayerActive() && viewer->getRelationship(seen->getTeam()) != ALLIES)
+		return;
+	const FXSkinScope burning(OWN_LIST_SKIN);
+	fx->doFXObj(seen);
+}
+
+//-------------------------------------------------------------------------------------------------
+void FXList::doPower(const AsciiString &power, const Object *user, const Coord3D *at)
+{
+	const FXList *fx = momentList(SkinMoment::POWER, user, power);
+	if (fx == NULL || (at == NULL && !user->isLogicallyVisible()))
+		return;
+	const Coord3D spot = at ? *at : *user->getPosition();
+	const Bool isOwn = user->getControllingPlayer() == ThePlayerList->getLocalPlayer();
+	LogicThread::callAfterTick( [fx, spot, isOwn]() {
+		const FXSkinScope burning(OWN_LIST_SKIN);
+		if (isOwn)
+			fx->play(&spot, NULL, 0.0f, NULL, 0.0f);
+		else
+			fx->doFXPosNow(&spot, NULL, 0.0f, NULL, 0.0f);
+	} );
+}
+
+//-------------------------------------------------------------------------------------------------
 void FXList::doFXPos(const Coord3D *primary, const Matrix3D* primaryMtx, const Real primarySpeed, const Coord3D *secondary, const Real overrideRadius ) const
 {
 	if (!LogicThread::defersEffects())
@@ -1039,9 +1223,13 @@ void FXList::doFXPos(const Coord3D *primary, const Matrix3D* primaryMtx, const R
 void FXList::doFXPosNow(const Coord3D *primary, const Matrix3D* primaryMtx, const Real primarySpeed, const Coord3D *secondary, const Real overrideRadius ) const
 {
 	LOGIC_CENSUS( CENSUS_FXLIST );
-	if (ThePartitionManager->getShroudStatusForPlayer(TheObserverCamera.getShroudPlayerIndex(), primary) != CELLSHROUD_CLEAR)
-		return;
+	if (ThePartitionManager->getShroudStatusForPlayer(TheObserverCamera.getShroudPlayerIndex(), primary) == CELLSHROUD_CLEAR)
+		play(primary, primaryMtx, primarySpeed, secondary, overrideRadius);
+}
 
+//-------------------------------------------------------------------------------------------------
+void FXList::play(const Coord3D *primary, const Matrix3D* primaryMtx, const Real primarySpeed, const Coord3D *secondary, const Real overrideRadius ) const
+{
 	for (FXNuggetList::const_iterator it = m_nuggets.begin(); it != m_nuggets.end(); ++it)
 	{
 		(*it)->doFXPos(primary, primaryMtx, primarySpeed, secondary, overrideRadius);

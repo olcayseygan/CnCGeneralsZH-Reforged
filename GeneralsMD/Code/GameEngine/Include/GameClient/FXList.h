@@ -63,8 +63,11 @@ struct FXObjectView
 	/// half the hull's length along the object's +X and half its width along +Y: a BOX geometry's
 	/// major and minor radius, the radius both ways for a round one
 	Coord2D					footprint;
+	Real						height;								///< of the hull above the position
+	Coord3D					door;									///< where what a building makes comes out of it, the middle of the hull's front edge without one
 	/// the object answers clear for every player: always visible, or out of the partition (garrisoned)
 	Bool						alwaysClear;
+	Bool						onFoot;								///< a soldier, not a vehicle or a building
 	/// for the bones an FX reads; a drawable the tick destroyed is deleted only after the tick's FX ran
 	const Drawable	*drawable;
 
@@ -167,6 +170,36 @@ private:
 	loads. This isn't really a problem, because all you really need to do to "override" one is to
 	specify a different one.
 */
+
+/// what FXList::doMoment plays; an effect skin's FX line names one where another names the game's list
+namespace SkinMoment
+{
+	inline constexpr const char *const BUILT = "MomentBuilt";							///< a building is finished
+	inline constexpr const char *const UPGRADED = "MomentUpgraded";				///< the building researched an upgrade
+	inline constexpr const char *const PRODUCED = "MomentProduced";				///< the building let a new unit out
+	inline constexpr const char *const ROLLED_OUT = "MomentRolledOut";		///< the new unit itself
+	inline constexpr const char *const CAPTURED = "MomentCaptured";				///< a building changed hands, its new owner's skin
+	inline constexpr const char *const POWER_LOST = "MomentPowerLost";
+	inline constexpr const char *const EARNED = "MomentEarned";						///< money came in through that unit or building
+	inline constexpr const char *const MINE_LAID = "MomentMineLaid";				///< the skin of the building or the plane that lays it, on the mine
+	inline constexpr const char *const SENT_FOR = "MomentSentFor";				///< a drop zone's plane sets out for it
+	inline constexpr const char *const BOUNTY = "MomentBounty";						///< the killer's skin, on the one he was paid for
+	inline constexpr const char *const STOLEN = "MomentStolen";						///< money was taken out of a building, played on the building
+	inline constexpr const char *const SABOTAGED = "MomentSabotaged";			///< the saboteur's, on the building
+	inline constexpr const char *const HIJACKED = "MomentHijacked";				///< the hijacker's, on the vehicle
+	inline constexpr const char *const PILOT_KILLED = "MomentPilotKilled";	///< the sniper's, on the vehicle
+	inline constexpr const char *const ABILITY = "MomentAbility";					///< a unit's special ability took effect
+	inline constexpr const char *const POWER = "MomentPower";							///< a special power was used; the skin names the power, not who has it
+	inline constexpr const char *const PROMOTED = "MomentPromoted";
+	inline constexpr const char *const HID = "MomentHid";									///< a unit slipped into stealth
+	inline constexpr const char *const ENTERED = "MomentEntered";					///< somebody got into the building or the transport
+	inline constexpr const char *const LEFT = "MomentLeft";
+	inline constexpr const char *const HEALED = "MomentHealed";						///< the healer's skin, on the one it mends, every pulse
+	inline constexpr const char *const JAMMED = "MomentJammed";						///< the jammer's, on the missile that loses its way
+	inline constexpr const char *const STOPPED = "MomentStopped";					///< on the vehicle or the building a disabling weapon brought to a stop
+	inline constexpr const char *const GRANTED = "MomentGranted";					///< the skin of a power's marker, on each unit it frenzies or hides
+}
+
 class FXList
 {
 
@@ -203,26 +236,26 @@ public:
 	/// How wide this list splashes in water under Water Splashes, 0 for not at all.
 	Real getSplashRadius() const { return m_splashRadius; }
 
-	/// inline convenience method to avoid having to check for null.
-	inline static void doFXPos(const FXList* fx, const Coord3D *primary, const Matrix3D* primaryMtx = NULL, const Real primarySpeed = 0.0f, const Coord3D *secondary = NULL, const Real overrideRadius = 0.0f)
-	{
-		if (fx) fx->doFXPos(primary, primaryMtx, primarySpeed, secondary, overrideRadius);
-	}
+	/// Plays fx, none for NULL, or what the skin in scope (FXSkinScope) has in its place.
+	static void doFXPos(const FXList* fx, const Coord3D *primary, const Matrix3D* primaryMtx = NULL, const Real primarySpeed = 0.0f, const Coord3D *secondary = NULL, const Real overrideRadius = 0.0f);
 
-	/// inline convenience method to avoid having to check for null.
-	inline static void doFXObj(const FXList* fx, const Object* primary, const Object* secondary = NULL)
-	{
-		if (fx)
-		{
-			fx->doFXObj(primary, secondary);
+	/// The same for what an object does at a spot, in its owner's effect skin for the object.
+	static void doFXPosFor(const FXList* fx, const Object* owner, const Coord3D* primary);
 
-			//if (fx->)				// here we need to cal doFXRicochet, if fx calls for it
+	/// The same on an object, whose owner's effect skin for it may have another list in its place too.
+	static void doFXObj(const FXList* fx, const Object* primary, const Object* secondary = NULL);
 
-		}
+	/** The skin of that object's owner that fx burns in when a weapon or an object of that name plays it, 0 for
+		* none: the effect skin with a list in its place, else the one that dresses the name. */
+	static Int skinFor(const FXList* fx, const Object* obj, const AsciiString& name);
 
-	}
+	/** A moment the game itself plays no FX at, one of SkinMoment's names: what the owner's player's effect skin has
+		* in its place (its FX lines), on `at` or on the owner itself.  Nobody sees it on a unit hidden from him. */
+	static void doMoment(const char* moment, const Object* owner, const Object* at = NULL);
 
-
+	/** SkinMoment::POWER, where the power was aimed or, for NULL, where its user stands.  The user sees his own even
+		* on ground he is only about to uncover with it, everybody else where he can see the ground. */
+	static void doPower(const AsciiString& power, const Object* user, const Coord3D* at);
 
 protected:
 
@@ -243,6 +276,7 @@ private:
 
 	/// what the two above do, at once outside a tick and after it for one a tick asked for
 	void doFXPosNow(const Coord3D *primary, const Matrix3D* primaryMtx, const Real primarySpeed, const Coord3D *secondary, const Real overrideRadius) const;
+	void play(const Coord3D *primary, const Matrix3D* primaryMtx, const Real primarySpeed, const Coord3D *secondary, const Real overrideRadius) const;	///< seen or not
 	void doFXObjNow(const FXObjectView* primary, const FXObjectView* secondary, const Object* primaryObject) const;
 	void leaveBlastMark(const Coord3D *at) const;
 

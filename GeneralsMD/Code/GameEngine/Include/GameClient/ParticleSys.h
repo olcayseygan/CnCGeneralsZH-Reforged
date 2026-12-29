@@ -643,6 +643,24 @@ public:
 	Bool m_flipbookSunSide;									///< the art's lit left side turned to the sun at birth
 	Bool m_softSmoke;												///< keeps EA's soft card, foldSmoke passes it by
 
+	/** "Orbit = <across> <up> <turns a second> <strands> <outward speed> [<speed around> [Level]]": every
+		* particle starts that far off the emitter's own line, to its side and above it, at an angle that turns
+		* with time.  A burst is dealt over that many strands evenly round the line, so one strand on a missile
+		* leaves a corkscrew, two a braid, an orbit with no turns and a strand a particle a ring standing across
+		* the barrel, and one with nothing up a swing from side to side.  Level lays the circle flat, round the
+		* upright: a whirlwind.  A STREAK, one ribbon through them all, takes one strand. */
+	struct Orbit
+	{
+		Real across;
+		Real up;
+		Real turnsPerSecond;
+		UnsignedInt strands;									///< 0 for a system with no orbit
+		Real outwardSpeed;										///< retail's a frame, like every speed in a block
+		Real aroundSpeed;
+		Bool isLevel;
+	};
+	Orbit m_orbit;
+
 };
 
 /**
@@ -840,6 +858,9 @@ public:
 	void rotateLocalTransformY( Real y );				///< rotate local transform matrix
 	void rotateLocalTransformZ( Real z );				///< rotate local transform matrix
   void setSkipParentXfrm(Bool enable) { m_skipParentXfrm = enable; } ///<disable transforming particle system with parent matrix.
+	/// its place in the world as the draw found it at that logic frame: once what it rides on is no longer drawn, it emits nothing there
+	void setPlacedByDraw( const Matrix3D &place, UnsignedInt logicFrame ) { m_skipParentXfrm = TRUE; setLocalTransform( &place ); m_placedFrame = logicFrame; }
+	enum : UnsignedInt { NEVER_PLACED = 0xFFFFFFFF, PLACED_LASTS_FRAMES = LOGICFRAMES_PER_SECOND / 3 };
 		
 	Coord3D getDriftVelocity( void ) const { return m_driftVelocity; }	///< get the drift velocity of the system
 	Coord3D getDriftWithWeather( void ) const;	///< that, plus the Weather option's wind on what it leans
@@ -991,6 +1012,8 @@ public:
 	void setEmissionVolumeSphereRadius( Real newRadius ) { if (m_emissionVolumeType == SPHERE) m_emissionVolume.sphere.radius = newRadius; }
 	void setEmissionVolumeCylinderRadius( Real newRadius ) { if (m_emissionVolumeType == CYLINDER) m_emissionVolume.cylinder.radius = newRadius; }
 	void setEmissionVolumeBox( const Coord3D &halfSize ) { m_emissionVolumeType = BOX; m_emissionVolume.box.halfSize = halfSize; }
+	/// a burst is dealt evenly over that far along the system's own x axis, on top of its emission volume
+	void setBurstLength( Real length ) { m_burstLength = length; }
 	EmissionVolumeType getEmisionVolumeType() const { return m_emissionVolumeType; }
 	ParticlePriorityType getPriority() const { return m_priority; }
 
@@ -1031,6 +1054,8 @@ public:
 	/// option forcing it): the device rests GPU particles on the terrain, without the bounce.
 	Bool isGpuGroundClamped( void ) const { return m_template->m_groundCollision; }
 
+	const ParticleInfo *generateParticleInfo( Int particleNum, Int particleCount );	///< generate a new, random set of ParticleInfo
+
 protected:
 
 	// snapshot methods
@@ -1043,7 +1068,6 @@ protected:
 																		Bool forceCreate = FALSE );	///< factory method for particles
 
 
-	const ParticleInfo *generateParticleInfo( Int particleNum, Int particleCount );	///< generate a new, random set of ParticleInfo
 	const Coord3D *computeParticlePosition( void );		///< compute a position based on emission properties
 	const Coord3D *computeParticleVelocity( const Coord3D *pos );	///< compute a velocity vector based on emission properties
 	const Coord3D *computePointOnUnitSphere( void );	///< compute a random point on a unit sphere
@@ -1149,6 +1173,8 @@ protected:
 	Bool							m_isFirstPos;													///< true if this system hasn't been drawn before.
 	Bool							m_isSaveable;													///< true if this system should be saved/loaded
   Bool              m_skipParentXfrm;                     ///< true if this system is already in world space.
+	UnsignedInt				m_placedFrame;												///< setPlacedByDraw's client frame, NEVER_PLACED for a system no draw places
+	Real							m_burstLength;												///< setBurstLength's, 0 for a burst at the system's place
 	Int								m_skin;																///< the ability skin it burns in, 0 for none; the slave built later takes it
 	Bool							m_isShell;														///< made inside a tick and not yet built (buildClientPart)
 	Bool							m_initialDelaySet;										///< setInitialDelay was called, so the build keeps it over the template's
@@ -1217,14 +1243,14 @@ public:
 																				Bool createSlaves = TRUE );
 	/// the same, burning in an ability skin's colours; 0 for as it is
 	ParticleSystem *createWornParticleSystem( const ParticleSystemTemplate *sysTemplate, Int skin );
+	/// the same for what obj lights, in its owner's skin for it; not attached, and as it is for NULL
+	ParticleSystem *createParticleSystemOf( const ParticleSystemTemplate *sysTemplate, const Object *obj );
 
 	/** given a template, instantiate a particle system.
-		if attachTo is not null, attach the particle system to the given object.
+		if attachTo is not null, attach the particle system to the given object, in its owner's skin for it.
 		return the particle system's ID, NOT its pointer.
 	*/
-	ParticleSystemID createAttachedParticleSystemID( const ParticleSystemTemplate *sysTemplate,
-																				Object* attachTo,
-																				Bool createSlaves = TRUE );	
+	ParticleSystemID createAttachedParticleSystemID( const ParticleSystemTemplate *sysTemplate, Object* attachTo );
 
 	/// find a particle system given a unique system identifier
 	ParticleSystem *findParticleSystem( ParticleSystemID id );

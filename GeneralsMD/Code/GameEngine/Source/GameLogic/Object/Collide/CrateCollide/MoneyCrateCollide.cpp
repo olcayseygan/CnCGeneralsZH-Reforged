@@ -34,6 +34,7 @@
 #include "Common/MiscAudio.h"
 #include "Common/Player.h"
 #include "Common/Xfer.h"
+#include "GameClient/FXList.h"
 #include "GameLogic/Object.h"
 #include "GameLogic/Module/MoneyCrateCollide.h"
 
@@ -68,6 +69,7 @@ Bool MoneyCrateCollide::executeCrateBehavior( Object *other )
 	AudioEventRTS soundToPlay = TheAudio->getMiscAudio()->m_crateMoney;
 	soundToPlay.setObjectID( other->getID() );
 	TheAudio->addAudioEvent(&soundToPlay);
+	FXList::doMoment( SkinMoment::EARNED, other, getObject() );
 	
 	return TRUE;
 }

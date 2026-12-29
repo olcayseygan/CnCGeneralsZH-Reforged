@@ -1918,7 +1918,7 @@ W3DModelDraw::W3DModelDraw(Thing *thing, const ModuleData* moduleData) : DrawMod
 	forgetProjectileShown();
 	m_flashesHidden = FALSE;
 	m_hexColor = 0;
-	m_skin = 0;
+	m_skin = m_effectSkin = 0;
 	m_renderObject = NULL;
 	m_shadow = NULL;
 	m_contactShadow = NULL;
@@ -2592,7 +2592,7 @@ Bool W3DModelDraw::canDrawInJob() const
 		return FALSE;
 
 	const Bool isLit = (m_hasHeadlights && !m_hideHeadlights) || draw->getModelConditionFlags().test(MODELCONDITION_NIGHT);
-	if (isLit)
+	if (isLit || !m_commonEffects.empty() || !TankSkin_burns(m_effectSkin).empty() || !TankSkin_lamps(m_effectSkin).empty())
 		return FALSE;
 
 	const Bool startsNextAnim = m_nextState != NULL || (m_whichAnimInCurState != -1
@@ -2675,6 +2675,7 @@ void W3DModelDraw::doDrawModule(const Matrix3D* transformMtx)
   if ( modData->m_particlesAttachedToAnimatedBones )
     updateBonesForClientParticleSystems();// LORENZEN ADDED THIS
                                           // IT REPOSITIONS PARTICLESYSTEMS TO TSTAY IN SYNC WITH ANIMATED BONES
+	updateBurns();
 
   handleClientRecoil();
 
@@ -2730,13 +2731,15 @@ void W3DModelDraw::doDrawModule(const Matrix3D* transformMtx)
 	// What lights up at night throws light round it (pickNightLights), on the same terms: the NIGHT
 	// condition both a night map and the day and night cycle set, the Direct3D 11 frame, not Classic.
 	// A drawable's modules draw one after the other, so its second one finds its first's light last.
-	// The cap keeps the list bounded should no frame pick it up.
-	if (m_renderObject && !m_renderObject->Is_Hidden() && getDrawable()->getModelConditionFlags().test(MODELCONDITION_NIGHT)
+	// The cap keeps the list bounded should no frame pick it up.  An effect skin's Lamps burn by day too.
+	const Bool isNight = getDrawable()->getModelConditionFlags().test(MODELCONDITION_NIGHT);
+	const Bool hasLamps = hasSkinLamps();
+	if (m_renderObject && !m_renderObject->Is_Hidden() && (isNight || hasLamps)
 		&& s_nightLit.size() < 4096 && RenderLighting::LightsPerPixel() && !TheGlobalData->m_classicGraphics)
 	{
 		const UnsignedInt id = (UnsignedInt)getDrawable()->getID();
 		NightLights::Light light;
-		if ((s_nightLit.empty() || s_nightLit.back().id != id)
+		if (isNight && (s_nightLit.empty() || s_nightLit.back().id != id)
 			&& nightLightOf(m_renderObject, getDrawable(), m_curState, light))
 		{
 			light.id = id;
@@ -2745,7 +2748,8 @@ void W3DModelDraw::doDrawModule(const Matrix3D* transformMtx)
 		// An enemy's stealthed unit is still drawn while it fades out, its look already INVISIBLE, and
 		// a lit lens there would give it away.  The owner and his allies see their own stealthed hero
 		// (VISIBLE_FRIENDLY) and keep its lights: the heroes stand in stealth whenever they are idle.
-		if (m_skin != 0 && TankSkin_nightGlowCount(m_skin) > 0 && !getDrawable()->isObjectDeadForDraw()
+		const Bool glowsAtNight = isNight && m_skin != 0 && TankSkin_nightGlowCount(m_skin) > 0;
+		if ((glowsAtNight || hasLamps) && !getDrawable()->isObjectDeadForDraw()
 			&& getDrawable()->getStealthLook() != STEALTHLOOK_INVISIBLE)
 		{
 			m_skinGlowPass = s_skinGlowPass;
@@ -3310,19 +3314,24 @@ void W3DModelDraw::applyHideShowSubObjs(const std::vector<ModelConditionInfo::Hi
 }
 
 //-------------------------------------------------------------------------------------------------
-void W3DModelDraw::stopClientParticleSystems() 
+void W3DModelDraw::stopClientParticleSystems()
 {
-	for (std::vector<ParticleSysTrackerType>::const_iterator it = m_particleSystemIDs.begin(); it != m_particleSystemIDs.end(); ++it)
-	//for (std::vector<ParticleSystemID>::const_iterator it = m_particleSystemIDs.begin(); it != m_particleSystemIDs.end(); ++it)
+	size_t kept = 0;
+	for (ParticleSysTrackerType tracked : m_particleSystemIDs)
 	{
-		ParticleSystem *sys = TheParticleSystemManager->findParticleSystem((*it).id);
-		if (sys != NULL) 
-		{
-			// this can be NULL
+		ParticleSystem *sys = TheParticleSystemManager->findParticleSystem(tracked.id);
+		// a Burn that plays once has played: the next state does not start it again.  Its bone goes with this one's model.
+		const Bool isOneShot = tracked.burn != NO_BURN && (sys == NULL || !sys->isSystemForever());
+		const Bool staysLit = isOneShot && tracked.boneIndex == 0;
+		if (sys != NULL && !staysLit)
 			sys->destroy();
-		}
+		if (!isOneShot)
+			continue;
+		if (!staysLit)
+			tracked.id = INVALID_PARTICLE_SYSTEM_ID;
+		m_particleSystemIDs[kept++] = tracked;
 	}
-	m_particleSystemIDs.clear();
+	m_particleSystemIDs.resize(kept);
 }
 
 //-------------------------------------------------------------------------------------------------
@@ -3581,16 +3590,11 @@ void W3DModelDraw::recalcBonesForClientParticleSystems()
 			{
 				const SkinLoadout loadout = ownerLoadout(drawable);
 				const Int engineSkin = TankSkin_forModel(loadout, m_curState->m_modelName.str(), TANK_SKIN_ENGINE);
-				const Bool isBuilding = drawable->isKindOf(KINDOF_STRUCTURE);
 				for (std::vector<ParticleSysBoneInfo>::const_iterator it = m_curState->m_particleSysBones.begin(); it != m_curState->m_particleSysBones.end(); ++it)
 				{
 					const ParticleSystemTemplate *particles = it->particleSystemTemplate;
 					const char *inItsPlace = particles ? TankSkin_replacementParticles(engineSkin, particles->getName()) : NULL;
-					// a building's steam and fire in their own skins, a unit's systems in an ability's
-					const Int abilitySkin = !particles ? 0 : isBuilding
-						? TankSkin_forBuilding(loadout, particles->getName(), m_curState->m_modelName.str())
-						: TankSkin_forParticles(loadout, particles->getName());
-					startBoneParticles(it->boneName, inItsPlace ? TheParticleSystemManager->findTemplate(inItsPlace) : particles, abilitySkin);
+					startBoneParticles(it->boneName, inItsPlace ? TheParticleSystemManager->findTemplate(inItsPlace) : particles, particleSkin(particles));
 				}
 				if (isAirLocomotionState(*m_curState))
 				{
@@ -3605,13 +3609,151 @@ void W3DModelDraw::recalcBonesForClientParticleSystems()
 }
 
 //-------------------------------------------------------------------------------------------------
+Int W3DModelDraw::particleSkin(const ParticleSystemTemplate* particles) const
+{
+	if (particles == NULL)
+		return 0;
+	const AsciiString& name = particles->getName();
+	if (TankSkin_replacementParticles(m_effectSkin, name) != NULL)
+		return m_effectSkin;
+	const SkinLoadout loadout = ownerLoadout(getDrawable());
+	const Int own = TankSkin_forParticlesOf(loadout, getDrawable()->getTemplate()->getName(), name);
+	if (own != 0)
+		return own;
+	return getDrawable()->isKindOf(KINDOF_STRUCTURE)
+		? TankSkin_forBuilding(loadout, name, m_curState ? m_curState->m_modelName.str() : NULL)
+		: TankSkin_forParticles(loadout, name);
+}
+
+//-------------------------------------------------------------------------------------------------
+/** A Burn stands upright on its bone, turned with it, or on one of the places that need no bone: on the
+	* ground in the middle, for what flies on the ground under it, spread over the footprint or the roof the
+	* template's geometry gives, or at a point of that hull. */
+void W3DModelDraw::placeBurn(ParticleSystem& system, const TankSkinBurn& burn, Int boneIndex) const
+{
+	const Vector3 offset(burn.offset.x, burn.offset.y, burn.offset.z);
+	Matrix3D place(true);
+	const Bool isUnderFlier = burn.bone == TANK_SKIN_PLACE_GROUND &&
+		(getDrawable()->isKindOf(KINDOF_AIRCRAFT) || getDrawable()->isKindOf(KINDOF_PROJECTILE) || getDrawable()->isKindOf(KINDOF_DRONE));
+	if (boneIndex != 0 || isUnderFlier)
+	{
+		const Matrix3D& from = isUnderFlier ? m_renderObject->Get_Transform() : m_renderObject->Get_Bone_Transform(boneIndex);
+		Vector3 at = from.Get_Translation();
+		if (isUnderFlier)
+			at.Z = TheTerrainRenderObject->getHeightMapHeight(at.X, at.Y, NULL);
+		place.Set_Translation(at);
+		place.Rotate_Z(from.Get_Z_Rotation());
+		place.Translate(offset);
+		system.setPlacedByDraw(place, TheGameLogic->getFrame());
+		return;
+	}
+	const GeometryInfo& geometry = getDrawable()->getTemplate()->getTemplateGeometryInfo();
+	const Real halfWidth = geometry.getGeomType() == GEOMETRY_BOX ? geometry.getMinorRadius() : geometry.getMajorRadius();
+	if (burn.bone == TANK_SKIN_PLACE_HULL)
+		place.Translate(Vector3(offset.X * geometry.getMajorRadius(), offset.Y * halfWidth, offset.Z * geometry.getMaxHeightAbovePosition()));
+	else
+		place.Translate(offset);
+	const Bool isOnRoof = burn.bone == TANK_SKIN_PLACE_ROOF;
+	if (isOnRoof || burn.bone == TANK_SKIN_PLACE_FOOTPRINT)
+	{
+		const Coord3D halfSize = { geometry.getMajorRadius(), halfWidth, 0.0f };
+		system.setEmissionVolumeBox(halfSize);
+		if (isOnRoof)
+			place.Translate(Vector3(0.0f, 0.0f, geometry.getMaxHeightAbovePosition()));
+	}
+	system.setLocalTransform(&place);
+}
+
+//-------------------------------------------------------------------------------------------------
+/// client only, as recalcBonesForClientParticleSystems above says
+void W3DModelDraw::updateBurns()
+{
+	if (m_renderObject == NULL)
+		return;
+	updateBurnsOf(m_effectSkin);
+	for (Int skin : m_commonEffects)
+		updateBurnsOf(skin);
+}
+
+//-------------------------------------------------------------------------------------------------
+void W3DModelDraw::findCommonEffects(std::vector<Int>& ids)
+{
+	ids.clear();
+	Drawable* drawable = getDrawable();
+	if (drawable->isKindOf(KINDOF_STRUCTURE))
+		TankSkin_burningOnAll(ownerLoadout(drawable), ids);
+	// a building of several models burns once
+	if (!ids.empty() && *drawable->getDrawModulesNonDirty() != this)
+		ids.clear();
+}
+
+//-------------------------------------------------------------------------------------------------
+Bool W3DModelDraw::hasSkinLamps() const
+{
+	for (Int skin : m_commonEffects)
+		if (!TankSkin_lamps(skin).empty())
+			return TRUE;
+	return !TankSkin_lamps(m_effectSkin).empty();
+}
+
+//-------------------------------------------------------------------------------------------------
+void W3DModelDraw::updateBurnsOf(Int effectSkin)
+{
+	const std::vector<TankSkinBurn>& burns = TankSkin_burns(effectSkin);
+	if (burns.empty())
+		return;
+	const Drawable* drawable = getDrawable();
+	const Drawable::ObjectForDraw& object = drawable->getObjectForDraw();
+	// a ruin may go on burning, and what is shot down until it lies there
+	const Bool isWreck = drawable->isObjectDeadForDraw() && !drawable->isKindOf(KINDOF_STRUCTURE)
+		&& (!drawable->isKindOf(KINDOF_AIRCRAFT) || drawable->isKeptWreck());
+	const UnsignedInt lit = isWreck || drawable->testDrawableStatus(DRAWABLE_STATUS_NO_STATE_PARTICLES) ? 0
+		: TankSkin_burnsLit(effectSkin, drawable->getModelConditionFlags(), object.heightAboveTerrain, object.researched, object.doing);
+
+	// a one-shot stays on the list after it is spent, so it plays once each time its conditions come
+	UnsignedInt burning = 0;
+	size_t kept = 0;
+	for (size_t i = 0; i < m_particleSystemIDs.size(); ++i)
+	{
+		const ParticleSysTrackerType tracked = m_particleSystemIDs[i];
+		const Bool isBurn = tracked.burn != NO_BURN && tracked.skin == effectSkin;
+		ParticleSystem* system = isBurn ? TheParticleSystemManager->findParticleSystem(tracked.id) : NULL;
+		if (isBurn && (lit & (1u << tracked.burn)) == 0)
+		{
+			if (system)
+				system->destroy();
+			continue;
+		}
+		if (isBurn)
+			burning |= 1u << tracked.burn;
+		if (system)
+			placeBurn(*system, burns[tracked.burn], tracked.boneIndex);
+		m_particleSystemIDs[kept++] = tracked;
+	}
+	m_particleSystemIDs.resize(kept);
+
+	for (size_t i = 0; i < burns.size(); ++i)
+	{
+		if ((lit & ~burning & (1u << i)) == 0)
+			continue;
+		ParticleSystem* system = startBoneParticles(burns[i].bone, TheParticleSystemManager->findTemplate(burns[i].particles), 0);
+		if (system == NULL)
+			continue;
+		ParticleSysTrackerType& started = m_particleSystemIDs.back();
+		started.burn = (Int)i;
+		started.skin = effectSkin;
+		placeBurn(*system, burns[i], started.boneIndex);
+	}
+}
+
+//-------------------------------------------------------------------------------------------------
 /// one of the state's particle systems on its bone; client only, as its caller above says
-void W3DModelDraw::startBoneParticles(const AsciiString& boneName, const ParticleSystemTemplate* particles, Int abilitySkin)
+ParticleSystem* W3DModelDraw::startBoneParticles(const AsciiString& boneName, const ParticleSystemTemplate* particles, Int abilitySkin)
 {
 	static const char EXHAUST[] = "Exhaust", ENGINE[] = "Engine";
 	ParticleSystem *sys = TheParticleSystemManager->createWornParticleSystem(particles, abilitySkin);
 	if (sys == NULL)
-		return;
+		return NULL;
 	Coord3D pos;
 	pos.zero();
 	Real rotation = 0.0f;
@@ -3665,8 +3807,11 @@ void W3DModelDraw::startBoneParticles(const AsciiString& boneName, const Particl
 	ParticleSysTrackerType tracker;
 	tracker.id = sys->getSystemID();
 	tracker.boneIndex = boneIndex;
+	tracker.burn = NO_BURN;
+	tracker.skin = 0;
 
 	m_particleSystemIDs.push_back( tracker );
+	return sys;
 }
 
 
@@ -4010,34 +4155,56 @@ static Bool nightLightOf(RenderObjClass* robj, const Drawable* draw, const Model
 	never pushes a street's cards out of MAX_GLOWS. */
 // ponytail: two bone lookups a glow a pass, a few heroes in view; cache the index per module if a
 // skinned crowd ever shows in the frame time.
+static void addSkinGlowCard(RenderObjClass* robj, const TankSkinGlow& glow, Real size, Int houseColor, const CameraClass& camera)
+{
+	const char* const WHOLE_MODEL = "Model";		// a lamp off the model's own middle, bone or no bone
+	if (size <= 0.0f || s_nightGlows.size() >= NightLights::MAX_GLOWS)
+		return;
+	Matrix3D bone;
+	Int boneIndex = 0;
+	if (glow.bone == WHOLE_MODEL)
+		bone = robj->Get_Transform();
+	else if (!findSingleBone(robj, glow.bone, bone, boneIndex) && !findSingleBone(robj, glow.spacedBone, bone, boneIndex))
+		return;
+	Vector3 position;
+	Matrix3D::Transform_Vector(bone, Vector3(glow.offsetX, glow.offsetY, glow.offsetZ), &position);
+	if (camera.Cull_Sphere(SphereClass(position, size)))
+		return;
+
+	NightLights::Light card;
+	card.x = card.glowX = position.X;
+	card.y = card.glowY = position.Y;
+	card.z = card.glowZ = position.Z;
+	card.reach = card.inner = card.ambient = 0.0f;
+	card.glowSize = size;
+	const Bool team = glow.teamColor && houseColor != 0;
+	card.red = team ? ((houseColor >> 16) & 0xFF) / 255.0f : glow.red;
+	card.green = team ? ((houseColor >> 8) & 0xFF) / 255.0f : glow.green;
+	card.blue = team ? (houseColor & 0xFF) / 255.0f : glow.blue;
+	card.id = 0;
+	s_nightGlows.push_back(card);
+}
+
+//-------------------------------------------------------------------------------------------------
 static void addSkinGlowCards(RenderObjClass* robj, Int skin, Int houseColor, const CameraClass& camera)
 {
 	const Int count = TankSkin_nightGlowCount(skin);
-	for (Int i = 0; i < count && s_nightGlows.size() < NightLights::MAX_GLOWS; ++i)
+	for (Int i = 0; i < count; ++i)
 	{
 		const TankSkinGlow* glow = TankSkin_nightGlow(skin, i);
-		Matrix3D bone;
-		Int boneIndex = 0;
-		if (!findSingleBone(robj, glow->bone, bone, boneIndex) && !findSingleBone(robj, glow->spacedBone, bone, boneIndex))
-			continue;
-		Vector3 position;
-		Matrix3D::Transform_Vector(bone, Vector3(glow->offsetX, glow->offsetY, glow->offsetZ), &position);
-		if (camera.Cull_Sphere(SphereClass(position, glow->size)))
-			continue;
-
-		NightLights::Light card;
-		card.x = card.glowX = position.X;
-		card.y = card.glowY = position.Y;
-		card.z = card.glowZ = position.Z;
-		card.reach = card.inner = card.ambient = 0.0f;
-		card.glowSize = glow->size;
-		const Bool team = glow->teamColor && houseColor != 0;
-		card.red = team ? ((houseColor >> 16) & 0xFF) / 255.0f : glow->red;
-		card.green = team ? ((houseColor >> 8) & 0xFF) / 255.0f : glow->green;
-		card.blue = team ? (houseColor & 0xFF) / 255.0f : glow->blue;
-		card.id = 0;
-		s_nightGlows.push_back(card);
+		addSkinGlowCard(robj, *glow, glow->size, houseColor, camera);
 	}
+}
+
+//-------------------------------------------------------------------------------------------------
+/// an effect skin's Lamps: the cards all draw equally bright, so a beat swells and shrinks them
+static void addSkinLampCards(RenderObjClass* robj, Int effectSkin, const Drawable& drawable, Int houseColor, const CameraClass& camera)
+{
+	const std::vector<TankSkinGlow>& lamps = TankSkin_lamps(effectSkin);
+	const Drawable::ObjectForDraw& object = drawable.getObjectForDraw();
+	for (size_t i = 0; i < lamps.size(); ++i)
+		if (lamps[i].when.holds(drawable.getModelConditionFlags(), object.heightAboveTerrain, object.researched, object.doing))
+			addSkinGlowCard(robj, lamps[i], lamps[i].size * TankSkin_lampLight(lamps[i], WW3D::Get_Sync_Time()), houseColor, camera);
 }
 
 //-------------------------------------------------------------------------------------------------
@@ -4143,8 +4310,13 @@ Int W3DModelDraw::pickNightLights(const CameraClass& camera, NightLights::Light*
 	for (size_t i = 0; i < s_skinGlowQueue.size(); ++i)
 	{
 		const W3DModelDraw* draw = s_skinGlowQueue[i];
-		if (draw->m_renderObject && !draw->m_renderObject->Is_Hidden())
+		if (!draw->m_renderObject || draw->m_renderObject->Is_Hidden())
+			continue;
+		if (draw->getDrawable()->getModelConditionFlags().test(MODELCONDITION_NIGHT))
 			addSkinGlowCards(draw->m_renderObject, draw->m_skin, draw->m_hexColor, camera);
+		addSkinLampCards(draw->m_renderObject, draw->m_effectSkin, *draw->getDrawable(), draw->m_hexColor, camera);
+		for (Int skin : draw->m_commonEffects)
+			addSkinLampCards(draw->m_renderObject, skin, *draw->getDrawable(), draw->m_hexColor, camera);
 	}
 
 #ifdef DEBUG_LOGGING
@@ -4420,6 +4592,8 @@ void W3DModelDraw::setModelState(const ModelConditionInfo* newState)
 			Bool swapsTexture = !data->m_replaceTextureOld.isEmpty();
 			// the owner's cosmetic skin; an owner change comes back through replaceIndicatorColor
 			m_skin = ownerSkin(draw, newState->m_modelName);
+			m_effectSkin = ownerSkin(draw, newState->m_modelName, TANK_SKIN_EFFECT);
+			findCommonEffects(m_commonEffects);
 			LOGIC_CENSUS( CENSUS_ASSET_LOAD );
 			m_renderObject = W3DDisplay::m_assetManager->Create_Render_Obj(newState->m_modelName.str(), draw->getScale(), m_hexColor,
 				swapsTexture ? data->m_replaceTextureOld.str() : NULL, swapsTexture ? data->m_replaceTextureNew.str() : NULL, m_skin);
@@ -4453,7 +4627,9 @@ void W3DModelDraw::setModelState(const ModelConditionInfo* newState)
 				TheTerrainTracksRenderObjClassSystem != NULL && 
 				!getW3DModelDrawModuleData()->m_trackFile.isEmpty())
 		{
-			m_trackRenderObject = TheTerrainTracksRenderObjClassSystem->bindTrack(m_renderObject, 1.0f*MAP_XY_FACTOR, getW3DModelDrawModuleData()->m_trackFile.str());
+			const char* trackFile = getW3DModelDrawModuleData()->m_trackFile.str();
+			const char* wornTracks = TankSkin_replacementSheet(m_effectSkin, trackFile);
+			m_trackRenderObject = TheTerrainTracksRenderObjClassSystem->bindTrack(m_renderObject, 1.0f*MAP_XY_FACTOR, wornTracks ? wornTracks : trackFile);
 			if (draw && m_trackRenderObject)
 				m_trackRenderObject->setOwnerDrawable(draw);
 		}
@@ -4617,7 +4793,10 @@ void W3DModelDraw::replaceIndicatorColor(Color color)
 		Int newColor = (color == 0) ? 0 : (color | 0xFF000000);
 		// a new owner of the same colour (a relationship colour scheme) can still bring another skin
 		const Int skin = m_curState ? ownerSkin(getDrawable(), m_curState->m_modelName) : m_skin;
-		if (newColor != m_hexColor || skin != m_skin)
+		const Int effectSkin = m_curState ? ownerSkin(getDrawable(), m_curState->m_modelName, TANK_SKIN_EFFECT) : m_effectSkin;
+		std::vector<Int> commonEffects;
+		findCommonEffects(commonEffects);
+		if (newColor != m_hexColor || skin != m_skin || effectSkin != m_effectSkin || commonEffects != m_commonEffects)
 		{
 			m_hexColor = newColor;
 

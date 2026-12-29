@@ -108,6 +108,7 @@
 #include "GameClient/LanguageFilter.h"
 #include "GameClient/Mouse.h"
 #include "GameClient/Shadow.h"
+#include "GameClient/TankSkin.h"
 #include "GameClient/GameText.h"
 #include "GameLogic/DayNightCycle.h"
 
@@ -1261,6 +1262,8 @@ Drawable::Drawable( const ThingTemplate *thingTemplate, DrawableStatus statusBit
 	m_objectForDraw.outage = FALSE;
 	m_objectForDraw.playerIndex = 0;
 	m_objectForDraw.skinPlayerIndex = -1;
+	m_objectForDraw.doing = TankSkinWhen::NOTHING;
+	m_objectForDraw.heightAboveTerrain = 0.0f;
 	m_objectForDraw.playerColor = 0;
 	m_objectForDraw.safeOcclusionFrame = 0;
 	m_objectForDraw.layer = LAYER_GROUND;

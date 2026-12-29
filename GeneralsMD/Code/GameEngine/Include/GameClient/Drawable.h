@@ -39,6 +39,7 @@
 #include "Common/ModelState.h"
 #include "Common/ModuleFactory.h"
 #include "Common/Thing.h"
+#include "Common/Upgrade.h"
 #include "Common/Geometry.h"
 #include "GameClient/Color.h"
 #include "WWMath/matrix3d.h"
@@ -590,6 +591,10 @@ public:
 		Bool					outage;							///< a structure underpowered, script underpowered or hacked
 		Int						playerIndex;				///< the controlling player's
 		Int						skinPlayerIndex;		///< whose skins this machine sees on it, TankSkin_seenPlayerIndex
+		// what a skin's conditions ask, taken only while that player wears any
+		UpgradeMaskType	researched;				///< the finished upgrades of the player whose skins it wears
+		UnsignedInt		doing;							///< TankSkinWhen::Doing bits
+		Real					heightAboveTerrain;
 		Color					playerColor;				///< clientPlayerColor of the controlling player
 		UnsignedInt		safeOcclusionFrame;
 		PathfindLayerEnum	layer;

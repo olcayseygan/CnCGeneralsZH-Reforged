@@ -26,6 +26,7 @@
 
 #include "Common/GameEngine.h"
 #include "Common/GlobalData.h"
+#include "Common/Player.h"
 #include "GameClient/CaptureLook.h"
 #include "GameClient/Drawable.h"
 #include "GameClient/GameClient.h"
@@ -48,6 +49,7 @@ struct Note
 {
 	DrawableID	building;
 	Color				captor;
+	Int					captorIndex;
 	Real				progress;
 	Bool				isWon;
 };
@@ -56,6 +58,7 @@ struct Capture
 {
 	DrawableID		building;
 	Color					captor;
+	Int						captorIndex;
 	Real					held;
 	Real					heldBefore;		///< a tick earlier, for the pictures between the two
 	UnsignedInt		notedFrame;
@@ -78,6 +81,7 @@ void leaveNote( const Object *building, const Object *captor, Real progress, Boo
 	Note note;
 	note.building = draw->getID();
 	note.captor = captor->getIndicatorColor();
+	note.captorIndex = captor->getControllingPlayer()->getPlayerIndex();
 	note.progress = progress;
 	note.isWon = isWon;
 	s_notes.push_back( note );
@@ -96,6 +100,7 @@ Capture *startCapture( DrawableID building )
 	Capture fresh;
 	fresh.building = building;
 	fresh.captor = 0;
+	fresh.captorIndex = -1;
 	fresh.held = 0.0f;
 	fresh.heldBefore = 0.0f;
 	fresh.notedFrame = 0;
@@ -118,6 +123,7 @@ void takeNotes( UnsignedInt frame )
 		if( capture->notedFrame == frame && !note.isWon && note.progress < capture->held )
 			continue;
 		capture->captor = clientColor( note.captor );
+		capture->captorIndex = note.captorIndex;
 		capture->held = note.progress;
 		capture->notedFrame = frame;
 		capture->isWon = note.isWon;
@@ -139,6 +145,16 @@ Bool advance( Capture &capture, UnsignedInt frame )
 	if( frame - capture.notedFrame > BROKEN_OFF_FRAMES )
 		capture.held -= SECONDS_PER_FRAME / LET_GO_SECONDS;
 	return capture.held >= 0.0f;
+}
+
+void takeLook( const Capture &capture, CaptureLookForDraw &look )
+{
+	const Real tickShare = clamp( 0.0f, GameEngine_logicTickFraction(), 1.0f );
+	const Real held = capture.heldBefore + ( capture.held - capture.heldBefore ) * tickShare;
+	look.held = clamp( 0.0f, held, 1.0f );
+	look.won = min( 1.0f, wonSeconds( capture, (Real)s_updatedFrame - 1.0f + tickShare ) / WON_SECONDS );
+	look.captor = capture.captor;
+	look.captorIndex = capture.captorIndex;
 }
 
 }  // namespace
@@ -191,13 +207,21 @@ Bool CaptureLook_getForDraw( const Drawable *draw, CaptureLookForDraw &look )
 	const Capture *capture = findCapture( draw->getID() );
 	if( capture == NULL )
 		return FALSE;
-
-	const Real tickShare = clamp( 0.0f, GameEngine_logicTickFraction(), 1.0f );
-	const Real held = capture->heldBefore + ( capture->held - capture->heldBefore ) * tickShare;
-	look.held = clamp( 0.0f, held, 1.0f );
-	look.won = min( 1.0f, wonSeconds( *capture, (Real)s_updatedFrame - 1.0f + tickShare ) / WON_SECONDS );
-	look.captor = capture->captor;
+	takeLook( *capture, look );
 	return TRUE;
+}
+
+//-------------------------------------------------------------------------------------------------
+Int CaptureLook_count( void )
+{
+	return (Int)s_captures.size();
+}
+
+//-------------------------------------------------------------------------------------------------
+const Drawable *CaptureLook_nth( Int index, CaptureLookForDraw &look )
+{
+	takeLook( s_captures[ index ], look );
+	return TheGameClient->findDrawableByID( s_captures[ index ].building );
 }
 
 //-------------------------------------------------------------------------------------------------

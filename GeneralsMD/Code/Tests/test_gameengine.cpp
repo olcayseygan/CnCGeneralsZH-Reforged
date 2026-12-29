@@ -34787,7 +34787,10 @@ TEST(handicap_rides_the_slot_entry_and_full_health_leaves_the_string_unchanged)
 }
 
 #include "GameClient/OnlinePass.h"
+#include "GameClient/SkinCover.h"
+#include "GameClient/SkinProp.h"
 #include "GameClient/TankSkin.h"
+#include "WW3D2/skinshader.h"
 
 /* A human seat's skin loadout is one more field after the handicap, ",K1.3", the handicap then
 	 written at full health too, and only when the seat has skins: a string without one stays byte for
@@ -36120,7 +36123,8 @@ TEST(effect_skins_dress_what_they_name_and_wait_for_their_conditions)
 		"Skin 50\n  Unit = Crusader\n  Slot = Effect\n  Model = AVLeopard\n  Weapon = CrusaderTankGun AmericaTankCrusader\n"
 		"  FX = WeaponFX_A WeaponFX_B\n  Particle = TreadDirt OwnChips\n  Burn = Ground OwnMist 0 0 1\n  Burn = TURRET OwnSparks 0 0 4 MOVING !DAMAGED\n"
 		"  Burn = Ground OwnDust 0 0 0 Low\n  Burn = Ground OwnHum 0 0 0 Upgrade_ZhrTestNuclear\n"
-		"  Burn = Ground OwnHum 0 0 0 Upgrade_ZhrTestNobodyHas\n  Lamp = Model FFCC40 6 0 0 12 2 0.5 0\n  Beam = 0.5 1 0.25\n  Strands = 2 0.4 1.5 3 1\n  Dashes = 4 60\n  BeamEnd = OwnHum\nEnd\n" );
+		"  Burn = Ground OwnHum 0 0 0 Upgrade_ZhrTestNobodyHas\n  Lamp = Model FFCC40 6 0 0 12 2 0.5 0\n  Beam = 0.5 1 0.25\n  Strands = 2 0.4 1.5 3 1\n  Dashes = 4 60\n  BeamEnd = OwnHum\n"
+		"  Beats = 2 0.1 0.4 0.8 1.6\n  Dark = 0.5 0.9 6 0.3\nEnd\n" );
 	CHECK( loadIni( TEST_INI ) );
 	delete TheUpgradeCenter;
 	TheUpgradeCenter = before;
@@ -36184,6 +36188,11 @@ TEST(effect_skins_dress_what_they_name_and_wait_for_their_conditions)
 	CHECK( beam != NULL && beam->width == 0.5f && beam->light == 1.0f && beam->flicker == 0.25f );
 	CHECK( beam != NULL && beam->strands == 2 && beam->turns == 3.0f && beam->dash == 4.0f && beam->pour == 60.0f );
 	CHECK( beam != NULL && beam->end == "OwnHum" );
+	CHECK( beam != NULL && beam->core.width == 0.5f && beam->core.strength == 0.9f && beam->round.width == 6.0f && beam->round.strength == 0.3f );
+	// a short beat and a long one in two seconds, and the rhythm again
+	const Real IN_A_BEAT = 1.0f;
+	CHECK( beam != NULL && TankSkin_beatAt( *beam, 0.2 ) == IN_A_BEAT && TankSkin_beatAt( *beam, 1.2 ) == IN_A_BEAT && TankSkin_beatAt( *beam, 4.2 ) == IN_A_BEAT );
+	CHECK( beam != NULL && TankSkin_beatAt( *beam, 0.6 ) < IN_A_BEAT && TankSkin_beatAt( *beam, 0.6 ) > 0.0f && TankSkin_beatAt( *beam, 1.9 ) < IN_A_BEAT );
 	CHECK( TankSkin_beam( EVERYWHERE ) == NULL );
 	CHECK( TankSkin_beam( 0 ) == NULL );
 
@@ -36193,6 +36202,7 @@ TEST(effect_skins_dress_what_they_name_and_wait_for_their_conditions)
 		"Skin 52\n  Unit = Crusader\n  Slot = Effect\n  Model = AVLeopard\n  Burn = Ground OwnMist 0 0 1 HUNGRY\nEnd\n",
 		"Skin 52\n  Unit = Crusader\n  Slot = Effect\n  Model = AVLeopard\n  Lamp = Model FFCC40 6 0 0 12 2 0 0\nEnd\n",
 		"Skin 52\n  Unit = Crusader\n  Slot = Effect\n  Weapon = CrusaderTankGun\n  Strands = 0 1 1 1 1\nEnd\n",
+		"Skin 52\n  Unit = Crusader\n  Slot = Effect\n  Weapon = CrusaderTankGun\n  Beats = 1 0.5 0.2\nEnd\n",
 		"Skin 52\n  Unit = Crusader\n  Slot = Effect\n  Weapon = CrusaderTankGun\nEnd\n" };		// changes nothing
 	for( const char *block : REFUSED )
 	{
@@ -36201,6 +36211,321 @@ TEST(effect_skins_dress_what_they_name_and_wait_for_their_conditions)
 	}
 	remove( TEST_INI );
 	TankSkin_clearTable();
+}
+
+/* Cover: a look over the whole of every building, or of what the skin's Weapon line names.  What a building is doing
+	 counts before how it looks, and one out of power wears only a look that is meant for that. */
+TEST(a_skin_covers_a_building_by_what_it_is_doing)
+{
+	CHECK( bootOnce() );
+	TankSkin_clearTable();
+	const SkinLoadout all = TankSkin_alone( 50 ) | TankSkin_alone( 51 ) | TankSkin_alone( 52 );
+	writeFile( TEST_INI,
+		"Skin 50\n  Unit = Sites\n  Slot = Effect\n  Cover = Embers 6 2 FF6020 DAMAGED\n  Cover = Blueprint 0 0 Team UnderConstruction\nEnd\n"
+		"Skin 51\n  Unit = Outage\n  Slot = Effect\n  Cover = Candles 1.5 0 Team Unpowered\nEnd\n"
+		"Skin 52\n  Unit = Crusader\n  Slot = Effect\n  Weapon = AmericaTankCrusader\n  Cover = Solder 0 0 C0C8D0 Repairing\nEnd\n" );
+	CHECK( loadIni( TEST_INI ) );
+
+	const UpgradeMaskType nothing;
+	ModelConditionFlags whole, damaged;
+	damaged.set( MODELCONDITION_DAMAGED );
+	const struct { const char *name; Bool isBuilding, isDamaged; UnsignedInt doing; SkinCoverLook look; } cases[] = {
+		{ "AmericaBarracks", TRUE, FALSE, TankSkinWhen::NOTHING, SKIN_COVER_NONE },
+		{ "AmericaBarracks", TRUE, TRUE, TankSkinWhen::NOTHING, SKIN_COVER_EMBERS },
+		{ "AmericaBarracks", TRUE, TRUE, TankSkinWhen::UNDER_CONSTRUCTION, SKIN_COVER_BLUEPRINT },
+		{ "AmericaBarracks", TRUE, TRUE, TankSkinWhen::UNPOWERED, SKIN_COVER_CANDLES },
+		{ "AmericaBarracks", TRUE, FALSE, TankSkinWhen::REPAIRING, SKIN_COVER_NONE },
+		{ "AmericaTankCrusader", FALSE, TRUE, TankSkinWhen::NOTHING, SKIN_COVER_NONE },
+		{ "AmericaTankCrusader", FALSE, TRUE, TankSkinWhen::REPAIRING, SKIN_COVER_SOLDER } };
+	for( const auto &wanted : cases )
+	{
+		const TankSkinCover *cover = TankSkin_coverOn( all, wanted.name, wanted.isBuilding, wanted.isDamaged ? damaged : whole, 0.0f, nothing, wanted.doing );
+		CHECK_EQ( cover ? cover->look : (Int)SKIN_COVER_NONE, (Int)wanted.look );
+	}
+	const TankSkinCover *embers = TankSkin_coverOn( all, "AmericaBarracks", TRUE, damaged, 0.0f, nothing, TankSkinWhen::NOTHING );
+	CHECK( embers != NULL && embers->seconds == 6.0f && embers->rest == 2.0f && embers->color == GameMakeColor( 0xFF, 0x60, 0x20, 0xFF ) );
+	CHECK( TankSkin_coverOn( 0, "AmericaBarracks", TRUE, damaged, 0.0f, nothing, TankSkinWhen::NOTHING ) == NULL );
+
+	const char *const REFUSED[] = {
+		"Skin 53\n  Unit = Sites\n  Slot = Effect\n  Cover = Velvet 0 0 Team\nEnd\n",
+		"Skin 53\n  Unit = Sites\n  Slot = Effect\n  Cover = Embers -1 0 Team\nEnd\n",
+		"Skin 53\n  Unit = Sites\n  Slot = Effect\n  Cover = Embers 1 0 Red\nEnd\n",
+		"Skin 53\n  Unit = Crusader\n  Slot = Effect\n  Model = AVLeopard\n  Cover = Embers 1 0 Team\nEnd\n",		// a Model says nothing to it
+		"Skin 53\n  Unit = Sites\n  Model = ABBarracks\n  Cover = Embers 1 0 Team\nEnd\n" };		// a Look
+	for( const char *block : REFUSED )
+	{
+		writeFile( TEST_INI, block );
+		CHECK( !loadIni( TEST_INI ) );
+	}
+	remove( TEST_INI );
+	TankSkin_clearTable();
+}
+
+/// A skin's way of falling is worn by every building, or by the ones its Weapon line names.
+TEST(a_skin_says_how_a_building_falls)
+{
+	CHECK( bootOnce() );
+	TankSkin_clearTable();
+	writeFile( TEST_INI,
+		"Skin 50\n  Unit = Barracks\n  Slot = Effect\n  Weapon = AmericaBarracks\n  Fall = Dominoes\nEnd\n"
+		"Skin 51\n  Unit = Ruins\n  Slot = Effect\n  Fall = Ash\nEnd\n" );
+	CHECK( loadIni( TEST_INI ) );
+	CHECK_EQ( (Int)TANK_SKIN_FALLS_AS_DOMINOES, (Int)TankSkin_fallOf( TankSkin_alone( 50 ), "AmericaBarracks" ) );
+	CHECK_EQ( (Int)TANK_SKIN_FALLS_PLAINLY, (Int)TankSkin_fallOf( TankSkin_alone( 50 ), "AmericaWarFactory" ) );
+	CHECK_EQ( (Int)TANK_SKIN_FALLS_TO_ASH, (Int)TankSkin_fallOf( TankSkin_alone( 51 ), "AmericaWarFactory" ) );
+	CHECK_EQ( (Int)TANK_SKIN_FALLS_PLAINLY, (Int)TankSkin_fallOf( 0, "AmericaWarFactory" ) );
+
+	const char *const REFUSED[] = {
+		"Skin 52\n  Unit = Ruins\n  Slot = Effect\n  Fall = Sideways\nEnd\n",
+		"Skin 52\n  Unit = Ruins\n  Slot = Effect\n  Model = ABBarracks\n  Fall = Ash\nEnd\n" };		// a Model says nothing to it
+	for( const char *block : REFUSED )
+	{
+		writeFile( TEST_INI, block );
+		CHECK( !loadIni( TEST_INI ) );
+	}
+	remove( TEST_INI );
+	TankSkin_clearTable();
+}
+
+/// A skin keeps what its wearer leaves out of sight, for a while or for good, and nobody else's.
+TEST(a_skin_holds_a_wreck_back)
+{
+	CHECK( bootOnce() );
+	TankSkin_clearTable();
+	writeFile( TEST_INI,
+		"Skin 50\n  Unit = Crusader\n  Slot = Effect\n  Weapon = AmericaTankCrusader\n  Wreck = 1.5 DeadCrusaderHulk\n  Wreck = 0 AVLeopard_D2 AVLeopard_D3\nEnd\n" );
+	CHECK( loadIni( TEST_INI ) );
+	const SkinLoadout worn = TankSkin_alone( 50 );
+	Real seconds = -1.0f;
+	CHECK( TankSkin_holdsBack( worn, "AmericaTankCrusader", "DeadCrusaderHulk", seconds ) && seconds == 1.5f );
+	CHECK( TankSkin_holdsBack( worn, "AmericaTankCrusader", "avleopard_d3", seconds ) && seconds == 0.0f );
+	CHECK( !TankSkin_holdsBack( worn, "AmericaTankCrusader", "AVScrap2", seconds ) );
+	CHECK( !TankSkin_holdsBack( worn, "AmericaTankPaladin", "DeadCrusaderHulk", seconds ) );
+	CHECK( !TankSkin_holdsBack( 0, "AmericaTankCrusader", "DeadCrusaderHulk", seconds ) );
+	remove( TEST_INI );
+	TankSkin_clearTable();
+}
+
+/// A thrown model shows from its first key to its last and goes straight from each to the next.
+TEST(a_thrown_model_goes_from_key_to_key)
+{
+	const SkinPropKey left = { 1.0f, { 0.0f, 0.0f, 8.0f }, 0.0f, 0.0f, 0.0f };
+	const SkinPropKey top = { 2.0f, { 10.0f, 4.0f, 40.0f }, 2.0f, 0.0f, 1.0f };
+	const SkinPropKey landed = { 4.0f, { 20.0f, 8.0f, 0.0f }, 2.0f, -1.0f, 3.0f };
+	SkinPropLook turret;
+	turret.keys = { left, top, landed };
+	SkinPropKey pose;
+	CHECK( !SkinProp_at( turret, 0.9f, pose ) );
+	CHECK( SkinProp_at( turret, 1.0f, pose ) );
+	CHECK_NEAR( pose.at.z, 8.0f, 0.001f );
+	CHECK( SkinProp_at( turret, 1.25f, pose ) );
+	CHECK_NEAR( pose.at.x, 2.5f, 0.001f );
+	CHECK_NEAR( pose.at.z, 16.0f, 0.001f );
+	CHECK_NEAR( pose.yaw, 0.5f, 0.001f );
+	CHECK( SkinProp_at( turret, 3.0f, pose ) );
+	CHECK_NEAR( pose.at.z, 20.0f, 0.001f );
+	CHECK_NEAR( pose.pitch, -0.5f, 0.001f );
+	CHECK_NEAR( pose.roll, 2.0f, 0.001f );
+	CHECK( !SkinProp_at( turret, 4.0f, pose ) );
+	CHECK( !SkinProp_at( SkinPropLook(), 0.0f, pose ) );
+
+	CHECK( bootOnce() );
+	if( TheFXListStore == NULL )
+		TheFXListStore = NEW FXListStore;
+	writeFile( TEST_INI, "FXList PropTest_Whole\n  Prop\n    Model = AVLeopard_D2\n    Hidden = TURRET\n    Bone = BARREL01\n    Trail = PropTestSmoke\n"
+		"    Offset = X:1 Y:2 Z:3\n    Key = 0 0 0 8 0 0 0\n    Key = 1.5 10 0 0 90 0 180\n  End\nEnd\n"
+		"FXList PropTest_Late\n  Later\n    FX = PropTest_Whole\n    Delay = 900\n  End\nEnd\n" );
+	CHECK( loadIni( TEST_INI ) );
+	const char *const REFUSED[] = {
+		"FXList PropTest_OneKey\n  Prop\n    Model = AVLeopard_D2\n    Key = 0 0 0 8 0 0 0\n  End\nEnd\n",
+		"FXList PropTest_Backwards\n  Prop\n    Model = AVLeopard_D2\n    Key = 1 0 0 8 0 0 0\n    Key = 0 0 0 8 0 0 0\n  End\nEnd\n",
+		"FXList PropTest_NoModel\n  Prop\n    Key = 0 0 0 8 0 0 0\n    Key = 1 0 0 8 0 0 0\n  End\nEnd\n",
+		"FXList PropTest_NothingLater\n  Later\n    Delay = 900\n  End\nEnd\n",
+		"FXList PropTest_ItselfLater\n  Later\n    FX = PropTest_ItselfLater\n    Delay = 900\n  End\nEnd\n" };
+	for( const char *block : REFUSED )
+	{
+		writeFile( TEST_INI, block );
+		CHECK( !loadIni( TEST_INI ) );
+	}
+	remove( TEST_INI );
+}
+
+/// Mark: a picture on the ground at one of the player's own places, so its skin names no unit and no model.
+TEST(a_skin_lays_marks_at_the_places_it_names)
+{
+	CHECK( bootOnce() );
+	TankSkin_clearTable();
+	writeFile( TEST_INI,
+		"Skin 50\n  Unit = Wreath\n  Slot = Effect\n"
+		"  Mark = Ring\n    Picture = SkinMarkLeaves\n    HullShare = 1.2\n    ReplacesRing = Yes\n    When = WEAPONSET_ELITE\n  End\n"
+		"  Mark = ToRally\n    Picture = SkinMarkStone\n    Step = 20\n    Lag = 0.1\n    Turn = 90\n    Seconds = 1\n    Rest = 2\n  End\n"
+		"End\n" );
+	CHECK( loadIni( TEST_INI ) );
+
+	std::vector<const TankSkinMark *> marks;
+	TankSkin_marksAt( TankSkin_alone( 50 ), TANK_SKIN_MARK_RING, marks );
+	CHECK_EQ( marks.size(), (size_t)1 );
+	CHECK( marks.size() == 1 && marks[0]->look.picture == "SkinMarkLeaves" && marks[0]->look.hullShare == 1.2f && marks[0]->replacesRing );
+	ModelConditionFlags recruit, elite;
+	elite.set( MODELCONDITION_WEAPONSET_ELITE );
+	CHECK( marks.size() == 1 && marks[0]->when.holds( elite, 0.0f, UpgradeMaskType(), TankSkinWhen::NOTHING ) );
+	CHECK( marks.size() == 1 && !marks[0]->when.holds( recruit, 0.0f, UpgradeMaskType(), TankSkinWhen::NOTHING ) );
+	TankSkin_marksAt( TankSkin_alone( 50 ), TANK_SKIN_MARK_TO_RALLY, marks );
+	CHECK( marks.size() == 1 && marks[0]->step == 20.0f && marks[0]->lag == 0.1f && !marks[0]->replacesRing );
+	CHECK( marks.size() == 1 && fabs( marks[0]->look.turn - PI / 2 ) < 0.001f );
+	TankSkin_marksAt( TankSkin_alone( 50 ), TANK_SKIN_MARK_DOOR, marks );
+	CHECK( marks.empty() );
+	TankSkin_marksAt( 0, TANK_SKIN_MARK_RING, marks );
+	CHECK( marks.empty() );
+
+	const char *const REFUSED[] = {
+		"Skin 51\n  Unit = Wreath\n  Slot = Effect\n  Mark = Roof\n    Picture = SkinMarkStone\n  End\nEnd\n",
+		"Skin 51\n  Unit = Wreath\n  Slot = Effect\n  Mark = Ring\n    Size = 10\n  End\nEnd\n",		// no Picture
+		"Skin 51\n  Unit = Crusader\n  Slot = Effect\n  Weapon = AmericaTankCrusader\n  Mark = Ring\n    Picture = SkinMarkStone\n  End\nEnd\n" };
+	for( const char *block : REFUSED )
+	{
+		writeFile( TEST_INI, block );
+		CHECK( !loadIni( TEST_INI ) );
+	}
+	remove( TEST_INI );
+	TankSkin_clearTable();
+}
+
+/// A passing mark grows, fades and is gone; one at a place that stays comes back after its rest; a swing dies down.
+TEST(a_mark_on_the_ground_grows_fades_and_swings)
+{
+	SkinMarkLook ring;
+	ring.begins = 0.5f;
+	ring.seconds = 2.0f;
+	ring.rest = 1.0f;
+	ring.delay = 1.0f;
+	ring.fadeIn = 0.2f;
+	ring.fadeOut = 0.5f;
+	ring.turn = 1.0f;
+	SkinMarkPose pose;
+	CHECK( !SkinMark_at( ring, 0.9f, 1.0f, FALSE, pose ) );
+	CHECK( SkinMark_at( ring, 1.0f, 1.0f, FALSE, pose ) );
+	CHECK_NEAR( pose.width, 0.5f, 0.001f );
+	CHECK_NEAR( pose.strength, 0.0f, 0.001f );
+	CHECK( SkinMark_at( ring, 2.0f, 1.0f, FALSE, pose ) );
+	CHECK_NEAR( pose.width, 0.875f, 0.001f );
+	CHECK_NEAR( pose.strength, 1.0f, 0.001f );
+	CHECK_NEAR( pose.angle, 1.0f, 0.001f );
+	CHECK( SkinMark_at( ring, 2.75f, 1.0f, FALSE, pose ) );
+	CHECK_NEAR( pose.strength, 0.5f, 0.001f );
+	CHECK( !SkinMark_at( ring, 3.0f, 1.0f, FALSE, pose ) );
+	CHECK( !SkinMark_at( ring, 3.5f, 1.0f, TRUE, pose ) );
+	CHECK( SkinMark_at( ring, 5.0f, 1.0f, TRUE, pose ) );
+	CHECK_NEAR( pose.width, 0.875f, 0.001f );
+
+	SkinMarkLook gauge;
+	gauge.pictures = 8;
+	CHECK( SkinMark_at( gauge, 100.0f, 0.0f, TRUE, pose ) && pose.picture == 0 && pose.width == 1.0f );
+	CHECK( SkinMark_at( gauge, 100.0f, 0.5f, TRUE, pose ) && pose.picture == 4 );
+	CHECK( SkinMark_at( gauge, 100.0f, 1.0f, TRUE, pose ) && pose.picture == 7 );
+	gauge.plays = 4.0f;
+	CHECK( SkinMark_at( gauge, 2.3f, 0.0f, TRUE, pose ) && pose.picture == 1 );
+
+	SkinMarkLook needle;
+	CHECK_EQ( SkinMark_swingLeft( needle, 0.0f ), 0.0f );
+	needle.swing = 0.6f;
+	needle.swingTime = 0.8f;
+	CHECK_NEAR( SkinMark_swingLeft( needle, 0.0f ), 1.0f, 0.001f );
+	CHECK( SkinMark_swingLeft( needle, 0.4f ) < 0.0f );
+	CHECK_NEAR( SkinMark_swingLeft( needle, 4.0f ), 0.0f, 0.01f );
+	needle.bounces = TRUE;
+	CHECK( SkinMark_swingLeft( needle, 0.4f ) > 0.0f );
+}
+
+/* An FX list's Each reaches the nearest units first, and a Linked one goes on from each to the one nearest it; a list with an
+	 Each that names no units is refused. */
+TEST(an_fx_list_goes_from_unit_to_unit)
+{
+	const Coord3D spot = { 0.0f, 0.0f, 0.0f };
+	const Coord3D west = { -30.0f, 0.0f, 0.0f }, east = { 20.0f, 0.0f, 0.0f }, farEast = { 45.0f, 0.0f, 0.0f };
+	const std::vector<Coord3D> places = { west, farEast, east };
+	const std::vector<size_t> byDistance = { 2, 0, 1 }, inChain = { 2, 1, 0 }, firstOne = { 2 };
+	CHECK( FXList_nearestInTurn( spot, places, 5, FALSE ) == byDistance );
+	CHECK( FXList_nearestInTurn( spot, places, 5, TRUE ) == inChain );
+	CHECK( FXList_nearestInTurn( spot, places, 1, TRUE ) == firstOne );
+	CHECK( FXList_nearestInTurn( spot, std::vector<Coord3D>(), 5, TRUE ).empty() );
+
+	CHECK( bootOnce() );
+	if( TheFXListStore == NULL )
+		TheFXListStore = NEW FXListStore;
+	writeFile( TEST_INI, "FXList EachTest_Leap\nEnd\nFXList EachTest_Leaps\n  Each\n    FX = EachTest_Leap\n    KindOf = VEHICLE\n    Linked = Yes\n    Every = 60\n  End\nEnd\n" );
+	CHECK( loadIni( TEST_INI ) );
+	writeFile( TEST_INI, "FXList EachTest_Nobody\n  Each\n    FX = EachTest_Leap\n  End\nEnd\n" );
+	CHECK( !loadIni( TEST_INI ) );
+	remove( TEST_INI );
+}
+
+/* A plane's salute rolls both ways, never past its widest swing, and has it level before and after. */
+TEST(a_plane_rocks_its_wings_and_flies_on_level)
+{
+	const Real WIDEST = 0.5f;
+	const UnsignedInt BEGUN = 100, LASTS = 60;
+	const Drawable::Rocking rocking = { WIDEST, BEGUN, LASTS, 2 };
+	const Drawable::Rocking none = {};
+	Real left = 0.0f, right = 0.0f;
+	for( UnsignedInt frame = BEGUN; frame < BEGUN + LASTS; ++frame )
+	{
+		left = min( left, rocking.rolledAt( frame ) );
+		right = max( right, rocking.rolledAt( frame ) );
+	}
+	CHECK( left < -0.5f * WIDEST && left >= -WIDEST );
+	CHECK( right > 0.5f * WIDEST && right <= WIDEST );
+	CHECK( rocking.rolledAt( BEGUN - 1 ) == 0.0f && rocking.rolledAt( BEGUN ) == 0.0f && rocking.rolledAt( BEGUN + LASTS ) == 0.0f );
+	CHECK( none.rolledAt( BEGUN ) == 0.0f );
+}
+
+/* A cover a moment plays waits at its beginning, runs once and lies over the standing one; a standing one runs again after its
+	 rest, or goes by the work done, eased between two ticks, and leaves with what called for it. */
+TEST(a_skin_cover_is_played_once_and_stands_while_it_is_wanted)
+{
+	const Real TICKS = (Real)LOGICFRAMES_PER_SECOND;
+	const UnsignedInt BEGUN = 100;
+	SkinCoverForDraw shown;
+	SkinCover played;
+	CHECK( !played.at( (Real)BEGUN, shown ) );
+	played.play( SKIN_COVER_RELIGHT, 2.0f, 1.0f, 0, BEGUN );
+	CHECK( played.at( (Real)BEGUN, shown ) && shown.isPlayed && shown.look == SKIN_COVER_RELIGHT );
+	CHECK_NEAR( shown.gone, 0.0f, 0.001f );
+	CHECK( played.at( BEGUN + 2.0f * TICKS, shown ) );
+	CHECK_NEAR( shown.gone, 0.5f, 0.001f );
+	CHECK( !played.at( BEGUN + 3.0f * TICKS, shown ) );
+
+	TankSkinCover embers;
+	embers.look = SKIN_COVER_EMBERS;
+	embers.seconds = 6.0f;
+	embers.rest = 2.0f;
+	embers.color = 0;
+	SkinCover standing;
+	standing.take( &embers, 1.0f, BEGUN );
+	CHECK( standing.at( BEGUN + 3.0f * TICKS, shown ) && !shown.isPlayed );
+	CHECK_NEAR( shown.gone, 0.5f, 0.001f );
+	CHECK_NEAR( shown.strength, 1.0f, 0.001f );
+	CHECK( !standing.at( BEGUN + 7.0f * TICKS, shown ) );
+	CHECK( standing.at( BEGUN + 11.0f * TICKS, shown ) );
+	CHECK_NEAR( shown.gone, 0.5f, 0.001f );
+	standing.play( SKIN_COVER_FLICKER, 1.0f, 0.0f, 0, BEGUN );
+	CHECK( standing.at( (Real)BEGUN, shown ) && shown.look == SKIN_COVER_FLICKER );
+	standing.take( NULL, 1.0f, BEGUN + 1 );
+	CHECK( standing.isStanding() );		// it fades
+	standing.take( NULL, 1.0f, BEGUN + LOGICFRAMES_PER_SECOND );
+	CHECK( !standing.isStanding() );
+
+	TankSkinCover plan = embers;
+	plan.look = SKIN_COVER_BLUEPRINT;
+	plan.seconds = plan.rest = 0.0f;
+	SkinCover site;
+	site.take( &plan, 0.4f, BEGUN );
+	site.take( &plan, 0.6f, BEGUN + 1 );
+	CHECK( site.at( BEGUN + 0.5f, shown ) );
+	CHECK_NEAR( shown.gone, 0.5f, 0.001f );
+	CHECK_NEAR( shown.strength, 1.0f, 0.001f );
+	site.take( NULL, 1.0f, BEGUN + 2 );
+	CHECK( !site.at( BEGUN + 3.0f, shown ) );		// a finished building is plain at once
 }
 
 /* A system of the skin's own stands in the place of the game's as it is written, one the skin only colours takes the
@@ -36254,7 +36579,7 @@ TEST(particlesys_an_orbit_deals_a_burst_round_the_emitters_line)
 		TheParticleSystemManager = &manager;
 		const std::string POINT ="  Type = PARTICLE\r\n  Shader = ALPHA\r\n  VolumeType = POINT\r\n  VelocityType = ORTHO\r\n";
 		writeFile( TEST_INI, ( "ParticleSystem Ring\r\n" + POINT + "  Orbit = 4.0 2.0 0.0 4 1.0\r\nEnd\r\n"
-			"ParticleSystem Whirl\r\n" + POINT + "  Orbit = 4.0 4.0 0.0 4 0.0 1.0 Level\r\nEnd\r\nParticleSystem Straight\r\n" + POINT + "End\r\n" ).c_str() );
+			"ParticleSystem Whirl\r\n" + POINT + "  Orbit = 4.0 4.0 0.0 4 0.0 1.0 Level\r\n  TurnsWithEmitter = Yes\r\nEnd\r\nParticleSystem Straight\r\n" + POINT + "End\r\n" ).c_str() );
 		CHECK( loadIni( TEST_INI ) );
 		remove( TEST_INI );
 

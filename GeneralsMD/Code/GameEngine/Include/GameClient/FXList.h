@@ -179,7 +179,9 @@ namespace SkinMoment
 	inline constexpr const char *const PRODUCED = "MomentProduced";				///< the building let a new unit out
 	inline constexpr const char *const ROLLED_OUT = "MomentRolledOut";		///< the new unit itself
 	inline constexpr const char *const CAPTURED = "MomentCaptured";				///< a building changed hands, its new owner's skin
+	inline constexpr const char *const TOOK = "MomentTook";								///< the capturer's, on the building it took
 	inline constexpr const char *const POWER_LOST = "MomentPowerLost";
+	inline constexpr const char *const POWER_BACK = "MomentPowerBack";		///< a player has enough power again, on his latest power plant
 	inline constexpr const char *const EARNED = "MomentEarned";						///< money came in through that unit or building
 	inline constexpr const char *const MINE_LAID = "MomentMineLaid";				///< the skin of the building or the plane that lays it, on the mine
 	inline constexpr const char *const SENT_FOR = "MomentSentFor";				///< a drop zone's plane sets out for it
@@ -192,12 +194,23 @@ namespace SkinMoment
 	inline constexpr const char *const POWER = "MomentPower";							///< a special power was used; the skin names the power, not who has it
 	inline constexpr const char *const PROMOTED = "MomentPromoted";
 	inline constexpr const char *const HID = "MomentHid";									///< a unit slipped into stealth
+	inline constexpr const char *const SHOWED = "MomentShowed";						///< it came out by itself
+	inline constexpr const char *const DISGUISED = "MomentDisguised";			///< it has just taken another's look
 	inline constexpr const char *const ENTERED = "MomentEntered";					///< somebody got into the building or the transport
 	inline constexpr const char *const LEFT = "MomentLeft";
 	inline constexpr const char *const HEALED = "MomentHealed";						///< the healer's skin, on the one it mends, every pulse
 	inline constexpr const char *const JAMMED = "MomentJammed";						///< the jammer's, on the missile that loses its way
 	inline constexpr const char *const STOPPED = "MomentStopped";					///< on the vehicle or the building a disabling weapon brought to a stop
 	inline constexpr const char *const GRANTED = "MomentGranted";					///< the skin of a power's marker, on each unit it frenzies or hides
+	inline constexpr const char *const OWN_POWER = "MomentOwnPower";			///< beside POWER, seen by the one who used it alone
+	inline constexpr const char *const ORDER_MOVE = "MomentOrderMove";		///< the local player sent his units there; in the game's own marker's place
+	inline constexpr const char *const ORDER_ATTACK_MOVE = "MomentOrderAttackMove";
+	inline constexpr const char *const ORDER_ATTACK = "MomentOrderAttack";	///< under the target, or on the ground he had them shoot
+	inline constexpr const char *const SIGNALLED = "MomentSignalled";			///< a player pointed something out to his allies; beside the game's own mark
+	inline constexpr const char *const SITED = "MomentSited";							///< the ground for a building was chosen; its owner's enemies do not see the plan
+	inline constexpr const char *const GATHERED = "MomentGathered";				///< units came close enough to fight as a horde, on the first to see it
+	inline constexpr const char *const HEADED_OFF = "MomentHeadedOff";		///< a plane dropped the last of what it brought and turns for home
+	inline constexpr const char *const LINKED = "MomentLinked";						///< a battery told another of its target, from the one to the other
 }
 
 class FXList
@@ -253,9 +266,23 @@ public:
 		* in its place (its FX lines), on `at` or on the owner itself.  Nobody sees it on a unit hidden from him. */
 	static void doMoment(const char* moment, const Object* owner, const Object* at = NULL);
 
+	/// A moment between two objects, in the owner's skin: from the middle of one to the middle of the other (AlongShot).
+	static void doLink(const char* moment, const Object* owner, const Object* from, const Object* to);
+
 	/** SkinMoment::POWER, where the power was aimed or, for NULL, where its user stands.  The user sees his own even
-		* on ground he is only about to uncover with it, everybody else where he can see the ground. */
+		* on ground he is only about to uncover with it, and the list gets where he used it from as the secondary (AlongShot);
+		* everybody else sees it where he can see the ground. */
 	static void doPower(const AsciiString& power, const Object* user, const Coord3D* at);
+
+	/** One of SkinMoment's ORDERs, on this screen only: facing `heading`, on a target of that radius, 0 for ground.
+		* FALSE when the local player's skins have nothing for it. */
+	static Bool doOrder(const char* moment, const Coord3D& at, Real heading, Real radius);
+
+	/// SkinMoment::SIGNALLED, in that player's skin; called only where this screen is shown the signal.
+	static void doSignal(Int playerIndex, const Coord3D& at);
+
+	/// Once a client pass: plays what an Each put off whose time has come.
+	static void playDue();
 
 protected:
 
@@ -273,6 +300,8 @@ protected:
 	void doFXObj(const Object* primary, const Object* secondary = NULL) const;
 
 private:
+
+	friend class LaterFXNugget;
 
 	/// what the two above do, at once outside a tick and after it for one a tick asked for
 	void doFXPosNow(const Coord3D *primary, const Matrix3D* primaryMtx, const Real primarySpeed, const Coord3D *secondary, const Real overrideRadius) const;
@@ -330,6 +359,9 @@ private:
 	Bool m_classicDroppedGeneralCopies = FALSE;	///< SupW_ names now answer with EA's plain list
 
 };
+
+/// up to `most` of those places by how near they are to the spot, or in a chain to the one taken before: an Each's order
+std::vector<size_t> FXList_nearestInTurn(const Coord3D &spot, const std::vector<Coord3D> &places, size_t most, Bool isChain);
 
 // EXTERNALS //////////////////////////////////////////////////////////////////////////////////////
 extern FXListStore *TheFXListStore;

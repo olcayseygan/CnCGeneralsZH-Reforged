@@ -642,6 +642,7 @@ public:
 	Bool m_flipbookMirror;									///< about half the particles drawn flipped left to right
 	Bool m_flipbookSunSide;									///< the art's lit left side turned to the sun at birth
 	Bool m_softSmoke;												///< keeps EA's soft card, foldSmoke passes it by
+	Bool m_turnsWithEmitter;								///< a ground aligned card's AngleZ counts from the way its emitter faces
 
 	/** "Orbit = <across> <up> <turns a second> <strands> <outward speed> [<speed around> [Level]]": every
 		* particle starts that far off the emitter's own line, to its side and above it, at an angle that turns

@@ -1567,6 +1567,7 @@ void SpecialAbilityUpdate::triggerAbilityEffect()
 
       target->defect( object->getControllingPlayer()->getDefaultTeam(), ConvertRetailFrames( 1u ) ); // one retail frame of flash!
       CaptureLook_noteWon( target, object );
+      FXList::doMoment( SkinMoment::TOOK, object, target );
 
       SpecialPowerModuleInterface *spmInterface = getMySPM();
       if (spmInterface && spTemplate->getSpecialPowerType() == SPECIAL_BLACKLOTUS_CAPTURE_BUILDING )

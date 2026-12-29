@@ -1228,6 +1228,7 @@ ParticleSystemInfo::ParticleSystemInfo()
 	m_flipbookMirror = FALSE;
 	m_flipbookSunSide = FALSE;
 	m_softSmoke = FALSE;
+	m_turnsWithEmitter = FALSE;
 	m_orbit = Orbit();
 
 }
@@ -2646,6 +2647,8 @@ const ParticleInfo *ParticleSystem::generateParticleInfo( Int particleNum, Int p
 	info.m_angularDamping = m_angularDamping.getValue();
 
 	info.m_angleZ = m_angleZ.getValue();
+	if (m_template->m_turnsWithEmitter)
+		info.m_angleZ -= m_transform.Get_Z_Rotation();		// a ground aligned card turns the other way (PointGroupClass)
 	info.m_angularRateZ = m_angularRateZ.getValue();
 
 	info.m_lifetime = particleTimerFrames( m_lifetime.getValue() );
@@ -4013,6 +4016,7 @@ const FieldParse ParticleSystemTemplate::m_fieldParseTable[] =
 	{ "FlipbookMirror",							INI::parseBool,												NULL,		offsetof( ParticleSystemTemplate, m_flipbookMirror ) },
 	{ "FlipbookSunSide",						INI::parseBool,												NULL,		offsetof( ParticleSystemTemplate, m_flipbookSunSide ) },
 	{ "SoftSmoke",									INI::parseBool,												NULL,		offsetof( ParticleSystemTemplate, m_softSmoke ) },
+	{ "TurnsWithEmitter",						INI::parseBool,												NULL,		offsetof( ParticleSystemTemplate, m_turnsWithEmitter ) },
 	{ "Orbit",											parseOrbit,														NULL,		offsetof( ParticleSystemTemplate, m_orbit ) },
 
 	{ "Lifetime",								SPEED_FIELD( ParticleSystemTemplate, m_lifetime ) },

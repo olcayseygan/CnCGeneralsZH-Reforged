@@ -75,6 +75,7 @@
 #include "GameClient/DisplayStringManager.h"
 #include "GameClient/Diplomacy.h"
 #include "GameClient/Eva.h"
+#include "GameClient/FXList.h"
 #include "GameClient/GameText.h"
 #include "Common/UserPreferences.h"
 #include "Common/FileSystem.h"
@@ -100,6 +101,7 @@
 #include "GameClient/GadgetStaticText.h"
 #include "GameClient/View.h"
 #include "GameClient/TerrainVisual.h"	
+#include "GameClient/CaptureLook.h"
 #include "GameClient/CinemaDirector.h"
 #include "GameClient/ControlBar.h"
 #include "Common/MessageBoxFlags.h"	// MessageBoxWrapper and its flags
@@ -110,6 +112,9 @@
 #include "GameClient/ReachOverlay.h"
 #include "GameClient/SelectionXlat.h"
 #include "GameClient/Shadow.h"
+#include "GameClient/SkinMark.h"
+#include "GameClient/SkinProp.h"
+#include "GameClient/TankSkin.h"
 #include "GameClient/GlobalLanguage.h"
 #include "GameClient/GroupPanel.h"
 #include "GameClient/DirectStrikeHud.h"
@@ -178,8 +183,29 @@ static void dressPlacementPreview( Drawable *draw )
 	if( draw == NULL )
 		return;
 
-	draw->setDrawableOpacity( TheGlobalData->m_buildPlacementOpacity );
+	// a skin's cover is as see-through as it means to be
+	draw->setDrawableOpacity( draw->getSkinCover().isStanding() ? 1.0f : TheGlobalData->m_buildPlacementOpacity );
 	draw->setShadowsEnabled( TheGlobalData->m_buildPlacementShadows );
+}
+
+/// lays the player's own skin for it over that structure, red wherever it cannot be built
+static void coverPlacementPreview( Drawable *draw, Bool isLegal )
+{
+	const Color ILLEGAL_COVER = GameMakeColor( 255, 40, 30, 255 );
+	const Player *player = ThePlayerList->getLocalPlayer();
+	SkinMark_notePlacing( draw, isLegal );
+	if( !CaptureLook_replacesFlash() )
+		return;		// no cover is drawn here, and the structure stays see-through
+	const TankSkinCover *cover = TankSkin_coverOn( TankSkin_ofPlayer( player->getPlayerIndex() ), draw->getTemplate()->getName(), TRUE,
+		draw->getModelConditionFlags(), 0.0f, UpgradeMaskType(), TankSkinWhen::PLACING );
+	if( cover == NULL || ( cover->when.atWork & TankSkinWhen::PLACING ) == 0 )
+		return;
+	TankSkinCover shown = *cover;
+	if( !isLegal )
+		shown.color = ILLEGAL_COVER;
+	else if( shown.color == 0 )
+		shown.color = clientPlayerColor( player );		// it has no object to take the colour from
+	draw->skinCover().take( &shown, 1.0f, TheGameLogic->getFrame() );
 }
 static const RGBColor illegalBuildColor = { 1.0, 0.0, 0.0 };
 
@@ -3310,6 +3336,7 @@ void InGameUI::handleBuildPlacements( void )
 				m_placeIcon[ 0 ]->colorTint( &illegalBuildColor );
 			else
 				m_placeIcon[ 0 ]->colorTint( NULL );
+			coverPlacementPreview( m_placeIcon[ 0 ], m_placementLegal );
 
 			
 
@@ -3434,6 +3461,7 @@ void InGameUI::handleBuildPlacements( void )
 																											 NULL ) == LBC_OK &&
 						!overlapsPendingPlacement( &positions[ i ], m_pendingPlaceType, angle );
 					m_placeIcon[ i ]->colorTint( legal ? NULL : &illegalBuildColor );
+					coverPlacementPreview( m_placeIcon[ i ], legal );
 					if( legal )
 						m_placementLegal = TRUE;
 				}
@@ -6805,6 +6833,41 @@ void InGameUI::markNextOrderQueued( OrderQueueMode mode )
 }
 
 //-------------------------------------------------------------------------------------------------
+static const char *orderMoment( InGameUI::OrderHintKind kind )
+{
+	switch( kind )
+	{
+		case InGameUI::ORDER_HINT_MOVE:
+		case InGameUI::ORDER_HINT_WAYPOINT:
+			return SkinMoment::ORDER_MOVE;
+		case InGameUI::ORDER_HINT_ATTACK_MOVE:
+			return SkinMoment::ORDER_ATTACK_MOVE;
+		case InGameUI::ORDER_HINT_ATTACK:
+		case InGameUI::ORDER_HINT_FORCE_ATTACK:
+		case InGameUI::ORDER_HINT_ATTACK_GROUND:
+			return SkinMoment::ORDER_ATTACK;
+		default:
+			return NULL;
+	}
+}
+
+/// the player's skin's own marker, facing the way the selected units have to go; FALSE when it has none
+static Bool playSkinsOrder( const Coord3D &at, InGameUI::OrderHintKind kind, Real hull )
+{
+	const char *moment = orderMoment( kind );
+	if( moment == NULL )
+		return FALSE;
+	const DrawableList &selected = *TheInGameUI->getAllSelectedDrawables();
+	Coord2D way = { 0.0f, 0.0f };		// the sum of each unit's own
+	for( DrawableListCIt it = selected.begin(); it != selected.end(); ++it )
+	{
+		way.x += at.x - (*it)->getPosition()->x;
+		way.y += at.y - (*it)->getPosition()->y;
+	}
+	return FXList::doOrder( moment, at, (Real)atan2( way.y, way.x ), hull );
+}
+
+//-------------------------------------------------------------------------------------------------
 /** An order landed on the ground: a marker where it did.  Classic graphics start EA's ring
 	* (W3DInGameUI::drawMoveHints), and only for the moves EA gave it to; otherwise the order's own
 	* coloured marker closes in on the point (W3DInGameUI::drawOrderRings). */
@@ -6825,6 +6888,8 @@ void InGameUI::createMoveHint( const Coord3D& at, OrderHintKind kind, Real hull 
 			return;
 		}
 	}
+	if( playSkinsOrder( at, kind, hull ) )
+		return;
 
 	m_moveHint[ m_nextMoveHint ].frame = TheGameClient->getFrame();
 	m_moveHint[ m_nextMoveHint ].bornMs = MAX( 1u, (UnsignedInt)Clock_Milliseconds() );
@@ -8032,6 +8097,7 @@ void InGameUI::placeBuildAvailable( const ThingTemplate *build, Drawable *buildD
 			draw->setOrientation( angle );
 
 			// set the build icon attached to the cursor to be "see-thru"
+			coverPlacementPreview( draw, TRUE );
 			dressPlacementPreview( draw );
 
 			// set the "icon" in the icon array at the first index
@@ -11449,6 +11515,8 @@ SignalMoment Signal_momentNow( const InGameUI::SignalMark &mark )
 //-------------------------------------------------------------------------------------------------
 void InGameUI::updateSignalMarks( Real tickShare )
 {
+	SkinMark_update( tickShare );
+	SkinProp_update( tickShare );
 	const Bool shown = signalsAreShown();
 	const UnsignedInt frame = TheGameLogic->getFrame();
 	const Real toScreen = TheDisplay->getHeight() / 1080.0f;
@@ -11508,6 +11576,8 @@ void InGameUI::updateSignalMarks( Real tickShare )
 
 void InGameUI::clearSignalMarks( void )
 {
+	SkinMark_clear();
+	SkinProp_clear();
 	for( size_t index = 0; index < m_signalMarks.size(); index++ )
 		for( Int slot = 0; slot < SIGNAL_DECAL_COUNT; ++slot )
 			if( m_signalMarks[ index ].decal[ slot ] )

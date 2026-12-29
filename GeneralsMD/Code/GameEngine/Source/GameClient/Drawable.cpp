@@ -2574,10 +2574,19 @@ void Drawable::applyPhysicsXform(Matrix3D* mtx)
 		}
 		mtx->Translate(0.0f, 0.0f, info.m_totalZ);
 		mtx->Rotate_Y( info.m_totalPitch );
-		mtx->Rotate_X( -info.m_totalRoll );
+		mtx->Rotate_X( -info.m_totalRoll - m_rocking.rolledAt( TheGameLogic->getFrame() ) );
 		mtx->Rotate_Z( info.m_totalYaw );
 
 	}
+}
+
+//-------------------------------------------------------------------------------------------------
+Real Drawable::Rocking::rolledAt( UnsignedInt frame ) const
+{
+	if( frame < startFrame || frame >= startFrame + frames )
+		return 0.0f;
+	const Real done = (Real)( frame - startFrame ) / frames;
+	return angle * (Real)( sin( PI * done ) * sin( 2.0f * PI * times * done ) );
 }
 
 //-------------------------------------------------------------------------------------------------

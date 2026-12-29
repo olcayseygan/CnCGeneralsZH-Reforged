@@ -1996,6 +1996,9 @@ GameEngine/Include/GameClient/ShellHooks.h
 GameEngine/Include/GameClient/ShellMenuScheme.h
 GameEngine/Include/GameClient/SinglePlayerLayout.h
 GameEngine/Include/GameClient/SinglePlayerParts.h
+GameEngine/Include/GameClient/SkinCover.h
+GameEngine/Include/GameClient/SkinMark.h
+GameEngine/Include/GameClient/SkinProp.h
 GameEngine/Include/GameClient/SkirmishRoom.h
 GameEngine/Include/GameClient/Smudge.h
 GameEngine/Include/GameClient/Snow.h
@@ -2733,6 +2736,9 @@ GameEngine/Source/GameClient/PlayerColorScheme.cpp
 GameEngine/Source/GameClient/RadiusDecal.cpp
 GameEngine/Source/GameClient/ReachOverlay.cpp
 GameEngine/Source/GameClient/SelectionInfo.cpp
+GameEngine/Source/GameClient/SkinCover.cpp
+GameEngine/Source/GameClient/SkinMark.cpp
+GameEngine/Source/GameClient/SkinProp.cpp
 GameEngine/Source/GameClient/Snow.cpp
 GameEngine/Source/GameClient/Statistics.cpp
 GameEngine/Source/GameClient/System/Anim2D.cpp
@@ -3919,6 +3925,7 @@ Libraries/Source/WWVegas/WW3D2/shader.h
 Libraries/Source/WWVegas/WW3D2/shattersystem.cpp
 Libraries/Source/WWVegas/WW3D2/shattersystem.h
 Libraries/Source/WWVegas/WW3D2/shdlib.h
+Libraries/Source/WWVegas/WW3D2/skinshader.h
 Libraries/Source/WWVegas/WW3D2/snapPts.h
 Libraries/Source/WWVegas/WW3D2/snappts.cpp
 Libraries/Source/WWVegas/WW3D2/sortingrenderer.cpp

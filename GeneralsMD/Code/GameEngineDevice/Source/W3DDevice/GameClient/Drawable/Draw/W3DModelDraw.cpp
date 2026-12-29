@@ -94,6 +94,7 @@
 #include "WW3D2/dx11runtime.h"
 #include "Platform/RenderLighting.h"
 #include "WW3D2/ffshader.h"
+#include "WW3D2/skinshader.h"
 #include "Common/BitFlagsIO.h"
 
 #include <algorithm>
@@ -2554,7 +2555,15 @@ void W3DModelDraw::adjustTransformMtx(Matrix3D& mtx) const
 	}
 #endif
 
-	if (m_curState->m_flags & (1<<ADJUST_HEIGHT_BY_CONSTRUCTION_PERCENT))
+	SkinCoverForDraw cover;
+	const Bool showsShareItself = SkinCover_builds(getDrawable(), cover);
+	if (showsShareItself)
+	{
+		float size[3];
+		SkinCover_Size((SkinCoverLook)cover.look, (float)cover.gone, (float)(WW3D::Get_Sync_Time() % 3600000u) * 0.001f, size);
+		mtx.Scale(size[0], size[1], size[2]);
+	}
+	else if (m_curState->m_flags & (1<<ADJUST_HEIGHT_BY_CONSTRUCTION_PERCENT))
 	{
 		const Object *obj = getDrawable()->getObject();
 		if (obj)

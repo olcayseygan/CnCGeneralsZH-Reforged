@@ -4297,6 +4297,8 @@ static Bool shadowGoneWithBody( const Drawable *caster, Bool cloakHidesShadow )
 	// a wreck burning away casts until half of it has gone, whole or nothing as the cloak does
 	if (caster->getDissolveForDraw() >= 0.5f)
 		return TRUE;
+	if (SkinCover_hidesBody( caster ))
+		return TRUE;
 #ifdef _WIN32
 	/* Whole or nothing, turning at the middle of the fade.  A share of the texels kept through
 		 the fade stood as lit bricks in the shadow at close zoom, where the filter reads a texel

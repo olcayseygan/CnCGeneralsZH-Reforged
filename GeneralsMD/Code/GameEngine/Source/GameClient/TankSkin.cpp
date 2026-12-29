@@ -14,7 +14,9 @@
 #include "GameLogic/Module/StealthUpdate.h"
 #include "GameLogic/Object.h"
 #include "GameNetwork/GameInfo.h"
+#include "WW3D2/skinshader.h"
 
+#include <algorithm>
 #include <atomic>
 #include <vector>
 
@@ -27,9 +29,18 @@ namespace
 		std::vector<AsciiString> models;	///< the models it is drawn on, empty for all of the skin's
 	};
 
+	/// what a dying one leaves that stays out of sight at first
+	struct LateWreck
+	{
+		Real seconds;											///< 0 for good
+		std::vector<AsciiString> names;		///< objects, or models of thrown pieces
+	};
+
 	typedef TankSkinSwap NameSwap;
 
 	const char *const SLOT_NAMES[] = { "Look", "Engine", "Ability", "Steam", "Fire", "Effect", NULL };		// TankSkinSlot
+	const char *const FALL_NAMES[] = { "Plain", "Dominoes", "Inward", "Ash", NULL };		// TankSkinFall
+	const char *const MARK_NAMES[] = { "Ring", "Rally", "ToRally", "Door", "Taken", "Placing", "Area", NULL };		// TankSkinMarkPlace
 	const RGBColor NO_TINT = { 0.0f, 0.0f, 0.0f };
 	const TankSkinBeam AS_IT_IS = { 1.0f, 1.0f, 0.0f, 0, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f };
 
@@ -63,11 +74,16 @@ namespace
 		std::vector<NameSwap> effectLists;	///< an FX list of its own in the place of the game's
 		std::vector<TankSkinBurn> burns;
 		std::vector<TankSkinGlow> lamps;
+		std::vector<TankSkinCover> covers;
+		std::vector<TankSkinMark> marks;
+		std::vector<LateWreck> wrecks;
+		Int fall;													///< TankSkinFall
 		TankSkinBeam beam;
 
 		Bool changesSomething() const { return !( sheets.empty() && modelSwaps.empty() && glows.empty() && particles.empty() && trails.empty() && !dressesEffects() ); }
-		Bool dressesEffects() const { return dressesBeams() || !( effectLists.empty() && burns.empty() && lamps.empty() ); }
-		Bool dressesBeams() const { return beam.strands > 0 || beam.width != 1.0f || beam.light != 1.0f || beam.flicker != 0.0f || beam.end.isNotEmpty(); }
+		Bool dressesEffects() const { return dressesBeams() || fall != TANK_SKIN_FALLS_PLAINLY || !( effectLists.empty() && burns.empty() && lamps.empty() && covers.empty() && marks.empty() && wrecks.empty() ); }
+		Bool dressesBeams() const { return beam.strands > 0 || beam.width != 1.0f || beam.light != 1.0f || beam.flicker != 0.0f || beam.end.isNotEmpty()
+			|| !beam.beats.empty() || beam.core.strength > 0.0f || beam.round.strength > 0.0f; }
 		/// an effect all of the player's units and buildings have, for it names none of them
 		Bool dressesAll() const { return slot == TANK_SKIN_EFFECT && models.empty() && weapons.empty(); }
 		Bool burnsOrGlows() const { return !( burns.empty() && lamps.empty() ); }
@@ -156,11 +172,28 @@ namespace
 			skin->upgraded.push_back( AsciiString( name ) );
 	}
 
-	const Int GLOW_HEX_DIGITS = 6;
+	const Int HEX_DIGITS = 6;
+	const Color TEAM_COLOR = 0;
 	const Int MAX_BURNS = 32;			// TankSkin_burnsLit's bits
 	const Int MAX_STRANDS = 32;
 
-	/// <bone> <colour> <size> <x> <y> <z>: the colour as RRGGBB or Team, the offset from the bone along its own axes
+	/// RRGGBB, or Team for TEAM_COLOR
+	Color scanColor( INI *ini )
+	{
+		const char *color = ini->getNextToken();
+		if( strcasecmp( color, "Team" ) == 0 )
+			return TEAM_COLOR;
+		char *end = NULL;
+		const unsigned long rgb = strtoul( color, &end, 16 );
+		if( (Int)strlen( color ) != HEX_DIGITS || *end != '\0' )
+		{
+			DEBUG_LOG(( "Skin colour '%s' is neither RRGGBB nor Team\n", color ));
+			throw INI_INVALID_DATA;
+		}
+		return GameMakeColor( ( rgb >> 16 ) & 0xFF, ( rgb >> 8 ) & 0xFF, rgb & 0xFF, 255 );
+	}
+
+	/// <bone> <colour> <size> <x> <y> <z>, the offset from the bone along its own axes
 	TankSkinGlow scanGlow( INI *ini )
 	{
 		TankSkinGlow glow;
@@ -168,22 +201,12 @@ namespace
 		glow.bone = ini->getNextToken();
 		for( Int i = 0; i < glow.bone.getLength(); ++i )
 			glow.spacedBone.concat( glow.bone.getCharAt( i ) == '_' ? ' ' : glow.bone.getCharAt( i ) );
-		const char *color = ini->getNextToken();
-		glow.teamColor = strcasecmp( color, "Team" ) == 0;
+		const Color color = scanColor( ini );
+		Real alpha;
+		glow.teamColor = color == TEAM_COLOR;
 		glow.red = glow.green = glow.blue = 1.0f;
 		if( !glow.teamColor )
-		{
-			char *end = NULL;
-			const unsigned long rgb = strtoul( color, &end, 16 );
-			if( (Int)strlen( color ) != GLOW_HEX_DIGITS || *end != '\0' )
-			{
-				DEBUG_LOG(( "Glow colour '%s' is neither RRGGBB nor Team\n", color ));
-				throw INI_INVALID_DATA;
-			}
-			glow.red = ( ( rgb >> 16 ) & 0xFF ) / 255.0f;
-			glow.green = ( ( rgb >> 8 ) & 0xFF ) / 255.0f;
-			glow.blue = ( rgb & 0xFF ) / 255.0f;
-		}
+			GameGetColorComponentsReal( color, &glow.red, &glow.green, &glow.blue, &alpha );
 		glow.size = INI::scanReal( ini->getNextToken() );
 		if( glow.size <= 0.0f )
 		{
@@ -207,14 +230,17 @@ namespace
 		{ "Rearming",						TankSkinWhen::REARMING },
 		{ "Rebuilding",					TankSkinWhen::REBUILDING },
 		{ "UnderConstruction",	TankSkinWhen::UNDER_CONSTRUCTION },
-		{ "Selling",						TankSkinWhen::SELLING }
+		{ "Selling",						TankSkinWhen::SELLING },
+		{ "Repairing",					TankSkinWhen::REPAIRING },
+		{ "Unpowered",					TankSkinWhen::UNPOWERED },
+		{ "Placing",						TankSkinWhen::PLACING }
 	};
 
 	/// NOTHING for a word that names none
 	TankSkinWhen::Doing doingNamed( const char *word )
 	{
 		for( const auto &work : AT_WORK )
-			if( stricmp( word, work.word ) == 0 )
+			if( strcasecmp( word, work.word ) == 0 )
 				return work.doing;
 		return TankSkinWhen::NOTHING;
 	}
@@ -239,7 +265,7 @@ namespace
 					when.ceiling = -FLT_MAX;
 				continue;
 			}
-			if( stricmp( name, TANK_SKIN_LOW ) == 0 )
+			if( strcasecmp( name, TANK_SKIN_LOW ) == 0 )
 			{
 				when.ceiling = LOW_CEILING;
 				continue;
@@ -292,6 +318,70 @@ namespace
 		burns.push_back( burn );
 	}
 
+	/// Cover = <look> <seconds> <rest> <colour> [condition ...]
+	void parseCover( INI *ini, void * /*instance*/, void *store, const void * /*userData*/ )
+	{
+		static const char *const LOOKS[] = SKIN_COVER_NAMES;
+		TankSkinCover cover;
+		cover.look = INI::scanIndexList( ini->getNextToken(), LOOKS );
+		cover.seconds = INI::scanReal( ini->getNextToken() );
+		cover.rest = INI::scanReal( ini->getNextToken() );
+		cover.color = scanColor( ini );
+		cover.when = scanWhen( ini );
+		if( cover.look == SKIN_COVER_NONE || cover.seconds < 0.0f || cover.rest < 0.0f )
+		{
+			DEBUG_LOG(( "Cover %s takes %g s and rests for %g, wanted a look and neither below 0\n", LOOKS[ cover.look ], cover.seconds, cover.rest ));
+			throw INI_INVALID_DATA;
+		}
+		( (std::vector<TankSkinCover> *)store )->push_back( cover );
+	}
+
+	/// When = [condition ...]
+	void parseMarkWhen( INI *ini, void * /*instance*/, void *store, const void * /*userData*/ )
+	{
+		*(TankSkinWhen *)store = scanWhen( ini );
+	}
+
+	/// Mark = <place>, then the look's fields (SkinMark.h) and the four below, to its End
+	void parseMark( INI *ini, void * /*instance*/, void *store, const void * /*userData*/ )
+	{
+		static const FieldParse OWN_FIELDS[] =
+		{
+			{ "Step",					INI::parsePositiveNonZeroReal,	NULL, offsetof( TankSkinMark, step ) },
+			{ "Lag",					INI::parseReal,									NULL, offsetof( TankSkinMark, lag ) },
+			{ "ReplacesRing",	INI::parseBool,									NULL, offsetof( TankSkinMark, replacesRing ) },
+			{ "When",					parseMarkWhen,									NULL, offsetof( TankSkinMark, when ) },
+			{ NULL,						NULL,														NULL, 0 }
+		};
+		const Real STEP = 15.0f;
+		TankSkinMark mark;
+		mark.place = INI::scanIndexList( ini->getNextToken(), MARK_NAMES );
+		mark.step = STEP;
+		mark.lag = 0.0f;
+		mark.replacesRing = FALSE;
+		mark.when.ceiling = FLT_MAX;
+		mark.when.atWork = TankSkinWhen::NOTHING;
+		MultiIniFieldParse fields;
+		fields.add( THE_SKIN_MARK_FIELDS, offsetof( TankSkinMark, look ) );
+		fields.add( OWN_FIELDS );
+		ini->initFromINIMulti( &mark, fields );
+		if( mark.look.picture.isEmpty() )
+		{
+			DEBUG_LOG(( "Mark %s has no Picture\n", MARK_NAMES[ mark.place ] ));
+			throw INI_INVALID_DATA;
+		}
+		( (std::vector<TankSkinMark> *)store )->push_back( mark );
+	}
+
+	/// Wreck = <game seconds> <object or piece's model> ...
+	void parseWreck( INI *ini, void * /*instance*/, void *store, const void * /*userData*/ )
+	{
+		LateWreck wreck;
+		wreck.seconds = INI::scanReal( ini->getNextToken() );
+		INI::parseAsciiStringVector( ini, NULL, &wreck.names, NULL );
+		( (std::vector<LateWreck> *)store )->push_back( wreck );
+	}
+
 	/// Beam = <width> <light> <flicker>: shares of the beam's own, 1 1 0 as it is
 	void parseBeam( INI *ini, void *instance, void * /*store*/, const void * /*userData*/ )
 	{
@@ -330,6 +420,33 @@ namespace
 		beam.pour = INI::scanReal( ini->getNextToken() );
 	}
 
+	/// Beats = <seconds in all> then <from> <to> for each: the beam's light comes in that rhythm
+	void parseBeats( INI *ini, void *instance, void * /*store*/, const void * /*userData*/ )
+	{
+		TankSkinBeam &beam = ( (SkinDef *)instance )->beam;
+		beam.rhythm = INI::scanReal( ini->getNextToken() );
+		beam.beats.clear();
+		while( const char *moment = ini->getNextTokenOrNull() )
+			beam.beats.push_back( INI::scanReal( moment ) );
+		const Bool isInOrder = std::is_sorted( beam.beats.begin(), beam.beats.end() );
+		if( beam.beats.empty() || beam.beats.size() % 2 != 0 || !isInOrder || beam.beats.back() > beam.rhythm )
+		{
+			DEBUG_LOG(( "Beats: %d moments in %g seconds, wanted pairs one after the other within them\n", (Int)beam.beats.size(), beam.rhythm ));
+			throw INI_INVALID_DATA;
+		}
+	}
+
+	/// Dark = <width> <strength> down the middle, then the same behind the beam
+	void parseDark( INI *ini, void *instance, void * /*store*/, const void * /*userData*/ )
+	{
+		TankSkinBeam &beam = ( (SkinDef *)instance )->beam;
+		for( TankSkinBeamDark *line : { &beam.core, &beam.round } )
+		{
+			line->width = INI::scanReal( ini->getNextToken() );
+			line->strength = INI::scanReal( ini->getNextToken() );
+		}
+	}
+
 	const FieldParse theSkinFieldParse[] =
 	{
 		{ "Unit",			INI::parseAsciiString,							NULL, offsetof( SkinDef, unit ) },
@@ -354,10 +471,16 @@ namespace
 		{ "FX",				parseNameSwap,											NULL, offsetof( SkinDef, effectLists ) },
 		{ "Burn",			parseBurn,													NULL, offsetof( SkinDef, burns ) },
 		{ "Lamp",			parseLamp,													NULL, offsetof( SkinDef, lamps ) },
+		{ "Cover",		parseCover,													NULL, offsetof( SkinDef, covers ) },
+		{ "Mark",			parseMark,													NULL, offsetof( SkinDef, marks ) },
+		{ "Wreck",		parseWreck,													NULL, offsetof( SkinDef, wrecks ) },
+		{ "Fall",			INI::parseIndexList,								FALL_NAMES, offsetof( SkinDef, fall ) },
 		{ "Beam",			parseBeam,													NULL, 0 },
 		{ "BeamEnd",	parseBeamEnd,												NULL, 0 },
 		{ "Strands",	parseStrands,												NULL, 0 },
 		{ "Dashes",		parseDashes,												NULL, 0 },
+		{ "Beats",		parseBeats,													NULL, 0 },
+		{ "Dark",			parseDark,													NULL, 0 },
 		{ NULL,				NULL,																NULL, 0 }
 	};
 
@@ -402,6 +525,7 @@ void INI::parseSkinDefinition( INI *ini )
 	skin.passLevel = 0;
 	skin.rarity = TANK_SKIN_COMMON;
 	skin.tint = skin.core = NO_TINT;
+	skin.fall = TANK_SKIN_FALLS_PLAINLY;
 	skin.beam = AS_IT_IS;
 	ini->initFromINI( &skin, theSkinFieldParse );
 	const Bool isEffect = skin.slot == TANK_SKIN_EFFECT;
@@ -416,7 +540,18 @@ void INI::parseSkinDefinition( INI *ini )
 	}
 	if( skin.dressesEffects() && ( !isEffect || ( skin.burnsOrGlows() && skin.models.empty() && !skin.weapons.empty() ) ) )
 	{
-		DEBUG_LOG(( "Skin %d: only an Effect skin has an FX, a Burn, a Lamp or a Beam, and a Burn or a Lamp of a skin with a Weapon needs the Models it is on\n", id ));
+		DEBUG_LOG(( "Skin %d: only an Effect skin has an FX, a Burn, a Lamp, a Cover, a Mark, a Fall or a Beam, and a Burn or a Lamp of a skin with a Weapon needs the Models it is on\n", id ));
+		throw INI_INVALID_DATA;
+	}
+	const Bool goesByObject = !( skin.covers.empty() && skin.wrecks.empty() ) || skin.fall != TANK_SKIN_FALLS_PLAINLY;
+	if( goesByObject && !skin.models.empty() && skin.weapons.empty() )
+	{
+		DEBUG_LOG(( "Skin %d: a Cover, a Wreck or a Fall goes by the objects the Weapon line names, not by the Models\n", id ));
+		throw INI_INVALID_DATA;
+	}
+	if( !skin.marks.empty() && !skin.dressesAll() )
+	{
+		DEBUG_LOG(( "Skin %d: a Mark is for all of the player's, so its skin has no Weapon and no Model\n", id ));
 		throw INI_INVALID_DATA;
 	}
 
@@ -645,6 +780,63 @@ const std::vector<TankSkinGlow> &TankSkin_lamps( Int id )
 	return skin ? skin->lamps : NONE;
 }
 
+const TankSkinCover *TankSkin_coverOn( SkinLoadout loadout, const AsciiString &name, Bool isBuilding, const ModelConditionFlags &conditions,
+	Real height, const UpgradeMaskType &completed, UnsignedInt doing )
+{
+	const TankSkinCover *chosen = NULL;
+	for( size_t i = 0; loadout != 0 && i < theSkins.size(); ++i )
+	{
+		const SkinDef &skin = theSkins[i];
+		if( ( loadout & bit( skin.id ) ) == 0 || skin.covers.empty() || !( skin.weapons.empty() ? isBuilding : isListed( skin.weapons, name.str() ) ) )
+			continue;
+		for( size_t j = 0; j < skin.covers.size(); ++j )
+		{
+			const TankSkinCover &cover = skin.covers[j];
+			const Bool leavesOutageAlone = ( doing & ~cover.when.atWork & TankSkinWhen::UNPOWERED ) == 0;
+			if( leavesOutageAlone && cover.when.holds( conditions, height, completed, doing ) && ( chosen == NULL || cover.when.atWork > chosen->when.atWork ) )
+				chosen = &cover;
+		}
+	}
+	return chosen;
+}
+
+void TankSkin_marksAt( SkinLoadout loadout, TankSkinMarkPlace place, std::vector<const TankSkinMark *> &marks )
+{
+	marks.clear();
+	for( size_t i = 0; loadout != 0 && i < theSkins.size(); ++i )
+		for( size_t j = 0; ( loadout & bit( theSkins[i].id ) ) != 0 && j < theSkins[i].marks.size(); ++j )
+			if( theSkins[i].marks[j].place == place )
+				marks.push_back( &theSkins[i].marks[j] );
+}
+
+Bool TankSkin_holdsBack( SkinLoadout loadout, const AsciiString &name, const AsciiString &wreck, Real &seconds )
+{
+	for( size_t i = 0; loadout != 0 && i < theSkins.size(); ++i )
+	{
+		const SkinDef &skin = theSkins[i];
+		if( ( loadout & bit( skin.id ) ) == 0 || !( skin.weapons.empty() || isListed( skin.weapons, name.str() ) ) )
+			continue;
+		for( size_t j = 0; j < skin.wrecks.size(); ++j )
+			if( isListed( skin.wrecks[j].names, wreck.str() ) )
+			{
+				seconds = skin.wrecks[j].seconds;
+				return TRUE;
+			}
+	}
+	return FALSE;
+}
+
+TankSkinFall TankSkin_fallOf( SkinLoadout loadout, const AsciiString &name )
+{
+	for( size_t i = 0; loadout != 0 && i < theSkins.size(); ++i )
+	{
+		const SkinDef &skin = theSkins[i];
+		if( ( loadout & bit( skin.id ) ) != 0 && skin.fall != TANK_SKIN_FALLS_PLAINLY && ( skin.weapons.empty() || isListed( skin.weapons, name.str() ) ) )
+			return (TankSkinFall)skin.fall;
+	}
+	return TANK_SKIN_FALLS_PLAINLY;
+}
+
 Real TankSkin_lampLight( const TankSkinGlow &lamp, UnsignedInt milliseconds )
 {
 	if( lamp.period <= 0.0f )
@@ -658,6 +850,19 @@ const TankSkinBeam *TankSkin_beam( Int id )
 {
 	const SkinDef *skin = findSkin( id );
 	return skin && skin->dressesBeams() ? &skin->beam : NULL;
+}
+
+Real TankSkin_beatAt( const TankSkinBeam &beam, double seconds )
+{
+	const Real BETWEEN = 0.12f;		// the light left between two beats, so the beam is never lost
+	const Real EASE = 0.04f;			// seconds a beat takes to come and to go
+	if( beam.beats.empty() )
+		return 1.0f;
+	const Real now = (Real)fmod( seconds, (double)beam.rhythm );
+	Real light = BETWEEN;
+	for( size_t i = 0; i < beam.beats.size(); i += 2 )
+		light = max( light, min( 1.0f, min( now - beam.beats[ i ], beam.beats[ i + 1 ] - now ) / EASE ) );
+	return light;
 }
 
 Int TankSkin_forButton( SkinLoadout loadout, const AsciiString &button )

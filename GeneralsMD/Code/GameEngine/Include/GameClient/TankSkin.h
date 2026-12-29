@@ -18,6 +18,7 @@
 #include "Common/ModelState.h"
 #include "Common/Upgrade.h"
 #include "GameClient/Color.h"
+#include "GameClient/SkinMark.h"
 
 class Object;
 
@@ -101,12 +102,13 @@ Color TankSkin_rarityColor( TankSkinRarity rarity );
 Color TankSkin_frame( Int id );		///< its rarity's
 
 /** What a Lamp or a Burn waits for: all of the model conditions named, none of the ones with a '!' before them, with
-	* TANK_SKIN_LOW a unit near the ground, what it has to be at (Rearming, Rebuilding, UnderConstruction, Selling), and
-	* the player's upgrades named (Upgrade_...). */
+	* TANK_SKIN_LOW a unit near the ground, what it has to be at (the Doing bits by name), and the player's upgrades named
+	* (Upgrade_...). */
 struct TankSkinWhen
 {
 	/// what a unit or a building is at without a model condition of its own: one going up and one being sold share theirs
-	enum Doing : UnsignedInt { NOTHING = 0, REARMING = 1, REBUILDING = 2, UNDER_CONSTRUCTION = 4, SELLING = 8 };
+	enum Doing : UnsignedInt { NOTHING = 0, REARMING = 1, REBUILDING = 2, UNDER_CONSTRUCTION = 4, SELLING = 8, REPAIRING = 16, UNPOWERED = 32,
+		PLACING = 64 };
 
 	ModelConditionFlags on, off;
 	UpgradeMaskType researched;
@@ -192,8 +194,66 @@ void TankSkin_burningOnAll( SkinLoadout loadout, std::vector<Int> &ids );
 /// skin `id`'s lamps, none for an id the table lacks
 const std::vector<TankSkinGlow> &TankSkin_lamps( Int id );
 
-/** What an effect skin makes of its unit's beams (Beam, Strands, Dashes): the beam's own layers wider or thinner and
-	* brighter or dimmer, and threads wound round its middle, whole or in dashes that run along it. */
+/// what an effect skin lays over the whole of its unit, or of every building of the player's, while the conditions hold (Cover)
+struct TankSkinCover
+{
+	Int look;														///< SkinCoverLook
+	Real seconds;												///< how long it takes, 0 for as long as the building, selling or repairing it waits for does
+	Real rest;													///< how long it is off before it starts again, 0 for one that stays as it ended
+	Color color;												///< 0 for the player's own
+	TankSkinWhen when;
+};
+/** The cover in this loadout for that object, what it does being asked before how it looks; NULL for none.  A building
+	* without power takes only a cover that waits for that, so the game's own look of it stays under the others. */
+const TankSkinCover *TankSkin_coverOn( SkinLoadout loadout, const AsciiString &name, Bool isBuilding, const ModelConditionFlags &conditions,
+	Real height, const UpgradeMaskType &completed, UnsignedInt doing );
+
+/// where on the ground a skin's Mark lies, by the names in MARK_NAMES
+enum TankSkinMarkPlace
+{
+	TANK_SKIN_MARK_RING,						///< under each unit the player has selected
+	TANK_SKIN_MARK_RALLY,						///< at the selected building's rally point
+	TANK_SKIN_MARK_TO_RALLY,				///< one after the other from the building's door to it
+	TANK_SKIN_MARK_DOOR,						///< before that door, facing the rally point
+	TANK_SKIN_MARK_TAKEN,						///< round a building the player is capturing
+	TANK_SKIN_MARK_PLACING,					///< along the edges of the structure that rides the cursor
+	TANK_SKIN_MARK_AREA,						///< over the ground the player's gunship circles and shoots at, while it does
+};
+struct TankSkinMark
+{
+	Int place;
+	SkinMarkLook look;
+	Real step;													///< world units between two on the way to the rally point
+	Real lag;														///< seconds each of those is behind the one before
+	Bool replacesRing;									///< the game's own selection ring stays away
+	TankSkinWhen when;									///< of the unit under a RING
+};
+/// the marks this loadout has at that place
+void TankSkin_marksAt( SkinLoadout loadout, TankSkinMarkPlace place, std::vector<const TankSkinMark *> &marks );
+
+/// this loadout keeps that wreck (an object, or a thrown piece's model) of a dying one out of sight that many game seconds, 0 for good (Wreck)
+Bool TankSkin_holdsBack( SkinLoadout loadout, const AsciiString &name, const AsciiString &wreck, Real &seconds );
+
+/// how a building comes down where it breaks apart (Fall), by the names in FALL_NAMES
+enum TankSkinFall
+{
+	TANK_SKIN_FALLS_PLAINLY,
+	TANK_SKIN_FALLS_AS_DOMINOES,		///< its walls go over in turn, each onto the next
+	TANK_SKIN_FALLS_INWARD,					///< drawn into itself, then thrown out
+	TANK_SKIN_FALLS_TO_ASH,					///< a statue of ash the wind takes, no ruin left
+};
+/// the fall this loadout has for that building
+TankSkinFall TankSkin_fallOf( SkinLoadout loadout, const AsciiString &name );
+
+/// a black line along a beam
+struct TankSkinBeamDark
+{
+	Real width;													///< against the width of the beam's body
+	Real strength;											///< the share of what lies behind it that it takes, 0 for no line
+};
+/** What an effect skin makes of its unit's beams (Beam, Strands, Dashes, Beats, Dark): the beam's own layers wider or
+	* thinner and brighter or dimmer, steady or in a rhythm, threads wound round its middle, whole or in dashes that run
+	* along it, and black down its middle and round it. */
 struct TankSkinBeam
 {
 	Real width, light;									///< of the beam's own layers, 1 as they are, 0 for none of them
@@ -206,9 +266,15 @@ struct TankSkinBeam
 	Real dash;													///< a dash's length in world units, 0 for whole threads
 	Real pour;													///< world units a second the dashes run
 	AsciiString end;										///< a particle system that goes along where the beam lands, instead of the beam's own
+	Real rhythm;												///< seconds the Beats take from their first to their first again
+	std::vector<Real> beats;						///< from and to by turns, seconds into the rhythm; empty for a steady beam
+	TankSkinBeamDark core;							///< down the beam's middle, over its light
+	TankSkinBeamDark round;							///< behind the beam
 };
 /// skin `id`'s beam, NULL for a skin that leaves beams alone but for its Tint
 const TankSkinBeam *TankSkin_beam( Int id );
+/// the share of its light a beam with Beats has then, on the picture's clock
+Real TankSkin_beatAt( const TankSkinBeam &beam, double seconds );
 
 /** The name of the FX list skin `id` plays in the place of each one it changes (FX), from and to by turns. */
 struct TankSkinSwap

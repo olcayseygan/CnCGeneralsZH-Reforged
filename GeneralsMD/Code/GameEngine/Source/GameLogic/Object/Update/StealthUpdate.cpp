@@ -787,7 +787,8 @@ UpdateSleepTime StealthUpdate::update( void )
 		m_stealthAllowedFrame = now + stealthDelay;
 		
 		// if you are destealthing on your own free will, play sound for all to hear
-		if( self->getStatusBits().test( OBJECT_STATUS_STEALTHED ) )
+		const Bool isComingOut = self->getStatusBits().test( OBJECT_STATUS_STEALTHED );
+		if( isComingOut )
 		{
 			AudioEventRTS soundEvent = *self->getTemplate()->getSoundStealthOn();
 			soundEvent.setObjectID(self->getID());
@@ -795,7 +796,9 @@ UpdateSleepTime StealthUpdate::update( void )
 		}
 
 		self->clearStatus( MAKE_OBJECT_STATUS_MASK( OBJECT_STATUS_STEALTHED ) );
-		
+		if( isComingOut )
+			FXList::doMoment( SkinMoment::SHOWED, self );		// an enemy sees it from here on
+
 		hintDetectableWhileUnstealthed();
 	}
 
@@ -1370,6 +1373,7 @@ void StealthUpdate::changeVisualDisguise()
 		TheAudio->addAudioEvent( &sound );
 
 		FXList::doFXPos( data->m_disguiseFX, self->getPosition() );
+		FXList::doMoment( SkinMoment::DISGUISED, self );
 
 		m_disguised = true;
 		self->setStatus( MAKE_OBJECT_STATUS_MASK( OBJECT_STATUS_DISGUISED ) );

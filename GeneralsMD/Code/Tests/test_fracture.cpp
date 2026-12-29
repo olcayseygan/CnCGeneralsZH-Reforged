@@ -498,6 +498,46 @@ TEST(fracture_lwcollapse_track_blends_and_rests)
 	CHECK_EQ( 1, (int)ways.size() );
 }
 
+/// The slabs go over in turn toward the end asked for, none of them into the ground, and the first has to wait for nobody.
+TEST(fracture_dominoes_go_over_one_after_another)
+{
+	Asset a;
+	const float low[3] = { -20.0f, -50.0f, 0.0f }, high[3] = { 20.0f, 50.0f, 40.0f };
+	memcpy( a.boxMin, low, sizeof( low ) );
+	memcpy( a.boxMax, high, sizeof( high ) );
+	const Dominoes row = rowOf( a, -1.0f );
+	CHECK_EQ( 1, row.along );
+	CHECK_EQ( 7, row.count );
+	const float first[3] = { 5.0f, 49.0f, 40.0f }, last[3] = { 5.0f, -49.0f, 40.0f };
+	CHECK_EQ( 0, dominoAt( row, first ) );
+	CHECK_EQ( 6, dominoAt( row, last ) );
+	float out[3];
+	CHECK_NEAR( 0.0f, dominoPose( row, 6, last, DOMINO_NEXT, out ), 0.0001f );
+	CHECK_NEAR( 40.0f, out[2], 0.0001f );
+	CHECK( dominoPose( row, 0, first, DOMINO_NEXT, out ) > 0.0f );
+	CHECK( out[1] < first[1] );
+	CHECK_NEAR( 5.0f, out[0], 0.0001f );
+	for( int domino = 0; domino < row.count; ++domino )
+	{
+		const float back[3] = { 0.0f, 50.0f - row.width * (float)domino, 0.0f };		// the foot of the side that comes up
+		CHECK_NEAR( row.lean, dominoPose( row, domino, back, dominoDown( domino ), out ), 0.0001f );
+		CHECK( out[2] >= 0.0f && out[2] <= row.width );
+	}
+}
+
+/// Into itself: nothing has moved at the start, and at the end every point is nearer the middle.
+TEST(fracture_a_structure_pulled_in_ends_round_its_middle)
+{
+	const float corner[3] = { 30.0f, -40.0f, 60.0f };
+	float out[3];
+	CHECK_NEAR( 0.0f, pulledIn( corner, 20.0f, 0.0f, out ), 0.0001f );
+	CHECK_NEAR( 30.0f, out[0], 0.0001f );
+	CHECK_NEAR( 60.0f, out[2], 0.0001f );
+	CHECK( pulledIn( corner, 20.0f, 1.0f, out ) > 0.0f );
+	CHECK( sqrtf( out[0] * out[0] + out[1] * out[1] ) < 25.0f );
+	CHECK( out[2] > 20.0f && out[2] < 40.0f );
+}
+
 /// A ruin piece over air drops onto what is under it, and the one resting on it comes down with it.
 TEST(fracture_a_ruin_piece_over_air_drops_and_takes_its_load_with_it)
 {

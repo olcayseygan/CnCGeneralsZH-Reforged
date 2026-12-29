@@ -21,6 +21,7 @@
 #include "captureshader.h"
 #include "ffvertex.h"
 #include "sdl3target.h"
+#include "skinshader.h"
 
 #include <stdio.h>
 
@@ -489,6 +490,9 @@ static bool generate_combiners(const CombinerDescription & description,
 			if (effect == DRAW_EFFECT_CAPTURE) {
 				hlsl += CAPTURE_SAMPLING;
 			}
+			if (effect == DRAW_EFFECT_SKIN || effect == DRAW_EFFECT_SKIN_LIGHT) {
+				hlsl += SkinShader_Sampling(description.PixelPipeline.AlphaTestEnabled);
+			}
 		}
 		if (fire != FIRE_LOOK_NONE) {
 			hlsl += FIRE_LOOK_SAMPLING;
@@ -644,7 +648,9 @@ static bool generate_combiners(const CombinerDescription & description,
 		"    current = effect_cloak_shadow(current, input.Position);\n",
 		"    current = effect_dissolve(current, input.Position, 1.0);\n",
 		"    current = effect_dissolve(current, input.Position, 0.0);\n",
-		"    current = effect_capture(current, input.Position);\n"
+		"    current = effect_capture(current, input.Position);\n",
+		"    current = effect_skin(current, input.Position);\n",
+		"    current = effect_skin_light(current, input.Position);\n"
 	};
 	hlsl += effect_calls[effect];
 

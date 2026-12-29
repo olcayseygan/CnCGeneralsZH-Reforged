@@ -230,6 +230,8 @@ const float CRATER_BOWL = 0.42f;			///< the bowl's edge
 const float CRATER_DEPTH = 0.11f;
 const float CRATER_LIP = 0.04f;				///< the rim's height
 const float CRATER_LUMPS = 0.016f;		///< and that of the clods all over it
+/// The finest noise, 3.4 texels a grain: at two, or at three exactly, it beats against them and weaves like cloth.
+const float CRATER_GRAIN = CRATER_DISC_SIDE / 6.8f;
 
 inline float craterClamp(float value) { return value < 0.0f ? 0.0f : (value > 1.0f ? 1.0f : value); }
 
@@ -255,7 +257,7 @@ inline float craterHeight(float u, float v, unsigned int seed, float *bowlShare 
 		*angle = a;
 	const float rim = (rr - CRATER_BOWL) / 0.09f;
 	const float lumps = craterNoise(u * 13.0f, v * 13.0f, seed + 23) + 0.6f * craterNoise(u * 27.0f, v * 27.0f, seed + 31)
-		+ 0.35f * craterNoise(u * 61.0f, v * 61.0f, seed + 37);
+		+ 0.35f * craterNoise(u * CRATER_GRAIN, v * CRATER_GRAIN, seed + 37);
 	return (share < 1.0f ? -CRATER_DEPTH * (1.0f - share * share) : 0.0f) + CRATER_LIP * expf(-rim * rim)
 		+ CRATER_LUMPS * lumps * (0.35f + 0.65f * craterClamp(share));
 }
@@ -286,7 +288,7 @@ inline CraterEarth craterEarth(float u, float v, unsigned int seed)
 	earth.slopeY = (craterHeight(u, v + STEP, seed) - height) / STEP;
 	// patches, clods and grit: smooth earth reads as clay
 	const float soil = 0.45f * craterNoise(u * 7.0f, v * 7.0f, seed + 41) + 0.35f * craterNoise(u * 31.0f, v * 31.0f, seed + 43)
-		+ 0.4f * craterNoise(u * 83.0f, v * 83.0f, seed + 47);
+		+ 0.4f * craterNoise(u * CRATER_GRAIN, v * CRATER_GRAIN, seed + 47);
 	const float sootFall = share / 0.75f;
 	earth.tone = (0.5f + 0.85f * soil) * (1.0f - 0.6f * expf(-sootFall * sootFall));
 

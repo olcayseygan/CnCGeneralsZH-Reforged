@@ -1833,7 +1833,8 @@ struct InstanceCandidate
 	DX8PolygonRendererClass * Renderer;
 	int BaseVertexOffset;
 	int Scaled;
-	unsigned DrawEffect;	///< none, or a unit's contrast, which one draw of a group shares
+	unsigned DrawEffect;	///< none, a unit's contrast or a wreck's burnt paint, which one draw of a group shares
+	const float * WreckNumbers;	///< a wreck's four, which a group shares too, or NULL
 	unsigned TaskIndex;
 	const LightEnvironmentClass * Light;
 	const float * World;
@@ -1889,17 +1890,21 @@ bool same_light(const LightEnvironmentClass & left, const LightEnvironmentClass 
 	return true;
 }
 
+const unsigned DRAW_EFFECT_NUMBERS = 4;
+
 bool same_group(const InstanceCandidate & left, const InstanceCandidate & right)
 {
 	return left.Renderer == right.Renderer
 		&& left.BaseVertexOffset == right.BaseVertexOffset && left.Scaled == right.Scaled
 		&& left.DrawEffect == right.DrawEffect
+		&& (left.WreckNumbers == NULL
+			|| memcmp(left.WreckNumbers, right.WreckNumbers, DRAW_EFFECT_NUMBERS * sizeof(float)) == 0)
 		&& same_light(*left.Light, *right.Light);
 }
 
 // A mesh this pass draws as nothing but its world and its light: no camera facing, no skin, no sorting,
-// no look but a unit's contrast and what lies on its paint, which carry no number of their own, no alpha
-// or material override.
+// no look but a unit's contrast and what lies on its paint, which carry no number of their own, or a
+// wreck's, whose numbers are compared, no alpha or material override.
 bool fill_instance_candidate(MeshClass * mesh, DX8PolygonRendererClass * renderer, InstanceCandidate & candidate,
 	unsigned long long & group_hash)
 {
@@ -1908,7 +1913,7 @@ bool fill_instance_candidate(MeshClass * mesh, DX8PolygonRendererClass * rendere
 	const unsigned look = draw_effect & ~DRAW_PAINTS;
 	if (model->Get_Flag(MeshModelClass::ALIGNED) || model->Get_Flag(MeshModelClass::ORIENTED)
 		|| model->Get_Flag(MeshModelClass::SKIN) || model->Get_Flag(MeshGeometryClass::SORT)
-		|| (look != DRAW_EFFECT_NONE && look != DRAW_EFFECT_UNIT)
+		|| (look != DRAW_EFFECT_NONE && look != DRAW_EFFECT_UNIT && look != DRAW_EFFECT_WRECK)
 		|| mesh->Get_Alpha_Override() != 1.0f
 		|| (mesh->Get_User_Data() != NULL && *(int *)mesh->Get_User_Data() == RenderObjClass::USER_DATA_MATERIAL_OVERRIDE)
 		|| mesh->Get_Base_Vertex_Offset() == VERTEX_BUFFER_OVERFLOW) {
@@ -1931,12 +1936,20 @@ bool fill_instance_candidate(MeshClass * mesh, DX8PolygonRendererClass * rendere
 	candidate.BaseVertexOffset = mesh->Get_Base_Vertex_Offset();
 	candidate.Scaled = mesh->Get_ObjectScale() != 1.0f;
 	candidate.DrawEffect = draw_effect;
+	candidate.WreckNumbers = look == DRAW_EFFECT_WRECK ? mesh->Get_Draw_Effect_Parameters() : NULL;
 	candidate.Light = light;
 	candidate.World = mesh->Is_Transform_Identity() ? NULL : reinterpret_cast<const float *>(&mesh->Get_Transform());
 	hash_word(hash, reinterpret_cast<size_t>(renderer));
 	hash_word(hash, (unsigned)candidate.BaseVertexOffset);
 	hash_word(hash, (unsigned)candidate.Scaled);
 	hash_word(hash, draw_effect);
+	if (candidate.WreckNumbers != NULL) {
+		unsigned long long words[2];
+		static_assert(sizeof(words) == DRAW_EFFECT_NUMBERS * sizeof(float), "a look's numbers are two words");
+		memcpy(words, candidate.WreckNumbers, sizeof(words));
+		hash_word(hash, words[0]);
+		hash_word(hash, words[1]);
+	}
 	group_hash = hash;
 	return true;
 }

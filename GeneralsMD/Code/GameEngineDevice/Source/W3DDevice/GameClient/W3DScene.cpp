@@ -1252,10 +1252,13 @@ void RTS3DScene::renderOneObject(RenderInfoClass &rinfo, RenderObjClass *robj, I
 		{
 			// where no look is drawn (the mirror, a filter's target) the soot alone keeps it from standing there new
 			rinfo.drawEffect = RenderEffects::TakesDrawEffect( DRAW_EFFECT_WRECK ) ? DRAW_EFFECT_WRECK : DRAW_PAINT_SOOT_RUIN;
-			const Real sinceDeath = (Real)( TheGameLogic->getFrame() - draw->getKillingBlow().frame ) / LOGICFRAMES_PER_SECOND;
-			rinfo.drawEffectParameters[0] = max( (Real)draw->getDissolveForDraw(), 0.0f );
-			rinfo.drawEffectParameters[1] = min( sinceDeath / WRECK_COLD_AFTER_SECONDS, 1.0f );
-			rinfo.drawEffectParameters[2] = robj->Get_Transform().Get_Translation().Z;
+			// whole seconds, and nought where the look reads nothing: wrecks of one look are one instanced draw
+			const Bool takesSnow = ( shaderPaint( draw, *robj ) & DRAW_PAINT_SNOWS ) != 0;
+			const Real sinceDeath = (Real)( ( TheGameLogic->getFrame() - draw->getKillingBlow().frame ) / LOGICFRAMES_PER_SECOND );
+			const Real burntAway = max( (Real)draw->getDissolveForDraw(), 0.0f );
+			rinfo.drawEffectParameters[0] = burntAway;
+			rinfo.drawEffectParameters[1] = takesSnow ? min( sinceDeath / WRECK_COLD_AFTER_SECONDS, 1.0f ) : 0.0f;
+			rinfo.drawEffectParameters[2] = burntAway > 0.0f ? robj->Get_Transform().Get_Translation().Z : 0.0f;
 			rinfo.drawEffectParameters[3] = (float)( draw->getID() % WRECK_PATTERNS ) * WRECK_PATTERN_APART;
 		}
 		// Palms and some other map trees are ordinary model draws. Pass the whole

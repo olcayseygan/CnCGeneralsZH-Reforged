@@ -629,7 +629,8 @@ EMPTY_DTOR(TerrainScorchFXNugget)
 
 //-------------------------------------------------------------------------------------------------
 /** The pressure wave a particle system with a BlastWaveRadius sends out, timed and measured by its
-	* size: a shell's is short and faint, a bomb's longer and near the ScreenDistortion of the FX lists. */
+	* size: a shell's is short and faint, a bomb's longer and near the ScreenDistortion of the FX lists.
+	* It leaves with the flash, whatever InitialDelay the list gives the system. */
 static ScreenDistortionInfo blastWaveOf( Real radius )
 {
 	const Real SHORTEST_MSEC = 350.0f;

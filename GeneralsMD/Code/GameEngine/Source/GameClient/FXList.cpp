@@ -35,6 +35,8 @@
 #include "GameClient/FXList.h"
 
 #include <numeric>
+#include <string>
+#include <string_view>
 
 #include "Common/DrawModule.h"
 #include "Common/LogicThread.h"
@@ -57,8 +59,12 @@
 #include "GameClient/ObserverCamera.h"
 #include "GameClient/ParticleSys.h"
 #include "GameClient/PlayerColorScheme.h"
+#include "GameClient/SecondDawn.h"
 #include "GameClient/SkinProp.h"
+#include "GameClient/SkinScreen.h"
 #include "GameClient/TankSkin.h"
+#include "GameClient/TreeGust.h"
+#include "GameClient/View.h"
 #include "GameLogic/PartitionManager.h"
 #include "WW3D2/skinshader.h"
 
@@ -117,6 +123,7 @@ void FXObjectView::take( const Object *obj )
 		door = rallyPoint;
 	alwaysClear = obj->isKindOf(KINDOF_ALWAYS_VISIBLE) || obj->friend_getPartitionData() == NULL;
 	onFoot = obj->isKindOf(KINDOF_INFANTRY);
+	amount = 0;
 	drawable = obj->getDrawable();
 }
 
@@ -1059,18 +1066,29 @@ class MarkFXNugget : public FXNugget
 	MEMORY_POOL_GLUE_WITH_EXPLICIT_CREATE(MarkFXNugget, "MarkFXNugget", 16, 16)
 public:
 
-	MarkFXNugget() { m_offset.zero(); }
+	MarkFXNugget() : m_saysItsName(FALSE) { m_offset.zero(); }
 
 	virtual void doFXPos(const Coord3D *primary, const Matrix3D* primaryMtx, const Real /*primarySpeed*/, const Coord3D * /*secondary*/, const Real overrideRadius ) const
 	{
 		if (primary)
-			leave(*primary, primaryMtx, overrideRadius, ThePlayerList->getLocalPlayer());
+			leave(m_look, *primary, primaryMtx, overrideRadius, ThePlayerList->getLocalPlayer());
 	}
 
 	virtual void doFXObj(const FXObjectView* primary, const FXObjectView* /*secondary*/) const
 	{
-		if (primary)
-			leave(primary->position, &primary->transform, primary->boundingCircleRadius, primary->playerIndex >= 0 ? ThePlayerList->getNthPlayer(primary->playerIndex) : NULL);
+		if (primary == NULL)
+			return;
+		SkinMarkLook look = m_look;
+		if (m_saysItsName)
+		{
+			const Object *named = TheGameLogic->findObjectByID(primary->id);
+			if (named == NULL || named->getTemplate()->getDisplayName().isEmpty())
+				return;
+			const UnicodeString &name = named->getTemplate()->getDisplayName();
+			look.picture.format("SkinSeal%08X", (UnsignedInt)std::hash<std::u16string_view>()(name.str()));		// short: a shadow keeps 31 letters of it
+			TheDisplay->makeTextRing(look.picture, name);
+		}
+		leave(look, primary->position, &primary->transform, primary->boundingCircleRadius, primary->playerIndex >= 0 ? ThePlayerList->getNthPlayer(primary->playerIndex) : NULL);
 	}
 
 	static void parse(INI *ini, void *instance, void* /*store*/, const void* /*userData*/)
@@ -1078,6 +1096,7 @@ public:
 		static const FieldParse myFieldParse[] =
 		{
 			{ "Offset",			INI::parseCoord3D,							NULL, offsetof( MarkFXNugget, m_offset ) },
+			{ "SaysItsName",	INI::parseBool,								NULL, offsetof( MarkFXNugget, m_saysItsName ) },
 			{ 0, 0, 0, 0 }
 		};
 
@@ -1087,16 +1106,16 @@ public:
 		fields.add(THE_SKIN_MARK_FIELDS, offsetof( MarkFXNugget, m_look ));
 		fields.add(myFieldParse);
 		ini->initFromINIMulti(nugget, fields);
-		if (nugget->m_look.picture.isEmpty() || nugget->m_look.seconds <= 0.0f)
+		if ((nugget->m_look.picture.isEmpty() && !nugget->m_saysItsName) || nugget->m_look.seconds <= 0.0f)
 		{
-			DEBUG_LOG(("A Mark of an FX list needs a Picture and its Seconds\n"));
+			DEBUG_LOG(("A Mark of an FX list needs a Picture, or SaysItsName, and its Seconds\n"));
 			throw INI_INVALID_DATA;
 		}
 	}
 
 private:
 
-	void leave(const Coord3D &spot, const Matrix3D *mtx, Real radius, const Player *player) const
+	void leave(const SkinMarkLook &look, const Coord3D &spot, const Matrix3D *mtx, Real radius, const Player *player) const
 	{
 		const Real LIES_ON_IT = 1.0f;
 		Coord3D offset = m_offset;
@@ -1105,13 +1124,56 @@ private:
 		const Real ground = TheTerrainLogic->getGroundHeight(spot.x, spot.y);
 		if (spot.z - ground < LIES_ON_IT)
 			offset.z += TheTerrainLogic->getGroundHeight(offset.x, offset.y) - ground;		// down a slope with it
-		SkinMark_leave(m_look, offset, mtx ? mtx->Get_Z_Rotation() : 0.0f, radius, clientPlayerColor(player));
+		SkinMark_leave(look, offset, mtx ? mtx->Get_Z_Rotation() : 0.0f, radius, clientPlayerColor(player));
 	}
 
 	SkinMarkLook	m_look;
 	Coord3D				m_offset;		///< forward, left and up of what it lies under
+	Bool					m_saysItsName;	///< the picture is the name of what it lies under, round a ring
 };
 EMPTY_DTOR(MarkFXNugget)
+
+//-------------------------------------------------------------------------------------------------
+/// Presses a picture on the whole screen, wherever the list plays: for lists only their own player sees.
+class StampFXNugget : public FXNugget
+{
+	MEMORY_POOL_GLUE_WITH_EXPLICIT_CREATE(StampFXNugget, "StampFXNugget", 4, 4)
+public:
+
+	StampFXNugget() { m_middle.x = m_middle.y = 0.0f; }
+
+	virtual void doFXPos(const Coord3D * /*primary*/, const Matrix3D* /*primaryMtx*/, const Real /*primarySpeed*/, const Coord3D * /*secondary*/, const Real /*overrideRadius*/ ) const
+	{
+		SkinScreen_addStamp(m_look, m_middle);
+	}
+
+	static void parse(INI *ini, void *instance, void* /*store*/, const void* /*userData*/)
+	{
+		static const FieldParse myFieldParse[] =
+		{
+			{ "Middle",			INI::parseCoord2D,							NULL, offsetof( StampFXNugget, m_middle ) },
+			{ 0, 0, 0, 0 }
+		};
+
+		StampFXNugget* nugget = newInstance( StampFXNugget );
+		((FXList*)instance)->addFXNugget(nugget);
+		MultiIniFieldParse fields;
+		fields.add(THE_SKIN_MARK_FIELDS, offsetof( StampFXNugget, m_look ));
+		fields.add(myFieldParse);
+		ini->initFromINIMulti(nugget, fields);
+		if (nugget->m_look.picture.isEmpty() || nugget->m_look.seconds <= 0.0f || nugget->m_look.adds)
+		{
+			DEBUG_LOG(("A Stamp of an FX list needs a Picture and its Seconds, and cannot Add\n"));
+			throw INI_INVALID_DATA;
+		}
+	}
+
+private:
+
+	SkinMarkLook	m_look;
+	Coord2D				m_middle;		///< on the board of 1920 by 1080
+};
+EMPTY_DTOR(StampFXNugget)
 
 //-------------------------------------------------------------------------------------------------
 /// Throws a model of SkinProp.h from what the list plays on, in its player's paint and colour.
@@ -1198,6 +1260,57 @@ private:
 	Int		m_times;
 };
 EMPTY_DTOR(RockFXNugget)
+
+//-------------------------------------------------------------------------------------------------
+/// The wind of a blast in the trees round it (TreeGust.h).
+class GustFXNugget : public FXNugget
+{
+	MEMORY_POOL_GLUE_WITH_EXPLICIT_CREATE(GustFXNugget, "GustFXNugget", 4, 4)
+public:
+
+	virtual void doFXPos(const Coord3D *primary, const Matrix3D* /*primaryMtx*/, const Real /*primarySpeed*/, const Coord3D * /*secondary*/, const Real /*overrideRadius*/ ) const
+	{
+		if (primary)
+			TreeGust_blow(m_gust, *primary);
+	}
+
+	static void parse(INI *ini, void *instance, void* /*store*/, const void* /*userData*/)
+	{
+		GustFXNugget* nugget = newInstance( GustFXNugget );
+		((FXList*)instance)->addFXNugget(nugget);
+		ini->initFromINI(&nugget->m_gust, THE_TREE_GUST_FIELDS);
+	}
+
+private:
+
+	TreeGust	m_gust;
+};
+EMPTY_DTOR(GustFXNugget)
+
+//-------------------------------------------------------------------------------------------------
+/// A second sunrise over the whole field (SecondDawn.h).
+class DawnFXNugget : public FXNugget
+{
+	MEMORY_POOL_GLUE_WITH_EXPLICIT_CREATE(DawnFXNugget, "DawnFXNugget", 4, 4)
+public:
+
+	virtual void doFXPos(const Coord3D * /*primary*/, const Matrix3D* /*primaryMtx*/, const Real /*primarySpeed*/, const Coord3D * /*secondary*/, const Real /*overrideRadius*/ ) const
+	{
+		SecondDawn_begin(m_dawn);
+	}
+
+	static void parse(INI *ini, void *instance, void* /*store*/, const void* /*userData*/)
+	{
+		DawnFXNugget* nugget = newInstance( DawnFXNugget );
+		((FXList*)instance)->addFXNugget(nugget);
+		ini->initFromINI(&nugget->m_dawn, THE_SECOND_DAWN_FIELDS);
+	}
+
+private:
+
+	SecondDawn	m_dawn;
+};
+EMPTY_DTOR(DawnFXNugget)
 
 //-------------------------------------------------------------------------------------------------
 static Coord3D middleOf(const Object *object)
@@ -1291,6 +1404,99 @@ private:
 	Real					m_delay;		///< milliseconds
 };
 EMPTY_DTOR(LaterFXNugget)
+
+//-------------------------------------------------------------------------------------------------
+/** Writes what the moment counts over the object: a sign, then its digits, from left to right on the screen, each a list of
+	* its own.  FX = <what they open with>: that and Sign, or that and the digit, is the name of each, written before this one. */
+class AmountFXNugget : public FXNugget
+{
+	MEMORY_POOL_GLUE_WITH_EXPLICIT_CREATE(AmountFXNugget, "AmountFXNugget", 4, 4)
+public:
+
+	AmountFXNugget() : m_sign(NULL), m_digits(), m_apart(8.0f), m_height(0.0f), m_every(0.0f) { }
+
+	virtual void doFXPos(const Coord3D * /*primary*/, const Matrix3D* /*primaryMtx*/, const Real /*primarySpeed*/, const Coord3D * /*secondary*/, const Real /*overrideRadius*/ ) const
+	{
+		DEBUG_CRASH(("You must use the object form for this effect"));
+	}
+
+	virtual void doFXObj(const FXObjectView* primary, const FXObjectView* /*secondary*/) const
+	{
+		if (primary == NULL || primary->amount <= 0)
+			return;
+		std::vector<const FXList *> lists(1, m_sign);
+		for (const char digit : std::to_string(primary->amount))
+			lists.push_back(m_digits[digit - '0']);
+		const Real toTheRight = TheTacticalView->getAngle();
+		for (size_t i = 0; i < lists.size(); ++i)
+		{
+			const FXList *fx = lists[i];
+			const Real across = (i - (lists.size() - 1) * 0.5f) * m_apart;
+			Coord3D spot = primary->position;
+			spot.x += cosf(toTheRight) * across;
+			spot.y += sinf(toTheRight) * across;
+			spot.z += primary->height + m_height;
+			playAfter(i * m_every, [fx, spot]() { FXList::doFXPos(fx, &spot); });
+		}
+	}
+
+	static void parse(INI *ini, void *instance, void* /*store*/, const void* /*userData*/)
+	{
+		static const FieldParse myFieldParse[] =
+		{
+			{ "FX",					parseLists,											NULL, 0 },
+			{ "Apart",			INI::parseReal,									NULL, offsetof( AmountFXNugget, m_apart ) },
+			{ "Height",			INI::parseReal,									NULL, offsetof( AmountFXNugget, m_height ) },
+			{ "Every",			INI::parseReal,									NULL, offsetof( AmountFXNugget, m_every ) },
+			{ 0, 0, 0, 0 }
+		};
+
+		AmountFXNugget* nugget = newInstance( AmountFXNugget );
+		((FXList*)instance)->addFXNugget(nugget);
+		ini->initFromINI(nugget, myFieldParse);
+		if (nugget->m_sign == NULL)
+		{
+			DEBUG_LOG(("An Amount of an FX list needs its FX\n"));
+			throw INI_INVALID_DATA;
+		}
+	}
+
+private:
+
+	enum { DIGITS = 10 };
+
+	static const FXList *listNamed(const AsciiString &name)
+	{
+		const FXList *fx = TheFXListStore->findFXList(name.str());
+		if (fx == NULL)
+		{
+			DEBUG_LOG(("An Amount of an FX list wants %s written before it\n", name.str()));
+			throw INI_INVALID_DATA;
+		}
+		return fx;
+	}
+
+	static void parseLists(INI *ini, void *instance, void* /*store*/, const void* /*userData*/)
+	{
+		AmountFXNugget *nugget = (AmountFXNugget *)instance;
+		const AsciiString opening = ini->getNextToken();
+		AsciiString name;
+		name.format("%sSign", opening.str());
+		nugget->m_sign = listNamed(name);
+		for (Int digit = 0; digit < DIGITS; ++digit)
+		{
+			name.format("%s%d", opening.str(), digit);
+			nugget->m_digits[digit] = listNamed(name);
+		}
+	}
+
+	const FXList*	m_sign;
+	const FXList*	m_digits[DIGITS];
+	Real					m_apart;		///< from the middle of one to the next, world units
+	Real					m_height;		///< over the top of the object
+	Real					m_every;		///< milliseconds from one to the next
+};
+EMPTY_DTOR(AmountFXNugget)
 
 //-------------------------------------------------------------------------------------------------
 std::vector<size_t> FXList_nearestInTurn(const Coord3D &spot, const std::vector<Coord3D> &places, size_t most, Bool isChain)
@@ -1466,10 +1672,14 @@ static const FieldParse TheFXListFieldParse[] =
 	{ "FXListAtBonePos",						FXListAtBonePosFXNugget::parse, 0, 0},
 	{ "Cover",											CoverFXNugget::parse, 0, 0},
 	{ "Mark",												MarkFXNugget::parse, 0, 0},
+	{ "Stamp",											StampFXNugget::parse, 0, 0},
 	{ "Prop",												PropFXNugget::parse, 0, 0},
 	{ "Later",											LaterFXNugget::parse, 0, 0},
+	{ "Amount",											AmountFXNugget::parse, 0, 0},
 	{ "Each",												EachFXNugget::parse, 0, 0},
 	{ "Rock",												RockFXNugget::parse, 0, 0},
+	{ "Gust",												GustFXNugget::parse, 0, 0},
+	{ "Dawn",												DawnFXNugget::parse, 0, 0},
 	{ NULL, NULL, 0, 0 }  // keep this last
 };
 
@@ -1705,6 +1915,21 @@ void FXList::doPower(const AsciiString &power, const Object *user, const Coord3D
 }
 
 //-------------------------------------------------------------------------------------------------
+void FXList::doStolen(const AsciiString &power, const Object *thief, const Object *victim, Int amount)
+{
+	const FXList *fx = momentList(SkinMoment::STOLEN, TankSkin_seenPlayerIndex(thief), power);
+	if (fx == NULL || !victim->isLogicallyVisible())
+		return;
+	FXObjectView view;
+	view.take(victim);
+	view.amount = amount;
+	LogicThread::callAfterTick( [fx, view]() {
+		const FXSkinScope burning(OWN_LIST_SKIN);
+		fx->doFXObjNow(&view, NULL, TheGameLogic->findObjectByID(view.id));
+	} );
+}
+
+//-------------------------------------------------------------------------------------------------
 Bool FXList::doOrder(const char *moment, const Coord3D &at, Real heading, Real radius)
 {
 	const FXList *fx = momentList(moment, ThePlayerList->getLocalPlayer()->getPlayerIndex(), AsciiString::TheEmptyString);
@@ -1931,6 +2156,9 @@ const FXList *FXListStore::findFXList(const char* name) const
 void FXListStore::reset()
 {
 	s_dueEffects.clear();
+	TreeGust_clear();
+	SecondDawn_clear();
+	SkinScreen_clearStamps();
 	for (FXListMap::iterator it = m_beforeMapOverrides.begin(); it != m_beforeMapOverrides.end(); ++it)
 	{
 		FXList &live = m_fxmap[it->first];

@@ -1623,6 +1623,7 @@ Data/Scenarios/vehicleaccel.txt
 Data/Scenarios/vehiclelean.txt
 Data/Scenarios/vehicleturn.txt
 Data/Scenarios/vision.txt
+Data/Scenarios/wadecross.txt
 Data/Scenarios/wallgarrison.txt
 Data/Scenarios/wreckcheck.txt
 Data/Scripts/SkirmishScripts.scb
@@ -1989,6 +1990,7 @@ GameEngine/Include/GameClient/RoomPanel.h
 GameEngine/Include/GameClient/ScoreScreenLayout.h
 GameEngine/Include/GameClient/ScoreScreenVerdict.h
 GameEngine/Include/GameClient/ScreenFilm.h
+GameEngine/Include/GameClient/SecondDawn.h
 GameEngine/Include/GameClient/SelectionInfo.h
 GameEngine/Include/GameClient/SelectionPriority.h
 GameEngine/Include/GameClient/SelectionXlat.h
@@ -2001,6 +2003,7 @@ GameEngine/Include/GameClient/SinglePlayerParts.h
 GameEngine/Include/GameClient/SkinCover.h
 GameEngine/Include/GameClient/SkinMark.h
 GameEngine/Include/GameClient/SkinProp.h
+GameEngine/Include/GameClient/SkinScreen.h
 GameEngine/Include/GameClient/SkirmishRoom.h
 GameEngine/Include/GameClient/Smudge.h
 GameEngine/Include/GameClient/Snow.h
@@ -2010,6 +2013,7 @@ GameEngine/Include/GameClient/Statistics.h
 GameEngine/Include/GameClient/TankSkin.h
 GameEngine/Include/GameClient/TerrainRoads.h
 GameEngine/Include/GameClient/TerrainVisual.h
+GameEngine/Include/GameClient/TreeGust.h
 GameEngine/Include/GameClient/UIStyle.h
 GameEngine/Include/GameClient/UiAnimClock.h
 GameEngine/Include/GameClient/UnitCustomize.h
@@ -2737,10 +2741,12 @@ GameEngine/Source/GameClient/PhotoMode.cpp
 GameEngine/Source/GameClient/PlayerColorScheme.cpp
 GameEngine/Source/GameClient/RadiusDecal.cpp
 GameEngine/Source/GameClient/ReachOverlay.cpp
+GameEngine/Source/GameClient/SecondDawn.cpp
 GameEngine/Source/GameClient/SelectionInfo.cpp
 GameEngine/Source/GameClient/SkinCover.cpp
 GameEngine/Source/GameClient/SkinMark.cpp
 GameEngine/Source/GameClient/SkinProp.cpp
+GameEngine/Source/GameClient/SkinScreen.cpp
 GameEngine/Source/GameClient/Snow.cpp
 GameEngine/Source/GameClient/Statistics.cpp
 GameEngine/Source/GameClient/System/Anim2D.cpp
@@ -2754,6 +2760,7 @@ GameEngine/Source/GameClient/System/Smudge.cpp
 GameEngine/Source/GameClient/TankSkin.cpp
 GameEngine/Source/GameClient/Terrain/TerrainRoads.cpp
 GameEngine/Source/GameClient/Terrain/TerrainVisual.cpp
+GameEngine/Source/GameClient/TreeGust.cpp
 GameEngine/Source/GameClient/VideoPlayer.cpp
 GameEngine/Source/GameClient/VideoStream.cpp
 GameEngine/Source/GameClient/View.cpp
@@ -3191,6 +3198,7 @@ GameEngineDevice/Include/W3DDevice/GameClient/TerrainSkirt.h
 GameEngineDevice/Include/W3DDevice/GameClient/TerrainSnow.h
 GameEngineDevice/Include/W3DDevice/GameClient/TerrainSubdivide.h
 GameEngineDevice/Include/W3DDevice/GameClient/TerrainTex.h
+GameEngineDevice/Include/W3DDevice/GameClient/TextRing.h
 GameEngineDevice/Include/W3DDevice/GameClient/TileData.h
 GameEngineDevice/Include/W3DDevice/GameClient/W3DAssetManager.h
 GameEngineDevice/Include/W3DDevice/GameClient/W3DAssetManagerExposed.h

@@ -34823,9 +34823,14 @@ TEST(handicap_rides_the_slot_entry_and_full_health_leaves_the_string_unchanged)
 }
 
 #include "GameClient/OnlinePass.h"
+#include "GameClient/SecondDawn.h"
 #include "GameClient/SkinCover.h"
 #include "GameClient/SkinProp.h"
+#include "GameClient/BoardPaint.h"
+#include "GameClient/SkinScreen.h"
 #include "GameClient/TankSkin.h"
+#include "GameClient/TreeGust.h"
+#include "GameLogic/DayNightCycle.h"
 #include "WW3D2/skinshader.h"
 
 /* A human seat's skin loadout is one more field after the handicap, ",K1.3", the handicap then
@@ -36370,6 +36375,10 @@ TEST(a_thrown_model_goes_from_key_to_key)
 		TheFXListStore = NEW FXListStore;
 	writeFile( TEST_INI, "FXList PropTest_Whole\n  Prop\n    Model = AVLeopard_D2\n    Hidden = TURRET\n    Bone = BARREL01\n    Trail = PropTestSmoke\n"
 		"    Offset = X:1 Y:2 Z:3\n    Key = 0 0 0 8 0 0 0\n    Key = 1.5 10 0 0 90 0 180\n  End\nEnd\n"
+		"FXList PropTest_DigitSign\nEnd\nFXList PropTest_Digit0\nEnd\nFXList PropTest_Digit1\nEnd\nFXList PropTest_Digit2\nEnd\n"
+		"FXList PropTest_Digit3\nEnd\nFXList PropTest_Digit4\nEnd\nFXList PropTest_Digit5\nEnd\nFXList PropTest_Digit6\nEnd\n"
+		"FXList PropTest_Digit7\nEnd\nFXList PropTest_Digit8\nEnd\nFXList PropTest_Digit9\nEnd\n"
+		"FXList PropTest_Counted\n  Amount\n    FX = PropTest_Digit\n    Apart = 9\n    Height = 12\n    Every = 90\n  End\nEnd\n"
 		"FXList PropTest_Late\n  Later\n    FX = PropTest_Whole\n    Delay = 900\n  End\nEnd\n" );
 	CHECK( loadIni( TEST_INI ) );
 	const char *const REFUSED[] = {
@@ -36377,7 +36386,8 @@ TEST(a_thrown_model_goes_from_key_to_key)
 		"FXList PropTest_Backwards\n  Prop\n    Model = AVLeopard_D2\n    Key = 1 0 0 8 0 0 0\n    Key = 0 0 0 8 0 0 0\n  End\nEnd\n",
 		"FXList PropTest_NoModel\n  Prop\n    Key = 0 0 0 8 0 0 0\n    Key = 1 0 0 8 0 0 0\n  End\nEnd\n",
 		"FXList PropTest_NothingLater\n  Later\n    Delay = 900\n  End\nEnd\n",
-		"FXList PropTest_ItselfLater\n  Later\n    FX = PropTest_ItselfLater\n    Delay = 900\n  End\nEnd\n" };
+		"FXList PropTest_ItselfLater\n  Later\n    FX = PropTest_ItselfLater\n    Delay = 900\n  End\nEnd\n",
+		"FXList PropTest_NoDigits\n  Amount\n    FX = PropTest_NoSuch\n  End\nEnd\n" };
 	for( const char *block : REFUSED )
 	{
 		writeFile( TEST_INI, block );
@@ -36471,6 +36481,108 @@ TEST(a_mark_on_the_ground_grows_fades_and_swings)
 	CHECK_NEAR( SkinMark_swingLeft( needle, 4.0f ), 0.0f, 0.01f );
 	needle.bounces = TRUE;
 	CHECK( SkinMark_swingLeft( needle, 0.4f ) > 0.0f );
+}
+
+/// A gust leans a tree away when its front gets there, then back and less far, weaker with the distance and not past its reach.
+TEST(a_gust_leans_a_tree_out_and_then_back)
+{
+	TreeGust gust;
+	gust.reach = 400.0f;
+	gust.speed = 200.0f;
+	gust.lean = 0.4f;
+	gust.outwards = 1.0f;
+	gust.inwards = 2.0f;
+	CHECK_EQ( gust.leanAt( 200.0f, 0.9f ), 0.0f );
+	CHECK_NEAR( gust.leanAt( 200.0f, 1.5f ), 0.2f, 0.001f );
+	const Real back = gust.leanAt( 200.0f, 2.5f );
+	CHECK( back < 0.0f && back > -0.2f );
+	CHECK_EQ( gust.leanAt( 200.0f, 4.0f ), 0.0f );
+	CHECK( gust.leanAt( 100.0f, 1.0f ) > gust.leanAt( 300.0f, 2.0f ) && gust.leanAt( 300.0f, 2.0f ) > 0.0f );
+	CHECK_EQ( gust.leanAt( 400.0f, 2.5f ), 0.0f );
+}
+
+/** A second dawn rises, stays and goes; one that begins in another goes on from where that one was.  Its light is the match's own
+	* at a share of nothing, and at the whole of it orange, with the sun as low as it may stand and still where it was round the map. */
+TEST(a_second_dawn_rises_and_lowers_the_sun)
+{
+	SecondDawn dawn;
+	dawn.rise = 1.0f;
+	dawn.stay = 2.0f;
+	dawn.fall = 2.0f;
+	CHECK_EQ( dawn.shareAt( 0.0f, 0.0f ), 0.0f );
+	CHECK_NEAR( dawn.shareAt( 2.0f, 0.0f ), 1.0f, 0.001f );
+	CHECK( dawn.shareAt( 4.0f, 0.0f ) > 0.0f && dawn.shareAt( 4.0f, 0.0f ) < 1.0f );
+	CHECK_NEAR( dawn.shareAt( 5.0f, 0.0f ), 0.0f, 0.001f );
+	CHECK_NEAR( dawn.shareAt( 0.0f, 0.6f ), 0.6f, 0.001f );
+
+	const RGBColor grey = { 0.5f, 0.5f, 0.5f }, black = { 0.0f, 0.0f, 0.0f };
+	const Coord3D noon = { -30.0f, -40.0f, -120.0f };
+	RGBColor ambient = grey, diffuse = grey;
+	Coord3D sun = noon;
+	DayNight_glowLight( 0.0f, TRUE, 1.0f, grey, grey, ambient, diffuse, sun );
+	CHECK( ambient.red == grey.red && diffuse.blue == grey.blue && sun.x == noon.x && sun.y == noon.y && sun.z == noon.z );
+	DayNight_glowLight( 1.0f, TRUE, 1.0f, grey, grey, ambient, diffuse, sun );
+	CHECK( diffuse.red > diffuse.green && diffuse.green > diffuse.blue );
+	const Real across = (Real)sqrt( sun.x * sun.x + sun.y * sun.y );
+	CHECK_NEAR( -sun.z / across, tan( DAYNIGHT_SUN_FLOOR_DEGREES * PI / 180.0f ), 0.001f );
+	CHECK_NEAR( sun.x / across, -0.6f, 0.001f );
+	CHECK_NEAR( sun.y / across, -0.8f, 0.001f );
+	diffuse = black;
+	DayNight_glowLight( 1.0f, TRUE, 0.0f, grey, grey, ambient, diffuse, sun );			// the sun hands over to the moon
+	CHECK( diffuse.red == 0.0f && diffuse.green == 0.0f && diffuse.blue == 0.0f );
+}
+
+/// A photograph fills a wider screen by losing its top and its foot, never by being pulled.
+TEST(a_photograph_is_cropped_to_the_screen)
+{
+	Image *photograph = newInstance( Image );
+	ICoord2D size = { 800, 600 };
+	photograph->setImageSize( &size );
+	const BoardBox whole = boardBox( 0.0f, 0.0f, 1.0f, 1.0f ), wide = SkinScreen_cropped( photograph, whole, boardBox( 0.0f, 0.0f, 1920.0f, 1080.0f ) );
+	CHECK_NEAR( wide.width(), 1.0f, 0.001f );
+	CHECK_NEAR( wide.height(), 0.75f, 0.001f );
+	CHECK_NEAR( wide.middleY(), 0.5f, 0.001f );
+	const BoardBox same = SkinScreen_cropped( photograph, whole, boardBox( 0.0f, 0.0f, 1440.0f, 1080.0f ) );
+	CHECK_NEAR( same.height(), 1.0f, 0.001f );
+	photograph->deleteInstance();
+}
+
+/// The satellite begins high over one picture and ends on the map alone; between them the nearer picture lies in the middle of the wider.
+TEST(a_descent_ends_on_the_map_alone)
+{
+	ImageCollection *savedImages = TheMappedImageCollection;
+	TheMappedImageCollection = NEW ImageCollection;
+	SkinScreenDescent steps[ SKIN_SCREEN_DESCENT_STEPS ];
+	Int height = 0;
+	CHECK( SkinScreen_descent( 0.0f, steps, height ) >= 1 && steps[ 0 ].picture != NULL && steps[ 0 ].reach == 1.0f );
+	Int before = height;
+	for( Real seconds = 0.1f; seconds < SKIN_SCREEN_LANDED; seconds += 0.1f )
+	{
+		const Int count = SkinScreen_descent( seconds, steps, height );
+		CHECK( height <= before );
+		CHECK( count >= 1 && steps[ 0 ].reach == 1.0f && steps[ 0 ].strength == 1.0f );
+		for( Int each = 1; each < count; ++each )
+			CHECK( steps[ each ].reach <= steps[ each - 1 ].reach );
+		before = height;
+	}
+	CHECK_EQ( SkinScreen_descent( SKIN_SCREEN_LANDED, steps, height ), 1 );
+	CHECK( steps[ 0 ].picture == NULL && steps[ 0 ].seen == 1.0f );
+	delete TheMappedImageCollection;
+	TheMappedImageCollection = savedImages;
+}
+
+/// Before the metal gets there the word is only its mould; then it glows, and what was filled first is the first to go dark.
+TEST(poured_metal_glows_and_then_cools)
+{
+	const Real FOOT = 1.0f, TOP = 0.0f, COLD = 30.0f;
+	Real strength = 0.0f;
+	const RGBColor mould = SkinScreen_pouredMetal( TOP, 0.3f, strength );
+	CHECK( strength < 1.0f && mould.red < 0.2f );
+	const RGBColor fresh = SkinScreen_pouredMetal( FOOT, 0.3f, strength );
+	CHECK( strength == 1.0f && fresh.red > 0.9f && fresh.red > fresh.blue );
+	const RGBColor iron = SkinScreen_pouredMetal( FOOT, COLD, strength );
+	CHECK( strength == 1.0f && iron.red < 0.3f );
+	CHECK_NEAR( iron.red, iron.blue, 0.05f );
 }
 
 /* An FX list's Each reaches the nearest units first, and a Linked one goes on from each to the one nearest it; a list with an
@@ -38134,8 +38246,6 @@ TEST(original_generals_briefing_voice_respects_empty_muted_and_cancelled_loads)
 	playback.reset(); playback.update(audio, voice, 0, TRUE);
 	CHECK_EQ(audio.plays, 1);
 }
-
-#include "GameLogic/DayNightCycle.h"
 
 TEST(day_night_cycle_runs_on_game_seconds_at_every_speed)
 {

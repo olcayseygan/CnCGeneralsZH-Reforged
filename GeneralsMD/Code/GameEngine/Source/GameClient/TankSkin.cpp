@@ -77,11 +77,13 @@ namespace
 		std::vector<TankSkinCover> covers;
 		std::vector<TankSkinMark> marks;
 		std::vector<LateWreck> wrecks;
+		TankSkinShadow shadow;
+		Int screen;												///< SkinScreenLook
 		Int fall;													///< TankSkinFall
 		TankSkinBeam beam;
 
 		Bool changesSomething() const { return !( sheets.empty() && modelSwaps.empty() && glows.empty() && particles.empty() && trails.empty() && !dressesEffects() ); }
-		Bool dressesEffects() const { return dressesBeams() || fall != TANK_SKIN_FALLS_PLAINLY || !( effectLists.empty() && burns.empty() && lamps.empty() && covers.empty() && marks.empty() && wrecks.empty() ); }
+		Bool dressesEffects() const { return dressesBeams() || fall != TANK_SKIN_FALLS_PLAINLY || screen != SKIN_SCREEN_PLAIN || !( effectLists.empty() && burns.empty() && lamps.empty() && covers.empty() && marks.empty() && wrecks.empty() && shadow.picture.isEmpty() ); }
 		Bool dressesBeams() const { return beam.strands > 0 || beam.width != 1.0f || beam.light != 1.0f || beam.flicker != 0.0f || beam.end.isNotEmpty()
 			|| !beam.beats.empty() || beam.core.strength > 0.0f || beam.round.strength > 0.0f; }
 		/// an effect all of the player's units and buildings have, for it names none of them
@@ -382,6 +384,15 @@ namespace
 		( (std::vector<LateWreck> *)store )->push_back( wreck );
 	}
 
+	/// Shadow = <picture> <length> <width>
+	void parseShadow( INI *ini, void * /*instance*/, void *store, const void * /*userData*/ )
+	{
+		TankSkinShadow &shadow = *(TankSkinShadow *)store;
+		shadow.picture = ini->getNextToken();
+		shadow.length = INI::scanReal( ini->getNextToken() );
+		shadow.width = INI::scanReal( ini->getNextToken() );
+	}
+
 	/// Beam = <width> <light> <flicker>: shares of the beam's own, 1 1 0 as it is
 	void parseBeam( INI *ini, void *instance, void * /*store*/, const void * /*userData*/ )
 	{
@@ -474,6 +485,8 @@ namespace
 		{ "Cover",		parseCover,													NULL, offsetof( SkinDef, covers ) },
 		{ "Mark",			parseMark,													NULL, offsetof( SkinDef, marks ) },
 		{ "Wreck",		parseWreck,													NULL, offsetof( SkinDef, wrecks ) },
+		{ "Shadow",		parseShadow,												NULL, offsetof( SkinDef, shadow ) },
+		{ "Screen",		INI::parseIndexList,								THE_SKIN_SCREEN_NAMES, offsetof( SkinDef, screen ) },
 		{ "Fall",			INI::parseIndexList,								FALL_NAMES, offsetof( SkinDef, fall ) },
 		{ "Beam",			parseBeam,													NULL, 0 },
 		{ "BeamEnd",	parseBeamEnd,												NULL, 0 },
@@ -525,6 +538,7 @@ void INI::parseSkinDefinition( INI *ini )
 	skin.passLevel = 0;
 	skin.rarity = TANK_SKIN_COMMON;
 	skin.tint = skin.core = NO_TINT;
+	skin.screen = SKIN_SCREEN_PLAIN;
 	skin.fall = TANK_SKIN_FALLS_PLAINLY;
 	skin.beam = AS_IT_IS;
 	ini->initFromINI( &skin, theSkinFieldParse );
@@ -540,13 +554,18 @@ void INI::parseSkinDefinition( INI *ini )
 	}
 	if( skin.dressesEffects() && ( !isEffect || ( skin.burnsOrGlows() && skin.models.empty() && !skin.weapons.empty() ) ) )
 	{
-		DEBUG_LOG(( "Skin %d: only an Effect skin has an FX, a Burn, a Lamp, a Cover, a Mark, a Fall or a Beam, and a Burn or a Lamp of a skin with a Weapon needs the Models it is on\n", id ));
+		DEBUG_LOG(( "Skin %d: only an Effect skin has an FX, a Burn, a Lamp, a Cover, a Mark, a Shadow, a Screen, a Fall or a Beam, and a Burn or a Lamp of a skin with a Weapon needs the Models it is on\n", id ));
 		throw INI_INVALID_DATA;
 	}
 	const Bool goesByObject = !( skin.covers.empty() && skin.wrecks.empty() ) || skin.fall != TANK_SKIN_FALLS_PLAINLY;
 	if( goesByObject && !skin.models.empty() && skin.weapons.empty() )
 	{
 		DEBUG_LOG(( "Skin %d: a Cover, a Wreck or a Fall goes by the objects the Weapon line names, not by the Models\n", id ));
+		throw INI_INVALID_DATA;
+	}
+	if( skin.shadow.picture.isNotEmpty() && skin.models.empty() )
+	{
+		DEBUG_LOG(( "Skin %d: a Shadow goes by the Models that cast it\n", id ));
 		throw INI_INVALID_DATA;
 	}
 	if( !skin.marks.empty() && !skin.dressesAll() )
@@ -780,6 +799,13 @@ const std::vector<TankSkinGlow> &TankSkin_lamps( Int id )
 	return skin ? skin->lamps : NONE;
 }
 
+const TankSkinShadow &TankSkin_shadow( Int id )
+{
+	static const TankSkinShadow NONE = { AsciiString::TheEmptyString, 0.0f, 0.0f };
+	const SkinDef *skin = findSkin( id );
+	return skin ? skin->shadow : NONE;
+}
+
 const TankSkinCover *TankSkin_coverOn( SkinLoadout loadout, const AsciiString &name, Bool isBuilding, const ModelConditionFlags &conditions,
 	Real height, const UpgradeMaskType &completed, UnsignedInt doing )
 {
@@ -807,6 +833,14 @@ void TankSkin_marksAt( SkinLoadout loadout, TankSkinMarkPlace place, std::vector
 		for( size_t j = 0; ( loadout & bit( theSkins[i].id ) ) != 0 && j < theSkins[i].marks.size(); ++j )
 			if( theSkins[i].marks[j].place == place )
 				marks.push_back( &theSkins[i].marks[j] );
+}
+
+Bool TankSkin_wearsScreen( SkinLoadout loadout, SkinScreenLook look )
+{
+	for( size_t i = 0; loadout != 0 && i < theSkins.size(); ++i )
+		if( theSkins[i].screen == look && ( loadout & bit( theSkins[i].id ) ) != 0 )
+			return TRUE;
+	return FALSE;
 }
 
 Bool TankSkin_holdsBack( SkinLoadout loadout, const AsciiString &name, const AsciiString &wreck, Real &seconds )

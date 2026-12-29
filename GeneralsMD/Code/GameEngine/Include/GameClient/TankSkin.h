@@ -19,6 +19,7 @@
 #include "Common/Upgrade.h"
 #include "GameClient/Color.h"
 #include "GameClient/SkinMark.h"
+#include "GameClient/SkinScreen.h"
 
 class Object;
 
@@ -230,6 +231,18 @@ struct TankSkinMark
 };
 /// the marks this loadout has at that place
 void TankSkin_marksAt( SkinLoadout loadout, TankSkinMarkPlace place, std::vector<const TankSkinMark *> &marks );
+
+/// a picture on the ground in the place of the unit's own shadow (Shadow), there where the sun puts one and headed as it is
+struct TankSkinShadow
+{
+	AsciiString picture;								///< white where the ground stays as it is, without its ending
+	Real length, width;									///< world units, along the unit and across it
+};
+/// skin `id`'s shadow, one without a picture for none
+const TankSkinShadow &TankSkin_shadow( Int id );
+
+/// that loadout dresses that part of a screen (Screen, by THE_SKIN_SCREEN_NAMES)
+Bool TankSkin_wearsScreen( SkinLoadout loadout, SkinScreenLook look );
 
 /// this loadout keeps that wreck (an object, or a thrown piece's model) of a dying one out of sight that many game seconds, 0 for good (Wreck)
 Bool TankSkin_holdsBack( SkinLoadout loadout, const AsciiString &name, const AsciiString &wreck, Real &seconds );

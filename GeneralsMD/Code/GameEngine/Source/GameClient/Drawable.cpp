@@ -6685,6 +6685,15 @@ void Drawable::drawVeterancy( const IRegion2D *healthBarRegion )
 	Real vetBoxWidth  = image->getImageWidth()*objScale;
 	Real vetBoxHeight = image->getImageHeight()*objScale;
 
+	const Bool isBurning = level == LEVEL_HEROIC && TankSkin_wearsScreen( TankSkin_ofPlayer( TankSkin_seenPlayerIndex( obj ) ), SKIN_SCREEN_BURNING_STAR );
+	const auto drawStar = [ & ]( Int left, Int top, Int right, Int bottom )
+	{
+		const IRegion2D star = { { left, top }, { right, bottom } };
+		if( isBurning )
+			SkinScreen_drawStarFire( star, SkinScreen_clock(), obj->getID() );
+		TheDisplay->drawImage( image, left, top, right, bottom );
+	};
+
 	//
 	// With a bar, the chevrons stand just past its right end, centred on it. EA hung them from the
 	// bar's middle over its right end, which sat on the old ammo strip: an amber chevron on the
@@ -6727,7 +6736,7 @@ void Drawable::drawVeterancy( const IRegion2D *healthBarRegion )
 			if( m_iconInfo && m_iconInfo->m_icon[ ICON_DISABLED ] )
 				y -= m_iconInfo->m_icon[ ICON_DISABLED ]->getCurrentFrameHeight();
 		}
-		TheDisplay->drawImage( image, x, y, x + w, y + h );
+		drawStar( x, y, x + w, y + h );
 		return;
 	}
 
@@ -6749,7 +6758,7 @@ void Drawable::drawVeterancy( const IRegion2D *healthBarRegion )
 	screenCenter.x += healthBoxWidth * scale * 0.5f;
 
 	// draw the image
-	TheDisplay->drawImage(image, screenCenter.x + 1, screenCenter.y + 1, screenCenter.x + 1 + vetBoxWidth, screenCenter.y + 1 + vetBoxHeight);
+	drawStar( screenCenter.x + 1, screenCenter.y + 1, screenCenter.x + 1 + vetBoxWidth, screenCenter.y + 1 + vetBoxHeight );
 
 }  // end drawVeterancy
 

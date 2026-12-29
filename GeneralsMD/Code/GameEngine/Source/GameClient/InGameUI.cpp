@@ -113,6 +113,7 @@
 #include "GameClient/SelectionXlat.h"
 #include "GameClient/Shadow.h"
 #include "GameClient/SkinMark.h"
+#include "GameClient/SkinScreen.h"
 #include "GameClient/SkinProp.h"
 #include "GameClient/TankSkin.h"
 #include "GameClient/GlobalLanguage.h"
@@ -9375,6 +9376,7 @@ void InGameUI::postDraw( void )
 {
 	// drawHudOverlay is NOT called here - it goes on top of everything, see W3DInGameUI::draw
 	m_hudCellDrawnPass = m_hudCellPass;
+	SkinScreen_drawStamps();
 	drawCutsceneSkipHint();
 	drawIncomeReadout();
 	drawRadarAlarmPointers();

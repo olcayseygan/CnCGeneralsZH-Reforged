@@ -196,6 +196,11 @@ public:
 	virtual void drawImageTriangles( const Image *image, const std::vector< ImageCorner > &corners,
 																	 DrawImageMode mode = DRAW_IMAGE_ALPHA ) { }
 
+	/** make a texture of that name (without an ending) while the game runs, unless it is there: the text again and again
+		* round a ring, white on nothing.  The next map may drop it, so it is asked for at every use.  A display without it
+		* makes none. */
+	virtual void makeTextRing( const AsciiString &texture, const UnicodeString &text ) { }
+
 	/** The menu backdrop: what stands behind a menu's glass, blurred (UI-STYLE's radius 14 at 1080),
 		* drawn into the box from (startX, startY) to (endX, endY).  A display that can (Direct3D 11,
 		* while the interface goes to the screen over a finished world) draws it and returns TRUE; the

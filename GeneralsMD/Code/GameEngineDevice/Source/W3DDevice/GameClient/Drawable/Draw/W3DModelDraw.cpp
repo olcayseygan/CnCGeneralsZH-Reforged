@@ -99,6 +99,7 @@
 #include "WW3D2/ffshader.h"
 #include "WW3D2/skinshader.h"
 #include "Common/BitFlagsIO.h"
+#include "stringex.h"
 
 #include <algorithm>
 #include <cctype>
@@ -2313,6 +2314,26 @@ Shadow *W3DModelDraw::createModelShadow(const ThingTemplate *tmplate, RenderObjC
 	return shadow;
 }
 
+Shadow *W3DModelDraw::createOwnShadow(Drawable *draw)
+{
+	const TankSkinShadow& worn = TankSkin_shadow(m_effectSkin);
+	if (m_renderObject && TheW3DShadowManager && worn.picture.isNotEmpty())
+	{
+		Shadow::ShadowTypeInfo shadowInfo;
+		strlcpy(shadowInfo.m_ShadowName, worn.picture.str(), ARRAY_SIZE(shadowInfo.m_ShadowName));
+		shadowInfo.allowUpdates			= FALSE;
+		shadowInfo.allowWorldAlign	= TRUE;
+		shadowInfo.m_type						= SHADOW_DECAL;
+		shadowInfo.m_sizeX					= worn.length;
+		shadowInfo.m_sizeY					= worn.width;
+		shadowInfo.m_offsetX				= 0.0f;
+		shadowInfo.m_offsetY				= 0.0f;
+		if (Shadow *shadow = TheW3DShadowManager->addShadow(m_renderObject, &shadowInfo, draw))
+			return shadow;
+	}
+	return createModelShadow(getDrawable()->getTemplate(), m_renderObject, draw);
+}
+
 /** Create shadow resources if not already present. This is used to dynamically enable/disable shadows by the options screen*/
 void W3DModelDraw::allocateShadows(void)
 {
@@ -2320,7 +2341,7 @@ void W3DModelDraw::allocateShadows(void)
 	//A tree the buffer casts for us wants no decal of its own under it.
 	if (!registerModelShadow() && m_shadow == NULL)
 	{
-		m_shadow = createModelShadow(getDrawable()->getTemplate(), m_renderObject);
+		m_shadow = createOwnShadow(NULL);
 		if (m_shadow)
 		{	m_shadow->enableShadowInvisible(isShadowHiddenByShroud());
 			if (m_renderObject->Is_Hidden() || !m_shadowEnabled)
@@ -4958,7 +4979,7 @@ void W3DModelDraw::setModelState(const ModelConditionInfo* newState)
 		//a tree the buffer casts for us wants no decal of its own under it
 		if (!registerModelShadow())
 		{
-			m_shadow = createModelShadow(tmplate, m_renderObject, draw);
+			m_shadow = createOwnShadow(draw);
 			if (m_shadow)
 			{	m_shadow->enableShadowInvisible(isShadowHiddenByShroud());
 				m_shadow->enableShadowRender(m_shadowEnabled);

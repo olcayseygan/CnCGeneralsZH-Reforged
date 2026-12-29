@@ -95,6 +95,7 @@
 #include "GameClient/PhotoMode.h"
 #include "GameClient/PlaceEventTranslator.h"
 #include "GameClient/RayEffect.h"
+#include "GameClient/SecondDawn.h"
 #include "GameClient/SelectionXlat.h"
 #include "GameClient/Shell.h"
 #include "GameClient/Snow.h"
@@ -1422,6 +1423,7 @@ void GameClient::update( void )
 	CaptureLook_update();
 	SkinCover_update();
 	FXList::playDue();
+	SecondDawn_update();
 
 	// update all particle systems
 	if( !freezeTime )

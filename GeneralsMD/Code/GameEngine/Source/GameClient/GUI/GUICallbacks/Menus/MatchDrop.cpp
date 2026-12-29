@@ -39,6 +39,7 @@
 #include "GameClient/OnlinePass.h"
 #include "GameClient/OnlineProfilePage.h"
 #include "GameClient/ScreenFilm.h"
+#include "GameClient/TankSkin.h"
 #include "GameClient/UIStyle.h"
 #include "GameClient/UnitCustomize.h"
 #include "Lib/Clock.h"
@@ -344,12 +345,18 @@ static void drawCard( const MatchDropMoment &now )
 	const Real down = TheDisplay->getHeight() / 2.0f - now.up * FILM_UNIT * pixel;
 	const IRegion2D card = around( across, down, wide, CARD_TALL * pixel * now.size );
 	const Color color = TankSkin_rarityColor( s_skin.grade );
+	const SkinLoadout worn = TankSkin_localLoadout();
 	homeFill( card, GROUND );
 	if (facing > 0.0f)
 		drawCardFace( card, now.size, now.words );
 	else
 		drawFrame( card, BACK_INSET * fabsf( facing ), BACK_THICK, color );
-	drawCardFrame( card, color );
+	if (TankSkin_wearsScreen( worn, SKIN_SCREEN_BURNT_FRAME ))
+		SkinScreen_drawBurntFrame( card, whole, s_seconds );
+	else if (TankSkin_wearsScreen( worn, SKIN_SCREEN_CIRCUIT_FRAME ))
+		SkinScreen_drawCircuitFrame( card, whole, s_seconds, color );
+	else
+		drawCardFrame( card, color );
 	homeFill( card, faded( UIStyle::INK, now.flash ) );
 }
 
@@ -422,6 +429,8 @@ static void drawDrop( GameWindow *pane, WinInstanceData * )
 	board.zero = homeRect( 0, 0, 0, 0 );
 	s_film.draw();
 	const MatchDropMoment now = MatchDrop_at( s_skin.grade, s_seconds );
+	if (!s_isArriving && TankSkin_wearsScreen( TankSkin_localLoadout(), SKIN_SCREEN_CRATE_LIGHT ))
+		SkinScreen_drawCrateLight( s_seconds, MatchDrop_burst( s_skin.grade ) );
 	if (s_isArriving || now.isClimbing)
 		homeCell( pane, board.sight, pressSkip );
 	if (!s_isArriving && now.isClimbing)

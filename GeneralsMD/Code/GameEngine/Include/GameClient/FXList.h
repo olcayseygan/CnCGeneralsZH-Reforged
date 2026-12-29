@@ -68,6 +68,7 @@ struct FXObjectView
 	/// the object answers clear for every player: always visible, or out of the partition (garrisoned)
 	Bool						alwaysClear;
 	Bool						onFoot;								///< a soldier, not a vehicle or a building
+	Int							amount;								///< what the moment counts, 0 for one that counts nothing
 	/// for the bones an FX reads; a drawable the tick destroyed is deleted only after the tick's FX ran
 	const Drawable	*drawable;
 
@@ -186,7 +187,7 @@ namespace SkinMoment
 	inline constexpr const char *const MINE_LAID = "MomentMineLaid";				///< the skin of the building or the plane that lays it, on the mine
 	inline constexpr const char *const SENT_FOR = "MomentSentFor";				///< a drop zone's plane sets out for it
 	inline constexpr const char *const BOUNTY = "MomentBounty";						///< the killer's skin, on the one he was paid for
-	inline constexpr const char *const STOLEN = "MomentStolen";						///< money was taken out of a building, played on the building
+	inline constexpr const char *const STOLEN = "MomentStolen";						///< money was taken out of a building, played on the building; by a power that steals, the skin names the power
 	inline constexpr const char *const SABOTAGED = "MomentSabotaged";			///< the saboteur's, on the building
 	inline constexpr const char *const HIJACKED = "MomentHijacked";				///< the hijacker's, on the vehicle
 	inline constexpr const char *const PILOT_KILLED = "MomentPilotKilled";	///< the sniper's, on the vehicle
@@ -273,6 +274,9 @@ public:
 		* on ground he is only about to uncover with it, and the list gets where he used it from as the secondary (AlongShot);
 		* everybody else sees it where he can see the ground. */
 	static void doPower(const AsciiString& power, const Object* user, const Coord3D* at);
+
+	/// What a power took out of a building, counted in dollars, with the thief's skin.
+	static void doStolen(const AsciiString& power, const Object* thief, const Object* victim, Int amount);
 
 	/** One of SkinMoment's ORDERs, on this screen only: facing `heading`, on a target of that radius, 0 for ground.
 		* FALSE when the local player's skins have nothing for it. */

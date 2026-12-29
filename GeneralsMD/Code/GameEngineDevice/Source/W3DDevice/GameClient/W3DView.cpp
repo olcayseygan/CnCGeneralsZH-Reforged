@@ -58,6 +58,7 @@
 #include "GameClient/Color.h"
 #include "GameClient/CameraBoundary.h"
 #include "GameClient/CampaignManager.h"
+#include "GameClient/SecondDawn.h"
 #include "Common/OptionsCatalog.h"
 #include "GameClient/ControlBar.h"
 #include "GameClient/Display.h"
@@ -3208,6 +3209,8 @@ void W3DView::draw( void )
 #endif
 	updateScreenDistortions();
 	RenderPost::FinishScene();
+	if( this == TheTacticalView )
+		SecondDawn_draw();
 #ifdef DEBUG_LOGGING
 	tPostChainEnd = Clock_Ticks();
 	ThePostChainMS = viewElapsedMS( tPostChainStart, tPostChainEnd );

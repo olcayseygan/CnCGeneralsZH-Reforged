@@ -131,6 +131,7 @@ public:
 																Real innerRadius, Real outerRadius, Real fromRadians, Real sweepRadians, Color color = 0xFFFFFFFF );
 
 	virtual void drawImageTriangles( const Image *image, const std::vector< ImageCorner > &corners, DrawImageMode mode = DRAW_IMAGE_ALPHA );
+	virtual void makeTextRing( const AsciiString &texture, const UnicodeString &text );
 	virtual void drawImageRibbon( const Image *image, const std::vector< RibbonRung > &rungs, Real halfWidth, Bool mirrored,
 																Color color = 0xFFFFFFFF, DrawImageMode mode = DRAW_IMAGE_ALPHA );
 

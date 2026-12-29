@@ -9711,7 +9711,7 @@ OPTIONTIP:FeedFired
 END
 
 OPTIONTIP:FeedPower
-"The feed at the top left says when an ally uses a general's power."
+"While you watch a match, the feed at the top left says when a player uses a general's power."
 END
 
 OPTIONTIP:FeedRank

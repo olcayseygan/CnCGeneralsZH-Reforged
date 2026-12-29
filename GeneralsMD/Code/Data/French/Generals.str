@@ -26242,7 +26242,7 @@ OPTIONTIP:FeedFired
 END
 
 OPTIONTIP:FeedPower
-"Le fil en haut à gauche signale qu'un allié utilise un pouvoir du général."
+"Quand vous regardez une partie, le fil en haut à gauche signale qu'un joueur utilise un pouvoir du général."
 END
 
 OPTIONTIP:FeedRank

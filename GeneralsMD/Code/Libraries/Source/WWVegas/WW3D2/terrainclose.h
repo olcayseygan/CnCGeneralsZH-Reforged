@@ -37,7 +37,10 @@
 // where two tiles meet; its rise bends the light, its roughness gives the glint.
 // A road keeps its own picture, lines and cracks and edges where they are painted, and takes
 // TERRAIN_CLOSE_ROAD of the grain over it; which ground it takes is NormalLightDirection[3].z.  A
-// cliff's ledges take the grain of the lid's class or the rock's the same way.
+// cliff's ledges take the grain of the lid's class or the rock's the same way.  A road fades in by the
+// HD tile's TERRAIN_CLOSE_TILE_TEXELS a unit, not its own texture's, which the detail option shrinks.
+// The ground's number changes from calm texel to calm texel where snow lies in patches, so it is read up
+// to TERRAIN_CLOSE_STRAY / 2 texels aside, under the border's one, and the patch's edge comes out ragged.
 #define TERRAIN_CLOSE_UNITS "36.0"
 #define TERRAIN_CLOSE_UNITS_ASPHALT "22.0"
 #define TERRAIN_CLOSE_ASPHALT "6"
@@ -46,6 +49,9 @@
 #define TERRAIN_CLOSE_FULL "2.4"
 #define TERRAIN_CLOSE_DEPTH "0.35"
 #define TERRAIN_CLOSE_ROAD "0.65"
+#define TERRAIN_CLOSE_TILE_TEXELS "6.4"
+#define TERRAIN_CLOSE_RAGGED "3.7"
+#define TERRAIN_CLOSE_STRAY "1.9"
 #define TERRAIN_CLOSE_FUNCTIONS \
 	"Texture2D TerrainCalm : register(t9);\n" \
 	"Texture2DArray TerrainCloseColour : register(t14);\n" \
@@ -59,12 +65,18 @@
 	"    return smoothstep(" TERRAIN_CLOSE_FROM ", " TERRAIN_CLOSE_FULL ", 1.0 / max(texels, 1e-6));\n" \
 	"}\n" \
 	"\n" \
-	"int terrain_close_ground(float2 uv)\n" \
+	"int terrain_close_ground(float2 uv, float2 stray)\n" \
 	"{\n" \
 	"    uint width, height;\n" \
 	"    TerrainCalm.GetDimensions(width, height);\n" \
 	"    if (width == 0) return -1;\n" \
-	"    return (int)(TerrainCalm.Load(int3(int2(uv * float2(width, height)), 0)).a * 255.0 + 0.5) - 1;\n" \
+	"    return (int)(TerrainCalm.Load(int3(int2(uv * float2(width, height) + stray), 0)).a * 255.0 + 0.5) - 1;\n" \
+	"}\n" \
+	"\n" \
+	"float2 terrain_close_stray(float2 world)\n" \
+	"{\n" \
+	"    float2 at = world * " TERRAIN_CLOSE_RAGGED ";\n" \
+	"    return (float2(terrain_value_noise(at), terrain_value_noise(at.yx + 31.0)) - 0.5) * " TERRAIN_CLOSE_STRAY ";\n" \
 	"}\n" \
 	"\n" \
 	"float2 terrain_close_turn(float2 at)\n" \
@@ -115,7 +127,7 @@
 	"    float weight = terrain_close_weight(float2(width, height), along);\n" \
 	"    float2 slope = float2(0.0, 0.0);\n" \
 	"    [branch] if (weight > 0.0) {\n" \
-	"        int ground = terrain_close_ground(uv);\n" \
+	"        int ground = terrain_close_ground(uv, terrain_close_stray(world.xy));\n" \
 	"        [branch] if (ground >= 0) {\n" \
 	"            float3 surface;\n" \
 	"            float4 grain = terrain_close_grain(ground, world.xy, terrain_close_lean(eye), across, down, surface);\n" \
@@ -138,16 +150,13 @@
 	"static float3 terrain_close_tint;\n" \
 	"static float terrain_close_rough;\n" \
 	"\n" \
-	"void terrain_close_road_prepare(float4 position, float2 uv)\n" \
+	"void terrain_close_road_prepare(float4 position)\n" \
 	"{\n" \
 	"    float3 world;\n" \
 	"    float3 eye = terrain_eye(position, world);\n" \
 	"    float2 across = ddx(world.xy);\n" \
 	"    float2 down = ddy(world.xy);\n" \
-	"    float4 along = float4(ddx(uv), ddy(uv));\n" \
-	"    uint width, height;\n" \
-	"    Texture0.GetDimensions(width, height);\n" \
-	"    float weight = terrain_close_weight(float2(width, height), along);\n" \
+	"    float weight = terrain_close_weight(float2(" TERRAIN_CLOSE_TILE_TEXELS ", " TERRAIN_CLOSE_TILE_TEXELS "), float4(across, down));\n" \
 	"    terrain_close_tint = float3(1.0, 1.0, 1.0);\n" \
 	"    terrain_close_slope = float2(0.0, 0.0);\n" \
 	"    terrain_close_rough = 1.0;\n" \

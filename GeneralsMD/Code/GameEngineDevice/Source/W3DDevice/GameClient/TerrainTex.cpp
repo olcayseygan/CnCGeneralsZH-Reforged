@@ -456,8 +456,7 @@ Bool TerrainTextureClass::buildRelief(WorldHeightMap *htMap, std::vector<Unsigne
 		return false;
 	}
 	std::vector<TerrainRelief::Region> regions;
-	std::vector<TerrainClose::Ground> closeGrounds;
-	std::vector<Real> closeKept;
+	std::vector<TerrainClose::Look> closeLooks;
 	for (Int texClass = 0; texClass < htMap->m_numTextureClasses; texClass++) {
 		const ICoord2D origin = htMap->m_textureClasses[texClass].positionInTexture;
 		if (origin.x <= 0) continue;
@@ -467,8 +466,7 @@ Bool TerrainTextureClass::buildRelief(WorldHeightMap *htMap, std::vector<Unsigne
 		region.size = htMap->m_textureClasses[texClass].width * TILE_PIXEL_EXTENT;
 		region.ground = TerrainRelief::groundOf(htMap->m_textureClasses[texClass].name.str());
 		regions.push_back(region);
-		closeGrounds.push_back(TerrainClose::groundOf(htMap->m_textureClasses[texClass].name.str()));
-		closeKept.push_back(TerrainClose::keptOf(htMap->m_textureClasses[texClass].name.str()));
+		closeLooks.push_back(TerrainClose::lookOf(htMap->m_textureClasses[texClass].name.str()));
 	}
 	const std::vector<UnsignedByte> texels = loadGroundScans();
 	TerrainRelief::Scans scans;
@@ -478,7 +476,7 @@ Bool TerrainTextureClass::buildRelief(WorldHeightMap *htMap, std::vector<Unsigne
 		(int)surface_desc.Height, locked_rect.Pitch, fullColour != FALSE, regions, scans, relief);
 	if (calm != NULL)
 		TerrainClose::build((const unsigned char *)locked_rect.pBits, (int)surface_desc.Width,
-			(int)surface_desc.Height, locked_rect.Pitch, fullColour != FALSE, regions, closeGrounds, closeKept, *calm);
+			(int)surface_desc.Height, locked_rect.Pitch, fullColour != FALSE, regions, closeLooks, *calm);
 	surface_level->UnlockRect();
 	surface_level->Release();
 	width = (Int)surface_desc.Width;

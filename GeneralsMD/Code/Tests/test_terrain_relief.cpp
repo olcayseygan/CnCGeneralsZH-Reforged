@@ -81,11 +81,28 @@ TEST(terrain_close_names_say_which_drawn_ground)
 
 TEST(terrain_close_keeps_the_snow_lying_in_patches)
 {
-	CHECK_EQ(TerrainClose::keptOf("GrassLargeType1Snow"), TerrainClose::KEPT_SNOW_PATCHES);
-	CHECK_EQ(TerrainClose::keptOf("DirtMediumType15Snow"), TerrainClose::KEPT_SNOW_PATCHES);
-	CHECK_EQ(TerrainClose::keptOf("SnowLargeType1"), TerrainClose::KEPT[TerrainClose::CLOSE_SNOW]);
-	CHECK_EQ(TerrainClose::keptOf("GrassMediumType8"), TerrainClose::KEPT[TerrainClose::CLOSE_GRASS]);
-	CHECK_EQ(TerrainClose::keptOf("CobblestoneType1"), 0.0f);
+	CHECK_EQ(TerrainClose::lookOf("DirtMediumType15Snow").ground, TerrainClose::CLOSE_DIRT);
+	CHECK_EQ(TerrainClose::lookOf("SnowLargeType1").kept, TerrainClose::KEPT[TerrainClose::CLOSE_SNOW]);
+	CHECK_EQ(TerrainClose::lookOf("GrassMediumType8").white, TerrainClose::CLOSE_GRASS);
+	CHECK_EQ(TerrainClose::lookOf("CliffMediumType15snow").white, TerrainClose::CLOSE_ROCK);
+	CHECK_EQ(TerrainClose::lookOf("CobblestoneType1").white, TerrainClose::CLOSE_NONE);
+
+	std::vector<unsigned char> atlas = greyAtlas(60);
+	for (int y = 0; y < N; ++y)
+		for (int x = 0; x < N / 2; ++x)
+			setTexel(atlas, X0 + x, Y0 + y, 230);
+	std::vector<Region> regions(1);
+	regions[0].x = X0;
+	regions[0].y = Y0;
+	regions[0].size = N;
+	std::vector<unsigned char> calm;
+	TerrainClose::build(atlas.data(), W, H, W * 4, true, regions, { TerrainClose::lookOf("GrassLargeType1Snow") }, calm);
+	const int calmWidth = W / TerrainClose::CALM_STEP;
+	const int row = (Y0 + N / 2) / TerrainClose::CALM_STEP;
+	const unsigned char *snow = &calm[((size_t)row * calmWidth + (X0 + N / 4) / TerrainClose::CALM_STEP) * 4];
+	const unsigned char *grass = &calm[((size_t)row * calmWidth + (X0 + N * 3 / 4) / TerrainClose::CALM_STEP) * 4];
+	CHECK_EQ(snow[3], TerrainClose::CLOSE_SNOW + 1);
+	CHECK_EQ(grass[3], TerrainClose::CLOSE_GRASS + 1);
 }
 
 // Pebbles of white on grey sand: gone from the calm atlas, the mean kept, the ground's number in alpha
@@ -104,7 +121,7 @@ TEST(terrain_close_calm_atlas_drops_the_marks_and_keeps_the_mean)
 	regions[0].y = Y0;
 	regions[0].size = N;
 	std::vector<unsigned char> calm;
-	TerrainClose::build(atlas.data(), W, H, W * 4, true, regions, { TerrainClose::CLOSE_SAND }, { 0.0f }, calm);
+	TerrainClose::build(atlas.data(), W, H, W * 4, true, regions, { TerrainClose::lookOf("SandLargeType2") }, calm);
 	const int calmWidth = W / TerrainClose::CALM_STEP;
 	CHECK_EQ(calm.size(), (size_t)calmWidth * (H / TerrainClose::CALM_STEP) * 4);
 	for (int y = 0; y <= N / TerrainClose::CALM_STEP + 1; ++y)

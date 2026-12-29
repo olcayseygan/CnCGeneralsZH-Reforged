@@ -1146,7 +1146,7 @@ const unsigned NORMAL_MAPPED_LIGHTS = 4;
 	"        uint4 origins = lid ? ledge_lids : ledge_rocks;\n" \
 	"        uint origin = nearest.x > 0.0 ? origins.x : nearest.y > 0.0 ? origins.y : nearest.z > 0.0 ? origins.z : origins.w;\n" \
 	"        int ground = origin == 0u ? -1\n" \
-	"            : terrain_close_ground((float2(origin & 0xffffu, origin >> 16) + 0.5) / ledge_atlas);\n" \
+	"            : terrain_close_ground((float2(origin & 0xffffu, origin >> 16) + 0.5) / ledge_atlas, float2(0.0, 0.0));\n" \
 	"        [branch] if (ground >= 0) {\n" \
 	"            float3 facing = abs(ledge_normal);\n" \
 	"            float3 at = ledge_world;\n" \
@@ -1191,7 +1191,7 @@ const unsigned NORMAL_MAPPED_LIGHTS = 4;
 	"    normal = terrain_close_bend(normal, 1.0);\n" \
 	TERRAIN_RELIGHT_LIGHT
 #define TERRAIN_RELIEF_ROAD_APPLY \
-	"    terrain_close_road_prepare(input.Position, input.TexCoord0);\n" \
+	"    terrain_close_road_prepare(input.Position);\n" \
 	TERRAIN_RELIGHT_APPLY
 // The two layer ground: both tiles and their relief where the ray lands, the height blend, the light
 // from the blended slope.  The opening then blends the two tiles by relief_weight in place of the

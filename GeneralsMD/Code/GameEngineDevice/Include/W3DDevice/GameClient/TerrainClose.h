@@ -62,6 +62,7 @@ const int MEDIAN_SIDE = 2 * MEDIAN_RADIUS + 1;
 const int CHANNELS = 3;
 const float KEPT[CLOSE_COUNT] = { 0.0f, 0.3f, 0.0f, 0.85f, 0.15f, 0.0f, 0.0f, 0.0f };
 const float KEPT_SNOW_PATCHES = 0.85f;
+const int SNOW_BLUE = 170;					// the blue of a calm texel that is snow in a patched class
 
 // Bytes of one level of one sheet, all its grounds.
 inline size_t levelBytes(int level)
@@ -100,16 +101,36 @@ inline Ground groundOf(const char *name)
 	}
 }
 
-// How much of its own soft picture a class keeps.  Snow lying in patches on another ground is the picture.
-inline float keptOf(const char *name)
+// What a texture class takes: its ground, the ground of its white texels, and how much of its own soft
+// picture it keeps.  Snow lying in patches on another ground keeps its patches and is snow in them.
+struct Look
+{
+	Ground ground;
+	Ground white;
+	float kept;
+};
+
+inline Look lookOf(const char *name)
 {
 	using FoliagePlacement::nameHas;
-	const Ground ground = groundOf(name);
-	if (ground == CLOSE_NONE)
-		return 0.0f;
-	const bool isPatched = nameHas(name, "snow") && (nameHas(name, "grass") || nameHas(name, "dirt")
-		|| nameHas(name, "sand") || nameHas(name, "rock") || nameHas(name, "concrete"));
-	return isPatched ? KEPT_SNOW_PATCHES : KEPT[ground];
+	Look look = { groundOf(name), CLOSE_NONE, 0.0f };
+	look.white = look.ground;
+	if (look.ground == CLOSE_NONE)
+		return look;
+	look.kept = KEPT[look.ground];
+	if (!nameHas(name, "snow") || nameHas(name, "cliff"))
+		return look;
+	if (nameHas(name, "dirt"))
+		look.ground = CLOSE_DIRT;
+	else if (nameHas(name, "sand"))
+		look.ground = CLOSE_SAND;
+	else if (nameHas(name, "rock"))
+		look.ground = CLOSE_ROCK;
+	if (look.ground != CLOSE_SNOW) {
+		look.white = CLOSE_SNOW;
+		look.kept = KEPT_SNOW_PATCHES;
+	}
+	return look;
 }
 
 // And a road, by its texture's name: what none of the words says is a paved street.
@@ -165,11 +186,11 @@ inline void median(const std::vector<unsigned char> &in, int n, std::vector<unsi
 	}
 }
 
-// The calm atlas.  atlas as TerrainRelief::build takes it; grounds and kept hold each region's groundOf
-// and keptOf; calm comes back (width / CALM_STEP) * (height / CALM_STEP) * 4 bytes, RGBA.
+// The calm atlas.  atlas as TerrainRelief::build takes it; looks holds each region's lookOf; calm comes
+// back (width / CALM_STEP) * (height / CALM_STEP) * 4 bytes, RGBA.
 inline void build(const unsigned char *atlas, int width, int height, int pitch, bool fullColour,
-	const std::vector<TerrainRelief::Region> &regions, const std::vector<Ground> &grounds,
-	const std::vector<float> &kept, std::vector<unsigned char> &calm)
+	const std::vector<TerrainRelief::Region> &regions, const std::vector<Look> &looks,
+	std::vector<unsigned char> &calm)
 {
 	const int calmWidth = width / CALM_STEP;
 	const int calmHeight = height / CALM_STEP;
@@ -182,7 +203,8 @@ inline void build(const unsigned char *atlas, int width, int height, int pitch, 
 		const int n = region.size / CALM_STEP;
 		const int left = region.x / CALM_STEP;
 		const int top = region.y / CALM_STEP;
-		if (grounds[r] == CLOSE_NONE || n <= 0 || region.x % CALM_STEP != 0 || region.y % CALM_STEP != 0
+		const Look &look = looks[r];
+		if (look.ground == CLOSE_NONE || n <= 0 || region.x % CALM_STEP != 0 || region.y % CALM_STEP != 0
 				|| left < border || top < border || left + n + border > calmWidth || top + n + border > calmHeight)
 			continue;
 		for (int channel = 0; channel < CHANNELS; ++channel) {		// red, green, blue
@@ -218,10 +240,10 @@ inline void build(const unsigned char *atlas, int width, int height, int pitch, 
 				for (int x = -border; x < n + border; ++x) {
 					const size_t from = (size_t)TerrainRelief::wrap(y, n) * n + TerrainRelief::wrap(x, n);
 					const float calmed = quiet[from] + (float)shift;
-					const float value = calmed + (soft[from] - calmed) * kept[r] + 0.5f;
+					const float value = calmed + (soft[from] - calmed) * look.kept + 0.5f;
 					unsigned char *out = &calm[((size_t)(top + y) * calmWidth + left + x) * 4];
 					out[channel] = (unsigned char)(value < 0.0f ? 0.0f : (value > 255.0f ? 255.0f : value));
-					out[3] = (unsigned char)(grounds[r] + 1);
+					out[3] = (unsigned char)((out[2] >= SNOW_BLUE ? look.white : look.ground) + 1);		// blue comes last
 				}
 		}
 	}

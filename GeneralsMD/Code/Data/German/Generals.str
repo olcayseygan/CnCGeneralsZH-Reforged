@@ -24730,7 +24730,7 @@ OPTIONTIP:FeedFired
 END
 
 OPTIONTIP:FeedPower
-"Der Verlauf oben links meldet, wenn ein Verbündeter eine Generalsfähigkeit einsetzt."
+"Beim Zuschauen meldet der Verlauf oben links, wenn ein Spieler eine Generalsfähigkeit einsetzt."
 END
 
 OPTIONTIP:FeedRank

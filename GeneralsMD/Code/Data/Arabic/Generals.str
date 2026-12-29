@@ -25206,7 +25206,7 @@ OPTIONTIP:FeedFired
 END
 
 OPTIONTIP:FeedPower
-"يخبرك السجل أعلى اليسار حين يستخدم حليف قدرة جنرال."
+"عند مشاهدة مباراة، يخبرك السجل أعلى اليسار حين يستخدم لاعب قدرة جنرال."
 END
 
 OPTIONTIP:FeedRank

@@ -26102,6 +26102,10 @@ GUI:UnitEquipped
 "TAKILI"
 END
 
+GUI:UnitSkinsShared
+"%s ile ortak"
+END
+
 GUI:UnitSlotLook
 "GÖRÜNÜM"
 END

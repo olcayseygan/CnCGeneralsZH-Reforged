@@ -26653,6 +26653,10 @@ GUI:UnitEquipped
 "ÉQUIPÉ"
 END
 
+GUI:UnitSkinsShared
+"Commun avec : %s"
+END
+
 GUI:UnitSlotLook
 "APPARENCE"
 END

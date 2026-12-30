@@ -331,6 +331,8 @@ public:
 	virtual Bool openUnitStage( const AsciiString &templateName, SkinLoadout skins = 0, TankSkinSlot shown = TANK_SKIN_LOOK ) { return FALSE; }
 	/// the units of SkinsReforged.ini whose skins belong on that template's page (TankSkin_unitsOnPageOf), none for most
 	virtual void getSkinUnits( const AsciiString &templateName, std::vector<AsciiString> &units ) { units.clear(); }
+	/// TRUE where the two templates stand there in the same models, as they are built and with nothing happening to them
+	virtual Bool isDrawnAlike( const AsciiString &one, const AsciiString &other ) { return TRUE; }
 	virtual void closeUnitStage( void ) {}
 
 	virtual void setCinematicText( AsciiString string ) { m_cinematicText = string; }

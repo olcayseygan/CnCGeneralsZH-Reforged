@@ -26845,6 +26845,10 @@ GUI:UnitEquipped
 "در استفاده"
 END
 
+GUI:UnitSkinsShared
+"مشترک با %s"
+END
+
 GUI:UnitSlotLook
 "ظاهر"
 END

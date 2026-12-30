@@ -69,6 +69,7 @@ struct WornSlot
 static AsciiString s_template;								///< whose model stands there
 static Bool s_isBuilding = FALSE;							///< it has no stage, so the page shows the effect's picture
 static UnicodeString s_name;
+static UnicodeString s_baseName;							///< of the unit it is a general's version of, empty for none
 static std::vector<WornSlot> s_slots;
 static Bool s_isOpen = FALSE;
 static size_t s_slot = 0;
@@ -156,10 +157,11 @@ static void openSlot( Int slot )
 	s_shown = wornIn( s_slots[ slot ] );
 }
 
-void unitCustomizeSetUnit( const AsciiString &templateName, const UnicodeString &name )
+void unitCustomizeSetUnit( const AsciiString &templateName, const UnicodeString &name, const UnicodeString &baseName )
 {
 	s_template = templateName;
 	s_name = UIStyle::capitals( name );
+	s_baseName = baseName;
 	std::vector<AsciiString> units;
 	TheDisplay->getSkinUnits( templateName, units );
 	const ThingTemplate *thing = TheThingFactory->findTemplate( templateName, FALSE );
@@ -458,11 +460,17 @@ static void drawCard( const OnlineBoard &board, const WornSlot &slot, Int id, Re
 static void drawCards( const OnlineBoard &board )
 {
 	// ponytail: three rows of cards fit, and no unit has more than five in a slot; homeScrollBar when one has over twelve
-	enum { FIRST = 240, IN_ROW = 4, GAP = 12, ROW_PITCH = 218 };
+	enum { FIRST = 240, IN_ROW = 4, GAP = 12, ROW_PITCH = 218, SHARED_MIDDLE = TOP + 12 };
 	const WornSlot &open = s_slots[ s_slot ];
 	const Int owned = (Int)std::count_if( open.ids.begin(), open.ids.end(), isOwned );
 	const Real locked = drawFilter( board, CARDS_LEFT, "GUI:OnlineSkinsOwned", owned, s_hasOwned, pressOwned );
-	drawFilter( board, locked, "GUI:OnlineSkinsFilterLocked", (Int)open.ids.size() - owned, s_hasLocked, pressLocked );
+	const Real filtered = drawFilter( board, locked, "GUI:OnlineSkinsFilterLocked", (Int)open.ids.size() - owned, s_hasLocked, pressLocked );
+	if (!s_baseName.isEmpty())
+	{
+		UnicodeString shared;
+		shared.format( TheGameText->fetch( "GUI:UnitSkinsShared" ), s_baseName.str() );
+		board.words( RIGHT, SHARED_MIDDLE, shared, TEXT_CARD, UIStyle::MUTED, FALSE, HOME_RIGHT, RIGHT - filtered );
+	}
 	const Real wide = ( RIGHT - CARDS_LEFT - ( IN_ROW - 1 ) * GAP ) / (Real)IN_ROW;
 	Int place = 0;
 	for (size_t i = 0; i < open.ids.size(); ++i)

@@ -1169,6 +1169,15 @@ std::vector<AsciiString> defaultModels(const AsciiString &templateName)
 	return models;
 }
 
+/// the conditions it is built with: which man sits on a Combat Cycle
+ModelConditionFlags conditionsAsBuilt(const AsciiString &templateName)
+{
+	ModelConditionFlags flags;
+	if (const ThingTemplate *tmpl = findBuilt(templateName))
+		drawsAsBuilt(*tmpl, &flags);
+	return flags;
+}
+
 /// the skin a loadout puts in that slot of the template's default model, 0 for none
 Int skinWorn(const AsciiString &templateName, const SkinLoadout &skins, TankSkinSlot slot = TANK_SKIN_LOOK)
 {
@@ -3775,6 +3784,16 @@ Bool W3DDisplay::openUnitStage( const AsciiString &templateName, SkinLoadout ski
 void W3DDisplay::getSkinUnits( const AsciiString &templateName, std::vector<AsciiString> &units )
 {
 	TankSkin_unitsOnPageOf( templateName, defaultModels( templateName ), units );
+}
+
+// W3DDisplay::isDrawnAlike ====================================================
+//=============================================================================
+Bool W3DDisplay::isDrawnAlike( const AsciiString &one, const AsciiString &other )
+{
+	const std::vector<AsciiString> models = defaultModels( one ), otherModels = defaultModels( other );
+	return conditionsAsBuilt( one ) == conditionsAsBuilt( other )
+		&& std::equal( models.begin(), models.end(), otherModels.begin(), otherModels.end(),
+			[]( const AsciiString &a, const AsciiString &b ) { return a.compareNoCase( b ) == 0; } );
 }
 
 // W3DDisplay::closeUnitStage ==================================================

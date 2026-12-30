@@ -25617,6 +25617,10 @@ GUI:UnitEquipped
 "مجهّز"
 END
 
+GUI:UnitSkinsShared
+"مشترك مع %s"
+END
+
 GUI:UnitSlotLook
 "المظهر"
 END

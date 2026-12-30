@@ -26637,6 +26637,10 @@ GUI:UnitEquipped
 "ВДЯГНЕНО"
 END
 
+GUI:UnitSkinsShared
+"Спільне з: %s"
+END
+
 GUI:UnitSlotLook
 "ВИГЛЯД"
 END

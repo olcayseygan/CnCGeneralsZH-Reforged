@@ -63,6 +63,15 @@ void OnlineUnitsOfArmy( const PlayerTemplate *army, std::vector<AsciiString> &un
 /// what any army a player can pick trains, each once: no mission's unit, no mode's
 void OnlineUnitsOfEveryArmy( std::vector<AsciiString> &units, Bool isBuildings = FALSE );
 
+/// a general's own template of a unit or a building, which the store keeps under the base's name
+struct OnlineUnitVersion
+{
+	AsciiString unit, base;		///< AirF_AmericaJetRaptor and AmericaJetRaptor
+	AsciiString army;					///< the first that makes it
+};
+/// what any army a player can pick makes under a template of its own, units and buildings, each once
+void OnlineVersionsOfEveryArmy( std::vector<OnlineUnitVersion> &versions );
+
 class OnlineUnits : public UserPreferences
 {
 public:

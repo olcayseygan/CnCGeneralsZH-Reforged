@@ -25661,6 +25661,190 @@ SKIN:EffectSunLance
 "رمح الشمس"
 END
 
+SKIN:LakePatrol
+"دورية البحيرة"
+END
+
+SKIN:NightPatrol
+"دورية ليلية"
+END
+
+SKIN:WhiteMuzzle
+"فوهة بيضاء"
+END
+
+SKIN:Comet
+"مذنب"
+END
+
+SKIN:Rainforest
+"غابة مطيرة"
+END
+
+SKIN:SilverBullet
+"رصاصة فضية"
+END
+
+SKIN:ConcreteRoad
+"طريق خرساني"
+END
+
+SKIN:IronLeaf
+"ورقة حديدية"
+END
+
+SKIN:Foundry
+"مسبك"
+END
+
+SKIN:ShootingEmber
+"جمرة طائرة"
+END
+
+SKIN:SkyStorm
+"عاصفة السماء"
+END
+
+SKIN:Swallow
+"سنونو"
+END
+
+SKIN:NightBeetle
+"خنفساء الليل"
+END
+
+SKIN:SandSwimmer
+"سباح الرمال"
+END
+
+SKIN:RedRust
+"صدأ أحمر"
+END
+
+SKIN:Scorched
+"محترق"
+END
+
+SKIN:RacingStripe
+"خط السباق"
+END
+
+SKIN:LineOfFire
+"خط النار"
+END
+
+SKIN:Meltdown
+"انصهار النواة"
+END
+
+SKIN:RainOfArrows
+"مطر السهام"
+END
+
+SKIN:SecondSunrise
+"شروق ثان"
+END
+
+SKIN:LittleSuns
+"شموس صغيرة"
+END
+
+SKIN:LightLeak
+"تسرب الضوء"
+END
+
+SKIN:RingedPlanet
+"كوكب الحلقات"
+END
+
+SKIN:MeteorShower
+"زخة شهب"
+END
+
+SKIN:Burnout
+"تفحيط"
+END
+
+SKIN:Backblast
+"لهب خلفي"
+END
+
+SKIN:PatchedArmor
+"درع مرقع"
+END
+
+SKIN:SunBleached
+"رأس باهت"
+END
+
+SKIN:PressureFlame
+"لهب مضغوط"
+END
+
+SKIN:RedTracers
+"خطوط حمراء"
+END
+
+SKIN:ArcWelder
+"لحام القوس"
+END
+
+SKIN:SandGeysers
+"نوافير الرمل"
+END
+
+SKIN:WhiteArmor
+"درع أبيض"
+END
+
+SKIN:FlowingRainbow
+"قوس قزح"
+END
+
+SKIN:RedSalvo
+"وابل أحمر"
+END
+
+SKIN:PressureSpray
+"رش مضغوط"
+END
+
+SKIN:BurningCraters
+"حفر مشتعلة"
+END
+
+SKIN:FuelMist
+"ضباب الوقود"
+END
+
+SKIN:RunwayLights
+"أضواء المدرج"
+END
+
+SKIN:ArmorShards
+"شظايا الدرع"
+END
+
+SKIN:HeavyShell
+"قذيفة ثقيلة"
+END
+
+SKIN:AmmoFire
+"حريق الذخيرة"
+END
+
+SKIN:ScorchedEarth
+"أرض محروقة"
+END
+
+SKIN:BlackTail
+"ذيل أسود"
+END
+
+SKIN:TunnelLamps
+"مصابيح النفق"
+END
+
 GUI:MvpUnits
 "الوحدات المدمرة"
 END

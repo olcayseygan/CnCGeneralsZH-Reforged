@@ -211,10 +211,20 @@ Data/Art/Textures/ReforgedPingRing.tga
 Data/Art/Textures/ReforgedPlatforms.tga
 Data/Art/Textures/ReforgedProductionBadge.tga
 Data/Art/Textures/ReforgedRallyMarkers.dds
+Data/Art/Textures/ReforgedSkinEffects.dds
 Data/Art/Textures/ReforgedSmokeBillow.dds
 Data/Art/Textures/ReforgedSmokeLoop.dds
 Data/Art/Textures/ReforgedTopBar.tga
 Data/Art/Textures/SPPlacesMap.tga
+Data/Art/Textures/SkinFxChips.dds
+Data/Art/Textures/SkinFxComet.dds
+Data/Art/Textures/SkinFxEmberCracks.dds
+Data/Art/Textures/SkinFxHotRock.dds
+Data/Art/Textures/SkinFxRing.dds
+Data/Art/Textures/SkinFxSilk.dds
+Data/Art/Textures/SkinFxStain.dds
+Data/Art/Textures/SkinFxSun.dds
+Data/Art/Textures/SkinFxThread.dds
 Data/Art/Textures/ZBAbom.tga
 Data/Art/Textures/ZBBat.tga
 Data/Art/Textures/ZBBile.tga
@@ -1179,6 +1189,7 @@ Data/INI/MappedImages/HandCreated/ReforgedPingLight.ini
 Data/INI/MappedImages/HandCreated/ReforgedPlatforms.ini
 Data/INI/MappedImages/HandCreated/ReforgedProductionBadge.ini
 Data/INI/MappedImages/HandCreated/ReforgedRallyMarkers.ini
+Data/INI/MappedImages/HandCreated/ReforgedSkinEffects.ini
 Data/INI/MappedImages/HandCreated/ReforgedTopBar.ini
 Data/INI/MappedImages/HandCreated/SPPlacesMap.ini
 Data/INI/ModernWater.ini
@@ -5884,6 +5895,7 @@ Tools/relay/test.js
 Tools/replay-check.sh
 Tools/root-readonly-check.sh
 Tools/singleplayer_layout.py
+Tools/skin_effect_art.py
 Tools/smoke_billow.py
 Tools/sprite_flipbook.py
 Tools/stage-overlay.sh

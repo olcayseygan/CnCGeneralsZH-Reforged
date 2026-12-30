@@ -5791,7 +5791,7 @@ const Image *ControlBar_abilityImage( const CommandButton *button, Int abilitySk
 {
 	const Image *picture = button->getButtonImage();
 	const RGBColor WHITE = { 1.0f, 1.0f, 1.0f };
-	return abilitySkin != 0 ? TheDisplay->getImageForFireTint( picture, TankSkin_tinted( abilitySkin, WHITE ) ) : picture;
+	return TankSkin_hasTint( abilitySkin ) ? TheDisplay->getImageForFireTint( picture, TankSkin_tinted( abilitySkin, WHITE ) ) : picture;
 }
 
 //-------------------------------------------------------------------------------------------------

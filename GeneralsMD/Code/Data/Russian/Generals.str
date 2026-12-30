@@ -26681,6 +26681,190 @@ SKIN:EffectSunLance
 "Копьё солнца"
 END
 
+SKIN:LakePatrol
+"Озёрный дозор"
+END
+
+SKIN:NightPatrol
+"Ночной дозор"
+END
+
+SKIN:WhiteMuzzle
+"Белое дуло"
+END
+
+SKIN:Comet
+"Комета"
+END
+
+SKIN:Rainforest
+"Дождевой лес"
+END
+
+SKIN:SilverBullet
+"Серебряная пуля"
+END
+
+SKIN:ConcreteRoad
+"Бетонка"
+END
+
+SKIN:IronLeaf
+"Железный лист"
+END
+
+SKIN:Foundry
+"Литейный цех"
+END
+
+SKIN:ShootingEmber
+"Летящий уголь"
+END
+
+SKIN:SkyStorm
+"Небесная буря"
+END
+
+SKIN:Swallow
+"Ласточка"
+END
+
+SKIN:NightBeetle
+"Ночной жук"
+END
+
+SKIN:SandSwimmer
+"Песчаный пловец"
+END
+
+SKIN:RedRust
+"Красная ржа"
+END
+
+SKIN:Scorched
+"Опалённый"
+END
+
+SKIN:RacingStripe
+"Гоночная полоса"
+END
+
+SKIN:LineOfFire
+"Линия огня"
+END
+
+SKIN:Meltdown
+"Расплав ядра"
+END
+
+SKIN:RainOfArrows
+"Дождь стрел"
+END
+
+SKIN:SecondSunrise
+"Второй рассвет"
+END
+
+SKIN:LittleSuns
+"Малые солнца"
+END
+
+SKIN:LightLeak
+"Утечка света"
+END
+
+SKIN:RingedPlanet
+"Кольца планеты"
+END
+
+SKIN:MeteorShower
+"Метеорный дождь"
+END
+
+SKIN:Burnout
+"Пробуксовка"
+END
+
+SKIN:Backblast
+"Обратное пламя"
+END
+
+SKIN:PatchedArmor
+"Латаная броня"
+END
+
+SKIN:SunBleached
+"Выцветший заряд"
+END
+
+SKIN:PressureFlame
+"Струя пламени"
+END
+
+SKIN:RedTracers
+"Красные трассы"
+END
+
+SKIN:ArcWelder
+"Дуговая сварка"
+END
+
+SKIN:SandGeysers
+"Гейзеры песка"
+END
+
+SKIN:WhiteArmor
+"Белая броня"
+END
+
+SKIN:FlowingRainbow
+"Радуга"
+END
+
+SKIN:RedSalvo
+"Красный залп"
+END
+
+SKIN:PressureSpray
+"Тугая струя"
+END
+
+SKIN:BurningCraters
+"Горящие воронки"
+END
+
+SKIN:FuelMist
+"Топливный туман"
+END
+
+SKIN:RunwayLights
+"Огни полосы"
+END
+
+SKIN:ArmorShards
+"Осколки брони"
+END
+
+SKIN:HeavyShell
+"Тяжёлый снаряд"
+END
+
+SKIN:AmmoFire
+"Пожар боезапаса"
+END
+
+SKIN:ScorchedEarth
+"Выжженная земля"
+END
+
+SKIN:BlackTail
+"Чёрный хвост"
+END
+
+SKIN:TunnelLamps
+"Лампы туннеля"
+END
+
 GUI:MvpUnits
 "Уничтожено юнитов"
 END

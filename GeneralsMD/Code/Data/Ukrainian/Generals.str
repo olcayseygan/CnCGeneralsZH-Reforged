@@ -26681,6 +26681,190 @@ SKIN:EffectSunLance
 "Спис сонця"
 END
 
+SKIN:LakePatrol
+"Озерний дозор"
+END
+
+SKIN:NightPatrol
+"Нічний дозор"
+END
+
+SKIN:WhiteMuzzle
+"Біле дуло"
+END
+
+SKIN:Comet
+"Комета"
+END
+
+SKIN:Rainforest
+"Дощовий ліс"
+END
+
+SKIN:SilverBullet
+"Срібна куля"
+END
+
+SKIN:ConcreteRoad
+"Бетонка"
+END
+
+SKIN:IronLeaf
+"Залізний лист"
+END
+
+SKIN:Foundry
+"Ливарний цех"
+END
+
+SKIN:ShootingEmber
+"Летюча жарина"
+END
+
+SKIN:SkyStorm
+"Небесна буря"
+END
+
+SKIN:Swallow
+"Ластівка"
+END
+
+SKIN:NightBeetle
+"Нічний жук"
+END
+
+SKIN:SandSwimmer
+"Піщаний плавець"
+END
+
+SKIN:RedRust
+"Червона іржа"
+END
+
+SKIN:Scorched
+"Обпалений"
+END
+
+SKIN:RacingStripe
+"Гоночна смуга"
+END
+
+SKIN:LineOfFire
+"Лінія вогню"
+END
+
+SKIN:Meltdown
+"Розплав ядра"
+END
+
+SKIN:RainOfArrows
+"Дощ стріл"
+END
+
+SKIN:SecondSunrise
+"Другий світанок"
+END
+
+SKIN:LittleSuns
+"Малі сонця"
+END
+
+SKIN:LightLeak
+"Витік світла"
+END
+
+SKIN:RingedPlanet
+"Кільця планети"
+END
+
+SKIN:MeteorShower
+"Метеорний дощ"
+END
+
+SKIN:Burnout
+"Пробуксовка"
+END
+
+SKIN:Backblast
+"Задній спалах"
+END
+
+SKIN:PatchedArmor
+"Латана броня"
+END
+
+SKIN:SunBleached
+"Вицвілий заряд"
+END
+
+SKIN:PressureFlame
+"Струмінь вогню"
+END
+
+SKIN:RedTracers
+"Червоні траси"
+END
+
+SKIN:ArcWelder
+"Зварювання"
+END
+
+SKIN:SandGeysers
+"Гейзери піску"
+END
+
+SKIN:WhiteArmor
+"Біла броня"
+END
+
+SKIN:FlowingRainbow
+"Веселка"
+END
+
+SKIN:RedSalvo
+"Червоний залп"
+END
+
+SKIN:PressureSpray
+"Тугий струмінь"
+END
+
+SKIN:BurningCraters
+"Палаючі вирви"
+END
+
+SKIN:FuelMist
+"Паливний туман"
+END
+
+SKIN:RunwayLights
+"Вогні смуги"
+END
+
+SKIN:ArmorShards
+"Уламки броні"
+END
+
+SKIN:HeavyShell
+"Важкий снаряд"
+END
+
+SKIN:AmmoFire
+"Вогонь набоїв"
+END
+
+SKIN:ScorchedEarth
+"Випалена земля"
+END
+
+SKIN:BlackTail
+"Чорний хвіст"
+END
+
+SKIN:TunnelLamps
+"Лампи тунелю"
+END
+
 GUI:MvpUnits
 "Знищено юнітів"
 END

@@ -1153,19 +1153,31 @@ void closeSet(ShowcaseSet &set)
 
 const SkinLoadout EVERY_SKIN = ~SkinLoadout();
 
-/// the skin a loadout puts in that slot of the template's default model, 0 for none
-Int skinWorn(const AsciiString &templateName, const SkinLoadout &skins, TankSkinSlot slot = TANK_SKIN_LOOK)
+/// the models the template stands in while nothing happens to it, one a draw module
+std::vector<AsciiString> defaultModels(const AsciiString &templateName)
 {
-	const ThingTemplate *tmpl = skins.any() ? findBuilt(templateName) : NULL;
-	Int skin = 0;
-	for (Int i = 0; tmpl && skin == 0 && i < tmpl->getDrawModuleInfo().getCount(); ++i)
+	const ThingTemplate *tmpl = findBuilt(templateName);
+	std::vector<AsciiString> models;
+	for (Int i = 0; tmpl && i < tmpl->getDrawModuleInfo().getCount(); ++i)
 	{
 		const ModuleData *data = tmpl->getDrawModuleInfo().getNthData(i);
 		const W3DModelDrawModuleData *draw = data ? data->getAsW3DModelDrawModuleData() : NULL;
 		const ModelConditionInfo *state = draw ? draw->findBestInfo(ModelConditionFlags()) : NULL;
 		if (state)
-			skin = TankSkin_forModel(skins, state->m_modelName.str(), slot);
+			models.push_back(state->m_modelName);
 	}
+	return models;
+}
+
+/// the skin a loadout puts in that slot of the template's default model, 0 for none
+Int skinWorn(const AsciiString &templateName, const SkinLoadout &skins, TankSkinSlot slot = TANK_SKIN_LOOK)
+{
+	if (skins.none())
+		return 0;
+	const std::vector<AsciiString> models = defaultModels(templateName);
+	Int skin = 0;
+	for (size_t i = 0; skin == 0 && i < models.size(); ++i)
+		skin = TankSkin_forModel(skins, models[i].str(), slot);
 	return skin;
 }
 
@@ -3694,7 +3706,13 @@ Bool W3DDisplay::openUnitStage( const AsciiString &templateName, SkinLoadout ski
 	if( shown == TANK_SKIN_ABILITY )
 		findMuzzle( s );
 	if( s.muzzleBone > 0 )
-		s.jet = TheParticleSystemManager->findTemplate( TankSkin_abilityParticles( skinWorn( templateName, EVERY_SKIN, TANK_SKIN_ABILITY ) ) );
+	{
+		// a skin's own flame where it has one, the unit's plain one for the others to color
+		const Int burning = abilitySkin != 0 ? abilitySkin : skinWorn( templateName, EVERY_SKIN, TANK_SKIN_ABILITY );
+		const AsciiString flame = TankSkin_abilityParticles( burning );
+		const char *inItsPlace = TankSkin_replacementParticles( abilitySkin, flame );
+		s.jet = TheParticleSystemManager->findTemplate( inItsPlace ? AsciiString( inItsPlace ) : flame );
+	}
 	if( s.stride > 0.0f )
 	{
 		HAnimClass *steps = s.unit.parts[0]->Peek_Animation();
@@ -3752,15 +3770,11 @@ Bool W3DDisplay::openUnitStage( const AsciiString &templateName, SkinLoadout ski
 	return TRUE;
 }
 
-// W3DDisplay::getSkinUnit =====================================================
+// W3DDisplay::getSkinUnits ====================================================
 //=============================================================================
-AsciiString W3DDisplay::getSkinUnit( const AsciiString &templateName )
+void W3DDisplay::getSkinUnits( const AsciiString &templateName, std::vector<AsciiString> &units )
 {
-	AsciiString unit, unitLabel, label;
-	for( Int slot = 0; slot < TANK_SKIN_SLOTS; ++slot )
-		if( TankSkin_describe( skinWorn( templateName, EVERY_SKIN, (TankSkinSlot)slot ), unit, unitLabel, label ) )
-			break;
-	return unit;
+	TankSkin_unitsOnPageOf( templateName, defaultModels( templateName ), units );
 }
 
 // W3DDisplay::closeUnitStage ==================================================

@@ -35059,6 +35059,25 @@ TEST(skin_loadout_rides_the_slot_entry_and_an_old_string_reads_as_none)
 	TheWritableGlobalData = savedData;
 }
 
+/// SkinsReforged.ini as it ships, into a store of the particle systems and the lists its effect skins bring
+static Bool loadSkinTable( void )
+{
+	if( TheFXListStore == NULL )
+		TheFXListStore = NEW FXListStore;
+	GameClient *savedClient = TheGameClient;
+	TheGameClient = getTestGameClient();
+	ParticleSystemManager *savedManager = TheParticleSystemManager;
+	Bool isLoaded;
+	{
+		TestParticleSystemManager manager;
+		TheParticleSystemManager = &manager;
+		isLoaded = loadIni( ZH_CODE_DIR "/Data/INI/SkinsReforged.ini" );
+	}
+	TheParticleSystemManager = savedManager;
+	TheGameClient = savedClient;
+	return isLoaded;
+}
+
 /* SkinsReforged.ini as it ships: ids 1, 2 and 3 are the 1K gold Crusader, Battlemaster and Scorpion
 	 (the ids zerohour.gg uses), each on its generals' models (the Laser General's Crusader left out),
 	 the damaged states and the wrecks that are its alone, case ignored, and on nothing else.  Each pairs the rebuilt sheets and retail's with their gold copies, never a house
@@ -35069,7 +35088,7 @@ TEST(skins_table_dresses_each_unit_once_with_rebuilt_and_retail_sheets)
 {
 	CHECK( bootOnce() );
 	TankSkin_clearTable();
-	CHECK( loadIni( ZH_CODE_DIR "/Data/INI/SkinsReforged.ini" ) );
+	CHECK( loadSkinTable() );
 
 	const SkinLoadout all = ( (SkinLoadout)1 << 1 ) | ( (SkinLoadout)1 << 2 ) | ( (SkinLoadout)1 << 3 );
 	static const char *const crusader[] = { "AVLeopard", "avleopard_d" };
@@ -35178,7 +35197,7 @@ TEST(skins_table_dresses_each_unit_once_with_rebuilt_and_retail_sheets)
 		CHECK_STR( TankSkin_earnedBy( id ).str(), "SKIN:EarnedCode" );		// the v5 video's code
 	CHECK( TankSkin_earnedBy( 22 ).isEmpty() );		// the pass gives it
 	CHECK_EQ( TankSkin_passLevel( 21 ), 0 );
-	const Int NO_SKIN_YET = 63;		// the last id a loadout has room for
+	const Int NO_SKIN_YET = TANK_SKIN_MAX_ID;
 	CHECK( !TankSkin_describe( NO_SKIN_YET, unit, unitLabel, label ) );
 
 	// Nightfall (19 Burton, 20 Lotus, 21 Kell): each hero's one model and its house colour sheet in a
@@ -35274,7 +35293,7 @@ TEST(battle_pass_skins_dress_their_units_and_the_emperor_by_its_model)
 {
 	CHECK( bootOnce() );
 	TankSkin_clearTable();
-	CHECK( loadIni( ZH_CODE_DIR "/Data/INI/SkinsReforged.ini" ) );
+	CHECK( loadSkinTable() );
 
 	static const struct { const char *wears; const char *plain; } models[] =
 	{
@@ -35326,14 +35345,14 @@ TEST(engine_skins_are_worn_beside_the_look_and_burn_their_own_particles)
 {
 	CHECK( bootOnce() );
 	TankSkin_clearTable();
-	CHECK( loadIni( ZH_CODE_DIR "/Data/INI/SkinsReforged.ini" ) );
+	CHECK( loadSkinTable() );
 	std::ifstream particlesFile( ZH_CODE_DIR "/Data/INI/ParticleSystemReforged.ini" );
 	const std::string particles( ( std::istreambuf_iterator<char>( particlesFile ) ), std::istreambuf_iterator<char>() );
 
 	const AsciiString raptor( "Raptor" );
 	std::vector<Int> looks, engines;
 	TankSkin_ofUnit( raptor, TANK_SKIN_LOOK, looks );
-	CHECK( looks == std::vector<Int>( 1, 25 ) );
+	CHECK( looks == std::vector<Int>( { 25, 54 } ) );
 	static const struct { const char *unit; std::vector<Int> skins; const char *model, *burner, *notItsBurner; } jets[] = {
 		{ "Raptor", { 32, 33, 34, 35 }, "avraptorag", "jetlenzflare", "JetExhaust" },
 		{ "MiG", { 39, 40 }, "NVMIGN_D", "JetExhaust", "JetLenzflare" },
@@ -35369,27 +35388,28 @@ TEST(engine_skins_are_worn_beside_the_look_and_burn_their_own_particles)
 	CHECK( TankSkin_wearing( both, raptor, TANK_SKIN_ENGINE, 35 ) == ( TankSkin_alone( 25 ) | TankSkin_alone( 35 ) ) );
 	CHECK( TankSkin_wearing( both, raptor, TANK_SKIN_ENGINE, 0 ) == TankSkin_alone( 25 ) );
 	CHECK( TankSkin_wearing( both, raptor, TANK_SKIN_LOOK, 0 ) == TankSkin_alone( 33 ) );
-	CHECK_EQ( (Int)TankSkin_slot( 63 ), (Int)TANK_SKIN_LOOK );		// one the table lacks
+	CHECK_EQ( (Int)TankSkin_slot( TANK_SKIN_MAX_ID ), (Int)TANK_SKIN_LOOK );		// one the table lacks
 
 	TankSkin_setLocalLoadout( "" );
 	TankSkin_clearTable();
 }
 
-/* The ability effects, 36 to 38, are the Dragon Tank's flames and its Fire Wall in another colour, in a slot
+/* The ability effects 36 to 38 are the Dragon Tank's flames and its Fire Wall in another colour, in a slot
 	 of their own.  Each is found by the button, the weapon, the particle system and the stream's sheet it dresses,
 	 has a grey sheet for each brown one its fire burns with, and burns blue inside once Black Napalm is in. */
 TEST(ability_skins_colour_the_flames_they_dress_and_nothing_else)
 {
 	CHECK( bootOnce() );
 	TankSkin_clearTable();
-	CHECK( loadIni( ZH_CODE_DIR "/Data/INI/SkinsReforged.ini" ) );
+	CHECK( loadSkinTable() );
 	const RGBColor flame = { 1.0f, 0.6f, 0.2f }, ember = { 1.0f, 0.0f, 0.0f }, black = { 0.0f, 0.0f, 0.0f };
 	const Real WARM_RED_SHARE = 0.75f;		// castsFireLight's, W3DParticleSys.cpp: from there on a flame lights the ground orange
 
 	const AsciiString dragon( "DragonTank" );
 	std::vector<Int> abilities;
 	TankSkin_ofUnit( dragon, TANK_SKIN_ABILITY, abilities );
-	CHECK_EQ( (Int)abilities.size(), 3 );
+	CHECK( abilities == std::vector<Int>( { 36, 37, 38, 78 } ) );
+	abilities.pop_back();		// a flame of its own, in no colour
 	for( size_t i = 0; i < abilities.size(); ++i )
 	{
 		const Int id = abilities[i];
@@ -35429,7 +35449,8 @@ TEST(ability_skins_colour_the_flames_they_dress_and_nothing_else)
 
 	// the Toxin Tractor's two dress all three toxins, each its spray, its pool, the vapour over it and its stream
 	TankSkin_ofUnit( "ToxinTractor", TANK_SKIN_ABILITY, abilities );
-	CHECK( abilities == std::vector<Int>( { 43, 44 } ) );
+	CHECK( abilities == std::vector<Int>( { 43, 44, 85 } ) );
+	abilities.pop_back();		// a jet of its own, in no colour
 	for( const Int id : abilities )
 	{
 		const SkinLoadout alone = TankSkin_alone( id );
@@ -35458,7 +35479,7 @@ TEST(an_ability_skin_colours_the_smoke_it_names_and_leaves_the_rest_grey)
 {
 	CHECK( bootOnce() );
 	TankSkin_clearTable();
-	CHECK( loadIni( ZH_CODE_DIR "/Data/INI/SkinsReforged.ini" ) );
+	CHECK( loadSkinTable() );
 	const Int MAGMA = 44;
 	GameClient *savedClient = TheGameClient;
 	TheGameClient = getTestGameClient();
@@ -35483,13 +35504,13 @@ TEST(an_ability_skin_colours_the_smoke_it_names_and_leaves_the_rest_grey)
 	TankSkin_clearTable();
 }
 
-/* What a match can drop, 32 to 44, at the rarity the site draws it with (Skin::dropWeight), each saying so under
+/* What a match can drop, 32 to 44, at the rarity the site draws it with (Skin::dropGrade), each saying so under
 	 its card.  A rarity of a skin the table lacks stops the load. */
 TEST(match_drops_have_the_rarity_the_site_draws_them_with)
 {
 	CHECK( bootOnce() );
 	TankSkin_clearTable();
-	CHECK( loadIni( ZH_CODE_DIR "/Data/INI/SkinsReforged.ini" ) );
+	CHECK( loadSkinTable() );
 	static const struct { Int id; TankSkinRarity rarity; } drops[] = { { 32, TANK_SKIN_COMMON }, { 33, TANK_SKIN_RARE }, { 34, TANK_SKIN_MYTHICAL },
 		{ 35, TANK_SKIN_IMMORTAL }, { 36, TANK_SKIN_UNCOMMON }, { 37, TANK_SKIN_LEGENDARY }, { 38, TANK_SKIN_RARE }, { 39, TANK_SKIN_UNCOMMON },
 		{ 40, TANK_SKIN_LEGENDARY }, { 41, TANK_SKIN_RARE }, { 42, TANK_SKIN_IMMORTAL }, { 43, TANK_SKIN_UNCOMMON }, { 44, TANK_SKIN_MYTHICAL } };
@@ -35500,9 +35521,67 @@ TEST(match_drops_have_the_rarity_the_site_draws_them_with)
 	}
 
 	const char *const TEST_INI = "rarity.ini";
-	std::ofstream( TEST_INI ) << "SkinRarity Rare = 32 63\n";
+	std::ofstream( TEST_INI ) << "SkinRarity Rare = 32 1023\n";
 	CHECK( loadIni( TEST_INI ) == FALSE );
 	remove( TEST_INI );
+	TankSkin_clearTable();
+}
+
+/* The fifty of 2026-12-30, ids 49 to 94 so far: each drops, has a name the string table knows and, unless it is paint, a
+	 picture for its card, and every list it plays is written.  The powers' are found on their Command Center's page. */
+TEST(the_fifty_skins_have_their_names_pictures_and_lists_and_a_page_in_the_menus)
+{
+	CHECK( bootOnce() );
+	TankSkin_clearTable();
+	const char *const TABLE = ZH_CODE_DIR "/Data/INI/SkinsReforged.ini";
+	CHECK( loadSkinTable() );
+	const auto wholeText = []( const char *path ) {
+		std::ifstream file( path );
+		return "\n" + std::string( ( std::istreambuf_iterator<char>( file ) ), std::istreambuf_iterator<char>() );
+	};
+	const std::string table = wholeText( TABLE ), names = wholeText( ZH_CODE_DIR "/Data/Patch.str" ),
+		pictures = wholeText( ZH_CODE_DIR "/Data/INI/MappedImages/HandCreated/ReforgedSkinEffects.ini" );
+	const Int FIRST = 49, LAST = 94;
+	Int paint = 0;
+	for( Int id = FIRST; id <= LAST; ++id )
+	{
+		AsciiString unit, unitLabel, label, picture;
+		CHECK( TankSkin_describe( id, unit, unitLabel, label ) );
+		CHECK_STR( TankSkin_earnedBy( id ).str(), "SKIN:EarnedDrop" );
+		CHECK( names.find( "\n" + std::string( label.str() ) + "\n" ) != std::string::npos );
+		picture.format( "\nMappedImage ReforgedEffect%d\n", id );
+		const Bool isPaint = TankSkin_slot( id ) == TANK_SKIN_LOOK;
+		paint += isPaint;
+		CHECK_EQ( isPaint, pictures.find( picture.str() ) == std::string::npos );
+		for( const TankSkinSwap &swap : TankSkin_effectLists( id ) )
+			CHECK( table.find( "\nFXList " + std::string( swap.to.str() ) + "\n" ) != std::string::npos );
+	}
+	CHECK_EQ( paint, 16 );
+
+	std::vector<AsciiString> units;
+	TankSkin_unitsOnPageOf( "AmericaCommandCenter", { "ABBtCmdHQ" }, units );
+	CHECK( units == std::vector<AsciiString>( { "FuelAirBomb", "SpectreGunship", "MOAB" } ) );
+	TankSkin_unitsOnPageOf( "GLAScudStorm", {}, units );
+	CHECK( units == std::vector<AsciiString>( 1, "ScudStorm" ) );
+	TankSkin_unitsOnPageOf( "GLAInfantryTunnelDefender", {}, units );
+	CHECK( units == std::vector<AsciiString>( 1, "RPGTrooper" ) );
+	TankSkin_unitsOnPageOf( "AmericaVehicleMedic", {}, units );
+	CHECK( units.empty() );
+
+	const Int RAIN_OF_ARROWS = 68, SUN_LANCE = 48;
+	CHECK( !TankSkin_hasTint( RAIN_OF_ARROWS ) && TankSkin_hasTint( SUN_LANCE ) );
+	std::vector<Int> worn;
+	TankSkin_effectsOf( TankSkin_alone( RAIN_OF_ARROWS ), "SpectreHowitzerShell", worn );
+	CHECK( worn == std::vector<Int>( 1, RAIN_OF_ARROWS ) );
+	CHECK( TankSkin_setLocalLoadout( "48 92" ) == TankSkin_alone( SUN_LANCE ) );		// two beams for one cannon
+
+	const char *const TEST_INI = "ability.ini";
+	std::ofstream( TEST_INI ) << "Skin 1000\n  Unit = Test\n  Slot = Ability\n  Model = Test\n  FX = A B\nEnd\n";
+	CHECK( loadIni( TEST_INI ) == FALSE );		// no button: nobody could tell whose fire it is
+	std::ofstream( TEST_INI ) << "Skin 1000\n  Unit = Test\n  Slot = Ability\n  Model = Test\n  Button = Command_Test\n  Particle = A\nEnd\n";
+	CHECK( loadIni( TEST_INI ) == FALSE );		// a system in its own colour, and no colour given
+	remove( TEST_INI );
+	TankSkin_setLocalLoadout( "" );
 	TankSkin_clearTable();
 }
 
@@ -35532,7 +35611,7 @@ TEST(building_skins_colour_their_own_buildings_and_the_power_skins_their_weapons
 {
 	CHECK( bootOnce() );
 	TankSkin_clearTable();
-	CHECK( loadIni( ZH_CODE_DIR "/Data/INI/SkinsReforged.ini" ) );
+	CHECK( loadSkinTable() );
 	const Int STEAM = 45, FIRE = 46, BOMB = 47, CANNON = 48;
 
 	const SkinLoadout steam = TankSkin_alone( STEAM ), fire = TankSkin_alone( FIRE );
@@ -35561,16 +35640,16 @@ TEST(building_skins_colour_their_own_buildings_and_the_power_skins_their_weapons
 		CHECK_EQ( TankSkin_forWeapon( TankSkin_alone( CANNON ), weapon ), CANNON );
 	CHECK_EQ( TankSkin_forWeapon( TankSkin_alone( CANNON ), "DaisyCutterBomb" ), 0 );
 
-	static const struct { Int id; const char *unit; TankSkinSlot slot; TankSkinRarity rarity; } entries[] =
+	static const struct { Int id; const char *unit; TankSkinSlot slot; TankSkinRarity rarity; std::vector<Int> inItsSlot; } entries[] =
 	{
-		{ 45, "Reactor", TANK_SKIN_STEAM, TANK_SKIN_COMMON }, { 46, "Buildings", TANK_SKIN_FIRE, TANK_SKIN_MYTHICAL },
-		{ 47, "FuelAirBomb", TANK_SKIN_ABILITY, TANK_SKIN_LEGENDARY }, { 48, "ParticleCannon", TANK_SKIN_ABILITY, TANK_SKIN_IMMORTAL },
+		{ 45, "Reactor", TANK_SKIN_STEAM, TANK_SKIN_COMMON, { 45 } }, { 46, "Buildings", TANK_SKIN_FIRE, TANK_SKIN_MYTHICAL, { 46 } },
+		{ 47, "FuelAirBomb", TANK_SKIN_ABILITY, TANK_SKIN_LEGENDARY, { 47, 87 } }, { 48, "ParticleCannon", TANK_SKIN_ABILITY, TANK_SKIN_IMMORTAL, { 48, 92 } },
 	};
 	for( const auto &entry : entries )
 	{
 		std::vector<Int> ids;
 		TankSkin_ofUnit( entry.unit, entry.slot, ids );
-		CHECK( ids == std::vector<Int>( 1, entry.id ) );
+		CHECK( ids == entry.inItsSlot );
 		CHECK_EQ( (Int)TankSkin_slot( entry.id ), (Int)entry.slot );
 		CHECK_EQ( (Int)TankSkin_rarity( entry.id ), (Int)entry.rarity );
 		CHECK_STR( TankSkin_earnedBy( entry.id ).str(), "SKIN:EarnedDrop" );
@@ -35924,7 +36003,7 @@ TEST(an_upgraded_flame_burns_the_skins_core_inside_its_tint)
 {
 	CHECK( bootOnce() );
 	TankSkin_clearTable();
-	CHECK( loadIni( ZH_CODE_DIR "/Data/INI/SkinsReforged.ini" ) );
+	CHECK( loadSkinTable() );
 	const Int TOXIN = 36, FADES_OUT_AT = 25;
 	GameClient *savedClient = TheGameClient;
 	TheGameClient = getTestGameClient();

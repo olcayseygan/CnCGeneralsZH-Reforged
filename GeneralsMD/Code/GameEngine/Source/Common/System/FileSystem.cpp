@@ -1144,6 +1144,8 @@ Bool FileSystem::isForkOwnedPath(const AsciiString& filename)
 		// the mode voices, the match taunts and the match drop
 		|| starts("audio\\sounds\\zao") || starts("audio\\sounds\\zap") || starts("audio\\sounds\\zds") || starts("audio\\sounds\\ztnt")
 		|| starts("audio\\sounds\\zdrop")
+		// what the effect skins burn and leave behind
+		|| starts("art\\textures\\skinfx")
 		// King of the Hill's flag
 		|| p == "art\\w3d\\kothflag.w3d" || starts("art\\textures\\kothflag")
 		// Apocalypse's zombies, Direct Strike's fort and towers, the loading scene.  Retail's own ZB civilian

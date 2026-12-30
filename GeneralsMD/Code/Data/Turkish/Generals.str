@@ -25882,6 +25882,190 @@ SKIN:EffectSunLance
 "Güneş Oku"
 END
 
+SKIN:LakePatrol
+"Göl Devriyesi"
+END
+
+SKIN:NightPatrol
+"Gece Devriyesi"
+END
+
+SKIN:WhiteMuzzle
+"Beyaz Namlu"
+END
+
+SKIN:Comet
+"Kuyruklu Yıldız"
+END
+
+SKIN:Rainforest
+"Yağmur Ormanı"
+END
+
+SKIN:SilverBullet
+"Gümüş Kurşun"
+END
+
+SKIN:ConcreteRoad
+"Beton Yol"
+END
+
+SKIN:IronLeaf
+"Demir Yaprak"
+END
+
+SKIN:Foundry
+"Dökümhane"
+END
+
+SKIN:ShootingEmber
+"Kayan Kor"
+END
+
+SKIN:SkyStorm
+"Gök Fırtınası"
+END
+
+SKIN:Swallow
+"Kırlangıç"
+END
+
+SKIN:NightBeetle
+"Gece Böceği"
+END
+
+SKIN:SandSwimmer
+"Kum Yüzücüsü"
+END
+
+SKIN:RedRust
+"Kızıl Pas"
+END
+
+SKIN:Scorched
+"Kavrulmuş"
+END
+
+SKIN:RacingStripe
+"Yarış Şeridi"
+END
+
+SKIN:LineOfFire
+"Ateş Çizgisi"
+END
+
+SKIN:Meltdown
+"Çekirdek Eriyor"
+END
+
+SKIN:RainOfArrows
+"Yağan Oklar"
+END
+
+SKIN:SecondSunrise
+"İkinci Şafak"
+END
+
+SKIN:LittleSuns
+"Küçük Güneşler"
+END
+
+SKIN:LightLeak
+"Işık Sızması"
+END
+
+SKIN:RingedPlanet
+"Halkalı Gezegen"
+END
+
+SKIN:MeteorShower
+"Göktaşı Yağmuru"
+END
+
+SKIN:Burnout
+"Patinaj"
+END
+
+SKIN:Backblast
+"Geri Alev"
+END
+
+SKIN:PatchedArmor
+"Yamalı Zırh"
+END
+
+SKIN:SunBleached
+"Solmuş Başlık"
+END
+
+SKIN:PressureFlame
+"Basınçlı Alev"
+END
+
+SKIN:RedTracers
+"Kırmızı İzler"
+END
+
+SKIN:ArcWelder
+"Ark Kaynağı"
+END
+
+SKIN:SandGeysers
+"Kum Fışkırması"
+END
+
+SKIN:WhiteArmor
+"Beyaz Zırh"
+END
+
+SKIN:FlowingRainbow
+"Akan Gökkuşağı"
+END
+
+SKIN:RedSalvo
+"Kızıl Salvo"
+END
+
+SKIN:PressureSpray
+"Basınçlı Sprey"
+END
+
+SKIN:BurningCraters
+"Yanan Kraterler"
+END
+
+SKIN:FuelMist
+"Yakıt Sisi"
+END
+
+SKIN:RunwayLights
+"Pist Işıkları"
+END
+
+SKIN:ArmorShards
+"Zırh Parçaları"
+END
+
+SKIN:HeavyShell
+"Ağır Mermi"
+END
+
+SKIN:AmmoFire
+"Cephane Yangını"
+END
+
+SKIN:ScorchedEarth
+"Yanık Toprak"
+END
+
+SKIN:BlackTail
+"Siyah Kuyruk"
+END
+
+SKIN:TunnelLamps
+"Tünel Lambaları"
+END
+
 SKIN:EarnedDrop
 "MAÇ ÖDÜLÜ"
 END

@@ -44,6 +44,9 @@ SkinLoadout TankSkin_alone( Int id );
 TankSkinSlot TankSkin_slot( Int id );
 /// the table's skins for one slot of a unit, in id order
 void TankSkin_ofUnit( const AsciiString &unit, TankSkinSlot slot, std::vector<Int> &ids );
+/** What the table calls the units whose skins the menu has on that object's page, in id order: those that name the object or
+	* dress one of the models it stands in there.  A command center has its general's powers beside its own. */
+void TankSkin_unitsOnPageOf( const AsciiString &object, const std::vector<AsciiString> &models, std::vector<AsciiString> &units );
 /// the one of them this loadout has, 0 for none
 Int TankSkin_worn( SkinLoadout loadout, const AsciiString &unit, TankSkinSlot slot );
 /// the loadout with skin `id` in that slot in the place of what the unit wore there; 0 takes that off
@@ -313,7 +316,7 @@ struct TankSkinSwap
 	AsciiString from, to;
 };
 const std::vector<TankSkinSwap> &TankSkin_effectLists( Int id );
-/** The effect skins in this loadout for that weapon, projectile, unit or building: the ones that name it first, then
+/** The effect and ability skins in this loadout for that weapon, projectile, unit or building: the ones that name it first, then
 	* the ones that name none and so dress all of the player's. */
 void TankSkin_effectsOf( SkinLoadout loadout, const AsciiString &name, std::vector<Int> &ids );
 
@@ -331,6 +334,8 @@ Int TankSkin_forBuilding( SkinLoadout loadout, const AsciiString &particles, con
 AsciiString TankSkin_abilityButton( Int id );
 /// the first system it colours, as the unit burns it without a skin: what the menus' stage shows of the ability
 AsciiString TankSkin_abilityParticles( Int id );
+/// whether skin `id` has a Tint: one that burns systems of its own may have none
+Bool TankSkin_hasTint( Int id );
 /** What burns in `color` as skin `id` has it burn: as bright, in the skin's Tint with a little of its own hue
 	* left.  The colour itself for a skin without a Tint. */
 RGBColor TankSkin_tinted( Int id, const RGBColor &color );
@@ -339,7 +344,7 @@ RGBColor TankSkin_tinted( Int id, const RGBColor &color );
 const RGBColor *TankSkin_core( Int id, const AsciiString &burning );
 /// the loadout of the player that object belongs to, whatever a disguise shows; none for no object
 SkinLoadout TankSkin_ofOwner( const Object *obj );
-/// the effect skin in this loadout that names that object and has something in that system's place, 0 for none
+/// the effect or ability skin in this loadout that names that object and has something in that system's place, 0 for none
 Int TankSkin_forParticlesOf( SkinLoadout loadout, const AsciiString &object, const AsciiString &particles );
 /// the skin of its owner's that a system lit on that object, its exhaust or its fire, burns in, 0 for none
 Int TankSkin_forParticlesOn( const Object *obj, const AsciiString &particles );

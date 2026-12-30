@@ -26889,6 +26889,190 @@ SKIN:EffectSunLance
 "نیزه خورشید"
 END
 
+SKIN:LakePatrol
+"گشت دریاچه"
+END
+
+SKIN:NightPatrol
+"گشت شبانه"
+END
+
+SKIN:WhiteMuzzle
+"لوله سفید"
+END
+
+SKIN:Comet
+"دنباله‌دار"
+END
+
+SKIN:Rainforest
+"جنگل بارانی"
+END
+
+SKIN:SilverBullet
+"گلوله نقره‌ای"
+END
+
+SKIN:ConcreteRoad
+"جاده بتنی"
+END
+
+SKIN:IronLeaf
+"برگ آهنین"
+END
+
+SKIN:Foundry
+"ریخته‌گری"
+END
+
+SKIN:ShootingEmber
+"اخگر گذرا"
+END
+
+SKIN:SkyStorm
+"طوفان آسمان"
+END
+
+SKIN:Swallow
+"پرستو"
+END
+
+SKIN:NightBeetle
+"سوسک شب"
+END
+
+SKIN:SandSwimmer
+"شناگر شن"
+END
+
+SKIN:RedRust
+"زنگ سرخ"
+END
+
+SKIN:Scorched
+"سوخته"
+END
+
+SKIN:RacingStripe
+"نوار مسابقه"
+END
+
+SKIN:LineOfFire
+"خط آتش"
+END
+
+SKIN:Meltdown
+"ذوب هسته"
+END
+
+SKIN:RainOfArrows
+"باران تیر"
+END
+
+SKIN:SecondSunrise
+"طلوع دوم"
+END
+
+SKIN:LittleSuns
+"خورشیدهای کوچک"
+END
+
+SKIN:LightLeak
+"نشت نور"
+END
+
+SKIN:RingedPlanet
+"سیاره حلقه‌دار"
+END
+
+SKIN:MeteorShower
+"بارش شهابی"
+END
+
+SKIN:Burnout
+"تیک‌آف"
+END
+
+SKIN:Backblast
+"شعله عقب"
+END
+
+SKIN:PatchedArmor
+"زره وصله‌دار"
+END
+
+SKIN:SunBleached
+"کلاهک رنگ‌پریده"
+END
+
+SKIN:PressureFlame
+"شعله پرفشار"
+END
+
+SKIN:RedTracers
+"رسام سرخ"
+END
+
+SKIN:ArcWelder
+"جوش قوسی"
+END
+
+SKIN:SandGeysers
+"فواره شن"
+END
+
+SKIN:WhiteArmor
+"زره سفید"
+END
+
+SKIN:FlowingRainbow
+"رنگین‌کمان"
+END
+
+SKIN:RedSalvo
+"رگبار سرخ"
+END
+
+SKIN:PressureSpray
+"پاشش پرفشار"
+END
+
+SKIN:BurningCraters
+"گودال‌های سوزان"
+END
+
+SKIN:FuelMist
+"مه سوخت"
+END
+
+SKIN:RunwayLights
+"چراغ‌های باند"
+END
+
+SKIN:ArmorShards
+"ترکش زره"
+END
+
+SKIN:HeavyShell
+"گلوله سنگین"
+END
+
+SKIN:AmmoFire
+"آتش مهمات"
+END
+
+SKIN:ScorchedEarth
+"زمین سوخته"
+END
+
+SKIN:BlackTail
+"دم سیاه"
+END
+
+SKIN:TunnelLamps
+"چراغ‌های تونل"
+END
+
 GUI:MvpUnits
 "واحدهای نابودشده"
 END

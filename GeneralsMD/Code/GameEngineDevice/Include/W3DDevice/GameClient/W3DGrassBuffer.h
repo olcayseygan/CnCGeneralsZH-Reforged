@@ -38,6 +38,7 @@
 #include "GameLogic/ScriptEngine.h"
 #include "W3DDevice/GameClient/FoliagePlacement.h"
 #include "W3DDevice/GameClient/GrassDetail.h"
+#include "W3DDevice/GameClient/TerrainSnow.h"
 #include <vector>
 
 class BaseHeightMapRenderObjClass;
@@ -87,6 +88,11 @@ public:
 	/// A flame: the grass within radius catches; a burning cell lights its neighbours and the trees
 	/// on it, then is bare ground.  Never saved.
 	void ignite(const Vector3 &at, Real radius);
+	/// 3D Grass on this map and a picture that bends it under treads, Direct3D 11's.
+	Bool liesDown(void) const;
+	/// A tread from one point to the next, halfWidth world units either side of the line between them:
+	/// the blades lie that way, as flat as weight says, 1 to the ground, and rise again in seconds.
+	void press(const Vector3 &from, const Vector3 &to, Real halfWidth, Real weight);
 	/// At the render's sync point, once a logic frame: the burning cells burn on.
 	void stepBurning(W3DTreeBuffer *trees);
 	/// At the render's sync point: the structures logic made since the last look, which no build
@@ -195,6 +201,11 @@ private:
 		void include(Real bottom, Real top);
 	};
 	std::vector<GrassPatch> m_bladeChunks;
+	TerrainSnow::Tracks m_trodden;	///< the way the grass lies, over the whole height map; empty until the first press
+	std::vector<TerrainSnow::Tracks::Press> m_presses;	///< waiting for the next picture
+	UnsignedInt m_troddenAt = 0;	///< stepTrodden's last picture, in the renderer's milliseconds
+	Bool bladesGrowAt(Real cellX, Real cellY) const;	///< within the blade chunk the point lies in
+	void stepTrodden(void);					///< before a picture: the waiting presses, what rose since the last one, and both to the card
 	std::vector<GrassPatch> m_fieldChunks;
 	std::vector<UnsignedByte> m_propChunks; ///< has non-tuft props, including shrubs
 	Int m_width;

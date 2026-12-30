@@ -413,6 +413,9 @@ DX11BackendClass::DX11BackendClass()
 	TerrainDriftsView = NULL;
 	TerrainTracksTexture = NULL;
 	TerrainTracksView = NULL;
+	TroddenGrassTexture = NULL;
+	TroddenGrassView = NULL;
+	TroddenGrassSampler = NULL;
 	RayShadowsWanted = false;
 	RayShadowsRefused = false;
 	RayCapturing = false;
@@ -750,6 +753,7 @@ void DX11BackendClass::Shutdown()
 	Release_Terrain_Calm();
 	Release_Terrain_Close();
 	Release_Terrain_Snow();
+	Release_Trodden_Grass();
 	Release_Shadow_Casters();
 	Release_Instances();
 	Release_Scene_Depth();
@@ -2859,6 +2863,61 @@ void DX11BackendClass::Release_Terrain_Snow()
 		TerrainTracksTexture = NULL;
 	}
 	PipelineChanged = true;
+}
+
+/** The grass under treads, made whole when the first vehicle drives through a map's grass. */
+bool DX11BackendClass::Set_Trodden_Grass_Map(const unsigned char * texels, unsigned width, unsigned height)
+{
+	const unsigned texel_bytes = 2;
+	Release_Trodden_Grass();
+	if (Device == NULL || texels == NULL) {
+		return false;
+	}
+	ID3D11Device * const device = Device->Get_Device();
+	D3D11_SAMPLER_DESC description;
+	memset(&description, 0, sizeof(description));
+	description.Filter = D3D11_FILTER_MIN_MAG_LINEAR_MIP_POINT;
+	description.AddressU = D3D11_TEXTURE_ADDRESS_CLAMP;
+	description.AddressV = D3D11_TEXTURE_ADDRESS_CLAMP;
+	description.AddressW = D3D11_TEXTURE_ADDRESS_CLAMP;
+	description.ComparisonFunc = D3D11_COMPARISON_NEVER;
+	description.MaxLOD = D3D11_FLOAT32_MAX;
+	if (FAILED(device->CreateSamplerState(&description, &TroddenGrassSampler))) {
+		TroddenGrassSampler = NULL;
+		return false;
+	}
+	if (!make_written_texture(device, DXGI_FORMAT_R8G8_UNORM, texels, width * texel_bytes, width, height,
+			&TroddenGrassTexture, &TroddenGrassView)) {
+		Release_Trodden_Grass();
+		return false;
+	}
+	return true;
+}
+
+void DX11BackendClass::Update_Trodden_Grass(const unsigned char * texels, unsigned pitch, unsigned x, unsigned y,
+	unsigned width, unsigned height)
+{
+	if (TroddenGrassTexture == NULL) {
+		return;
+	}
+	const D3D11_BOX box = { x, y, 0, x + width, y + height, 1 };
+	Device->Get_Context()->UpdateSubresource(TroddenGrassTexture, 0, &box, texels, pitch, 0);
+}
+
+void DX11BackendClass::Release_Trodden_Grass()
+{
+	if (TroddenGrassView != NULL) {
+		TroddenGrassView->Release();
+		TroddenGrassView = NULL;
+	}
+	if (TroddenGrassTexture != NULL) {
+		TroddenGrassTexture->Release();
+		TroddenGrassTexture = NULL;
+	}
+	if (TroddenGrassSampler != NULL) {
+		TroddenGrassSampler->Release();
+		TroddenGrassSampler = NULL;
+	}
 }
 
 bool DX11BackendClass::Terrain_Snow() const
@@ -5338,6 +5397,12 @@ void DX11BackendClass::Bind_State_Objects()
 			Bound.TerrainDrifts = views[0];
 			Bound.TerrainTracks = views[1];
 		}
+	}
+
+	if (VertexProgram == ENGINE_SHADER_GRASS && (!known || TroddenGrassView != Bound.TroddenGrass)) {
+		context->VSSetShaderResources(TRODDEN_GRASS_SLOT, 1, &TroddenGrassView);
+		context->VSSetSamplers(TRODDEN_GRASS_SLOT, 1, &TroddenGrassSampler);
+		Bound.TroddenGrass = TroddenGrassView;
 	}
 }
 

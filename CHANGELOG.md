@@ -468,6 +468,12 @@ Bridges, walls and the towers that topple onto what stands beside them fall the 
 
 Options > Graphics > Buildings Break turns all of it off, faction buildings included. They swap to their damaged model and then to rubble as in EA's game, and the second of loading is yours again. The box stands where Collapsing Buildings stood and is on by default, under Classic Graphics and on Direct3D 9 too.
 
+## Grass lies down under a tank
+
+Drive a tank across a meadow and the grass goes down under its treads, pressed the way the tank went, in a lane that catches the light and leads back to where it came from. A few seconds later the blades are up again. Behind a Humvee they are up soonest, behind an Overlord last, and a parked vehicle keeps down what it stands on until it leaves.
+
+This is drawn and never counted: no unit is slower for it, and an enemy you cannot see bends no grass you can see. It needs Foliage Quality at Medium or higher and Direct3D 11.
+
 ## Snow that remembers who drove through it
 
 A winter map had a white floor. Now snow lies on it in drifts the wind has laid, a long climb to the crest and a short drop behind it, thin enough in the hollows for last year's grass to show. A tank presses two furrows through it with the snow thrown up along their edges, a truck leaves its wheels, a soldier a shallow trail, and where an army went through the furrows cross and run into each other. A road is no exception: the tracks go over it and on into the field behind. Falling snow fills them again in about a minute and a half. On a clear day the wind takes three.

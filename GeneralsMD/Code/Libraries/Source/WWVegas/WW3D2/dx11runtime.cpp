@@ -881,6 +881,24 @@ bool Direct3D11_Holds_Terrain_Snow()
 	return Active && Backend.Holds_Terrain_Snow();
 }
 
+bool Direct3D11_Set_Trodden_Grass_Map(const unsigned char * texels, unsigned width, unsigned height)
+{
+	return Active && Backend.Set_Trodden_Grass_Map(texels, width, height);
+}
+
+void Direct3D11_Update_Trodden_Grass(const unsigned char * texels, unsigned pitch, unsigned x, unsigned y,
+	unsigned width, unsigned height)
+{
+	if (Active) {
+		Backend.Update_Trodden_Grass(texels, pitch, x, y, width, height);
+	}
+}
+
+bool Direct3D11_Holds_Trodden_Grass()
+{
+	return Active && Backend.Holds_Trodden_Grass();
+}
+
 void Direct3D11_Set_Soft_Particles(bool soft)
 {
 	if (Active) {

@@ -219,6 +219,51 @@ TEST(a_capped_call_does_no_more_than_its_share_and_the_rest_catches_up)
 	CHECK_EQ(offUntouched(tracks), 0);
 }
 
+TEST(grass_lies_the_way_the_tread_went_and_every_way_stands_up_in_the_same_time)
+{
+	TerrainSnow::Tracks grass;
+	grass.reset(CELLS, CELLS, TerrainSnow::LEAN_CHANNELS);
+	CHECK(grass.isQuiet());
+	grass.press(10.0f, 10.0f, 30.0f, 10.0f, 0.2f, 0);		// along x
+	grass.press(40.0f, 50.0f, 50.0f, 40.0f, 0.2f, 0);		// and across both
+	CHECK(!grass.isQuiet());
+	const int perCell = TerrainSnow::TRACK_TEXELS;
+	const int flat = TerrainSnow::DEEPEST_PRESS, up = TerrainSnow::UNTOUCHED;
+	CHECK_EQ((int)grass.at(20 * perCell, 10 * perCell, 0), up + flat);
+	CHECK_EQ((int)grass.at(20 * perCell, 10 * perCell, 1), up);
+	CHECK_EQ((int)grass.at(45 * perCell, 45 * perCell, 0), up + flat);
+	CHECK_EQ((int)grass.at(45 * perCell, 45 * perCell, 1), up - flat);
+	CHECK_EQ((int)grass.at(20 * perCell, 10 * perCell + 4, 0), up);	// no ridge beside it
+
+	// a parked vehicle presses the same again every frame, which is nothing new to the card
+	int sent = 0;
+	const auto count = [&sent](int, int, int, int) { ++sent; };
+	grass.send(count, ALL_PATCHES);
+	CHECK(sent > 0);
+	sent = 0;
+	grass.press(10.0f, 10.0f, 30.0f, 10.0f, 0.2f, 0);
+	grass.send(count, ALL_PATCHES);
+	CHECK_EQ(sent, 0);
+
+	// a lighter vehicle across a fresh track leaves it as it lies, and turns it once it has half stood up
+	const float light = 0.6f;
+	grass.press(20.0f, 5.0f, 20.0f, 15.0f, 0.2f, 0, light);
+	CHECK_EQ((int)grass.at(20 * perCell, 10 * perCell, 0), up + flat);
+	grass.fall(STEP_MS * 60, STEP_MS, ALL_PATCHES);
+	CHECK_EQ((int)grass.at(20 * perCell, 10 * perCell, 0), up + flat - 60);
+	grass.press(20.0f, 5.0f, 20.0f, 15.0f, 0.2f, STEP_MS * 60, light);
+	CHECK_EQ((int)grass.at(20 * perCell, 10 * perCell, 0), up);
+	CHECK_EQ((int)grass.at(20 * perCell, 10 * perCell, 1), up + (int)(flat * light));
+
+	grass.fall(STEP_MS * 126, STEP_MS, ALL_PATCHES);
+	CHECK_EQ((int)grass.at(45 * perCell, 45 * perCell, 0), up + 1);
+	CHECK_EQ((int)grass.at(45 * perCell, 45 * perCell, 1), up - 1);
+	grass.fall(STEP_MS * 200, STEP_MS, ALL_PATCHES);
+	CHECK(!grass.isQuiet());	// upright, and the card not told yet
+	grass.send([](int, int, int, int) {}, ALL_PATCHES);
+	CHECK(grass.isQuiet());
+}
+
 TEST(a_large_map_halves_its_track_texels_until_it_fits)
 {
 	TerrainSnow::Tracks tracks;

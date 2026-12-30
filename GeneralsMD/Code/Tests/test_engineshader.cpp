@@ -103,6 +103,18 @@ TEST(engineshader_grass_keeps_tree_sway_without_a_camera_radius)
 	CHECK(!contains(trees, "float2 side = float2(floor(input.Sway.y)"));
 	CHECK(!contains(trees, "gleam"));
 
+	// Direct3D 11's grass alone reads the map of trodden grass
+	std::string sdl_grass;
+	CHECK(EngineShader_Vertex_Program(ENGINE_SHADER_GRASS, sdl_grass, VERTEX_SHADER_TARGET_SDL3_GPU));
+	CHECK(contains(grass, "TroddenGrass.SampleLevel"));
+	// by the root of the clump, which a blade keeps where its shade would be
+	CHECK(contains(grass, "float2 place = (root + c[22].z) * c[22].xy;"));
+	CHECK(grass.find("input.Sway.y = 1.0;") < grass.find("float4(input.Sway.yyy, 1.0)"));
+	CHECK(!contains(sdl_grass, "input.Sway.y = 1.0;"));
+	CHECK(grass.find("sway = lerp(sway, float3(normalize(way)") < grass.find("height * sway + input.Position"));
+	CHECK(!contains(trees, "TroddenGrass"));
+	CHECK(!contains(sdl_grass, "TroddenGrass"));
+
 	// ffvertex's output structure, as the tree program writes it.
 	const size_t output = grass.find("struct Output");
 	CHECK(output != std::string::npos);

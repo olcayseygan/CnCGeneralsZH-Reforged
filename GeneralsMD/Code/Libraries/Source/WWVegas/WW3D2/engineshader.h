@@ -51,6 +51,10 @@
 // past the buffer the shader declares.
 const unsigned ENGINE_SHADER_CONSTANTS = 96;
 
+// Where the grass program finds the map of trodden grass and its sampler, in the vertex stage and on
+// Direct3D 11 alone.  c22 places a world point in it (W3DGrassBuffer::beginDraw).
+const unsigned TRODDEN_GRASS_SLOT = 14;
+
 // Which of the engine's own shaders a draw has bound.  A shader that is not one of these has no
 // D3D11 counterpart, and a draw made with it is refused rather than drawn wrongly.  The water's
 // third shader, the environment-mapped one, is not here: it is the only shipped program that uses

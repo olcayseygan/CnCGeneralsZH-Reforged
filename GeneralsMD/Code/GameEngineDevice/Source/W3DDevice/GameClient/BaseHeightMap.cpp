@@ -2356,6 +2356,17 @@ void BaseHeightMapRenderObjClass::foliageHit(const Vector3 &location, Real radiu
 		m_grassBuffer->blast(location, GRASS_BLAST_SHARE * radius);
 }
 
+Bool BaseHeightMapRenderObjClass::grassLiesDown(void) const
+{
+	return m_grassBuffer != NULL && m_grassBuffer->liesDown();
+}
+
+void BaseHeightMapRenderObjClass::pressGrass(const Vector3 &from, const Vector3 &to, Real halfWidth, Real weight)
+{
+	if (grassLiesDown())
+		m_grassBuffer->press(from, to, halfWidth, weight);
+}
+
 //=============================================================================
 // BaseHeightMapRenderObjClass::addCrater
 //=============================================================================
@@ -2872,6 +2883,8 @@ void BaseHeightMapRenderObjClass::stepTrees(void)
 		if (!LogicThread::isInsideWindow()) {
 			m_grassBuffer->classifyIfWanted(m_map, m_treeBuffer);
 			m_grassBuffer->clearNewStructures();	// a script's or an OCL's, which no placement reported
+			if (TheTerrainTracksRenderObjClassSystem != NULL && m_grassBuffer->liesDown())
+				TheTerrainTracksRenderObjClassSystem->holdGrassDown();
 		}
 	}
 	// not while the load screen draws: the fog may not lie on the map yet

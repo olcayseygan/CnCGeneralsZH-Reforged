@@ -16,6 +16,7 @@
 #include <filesystem>
 #include <limits>
 #include <set>
+#include <tuple>
 #include <string>
 
 #include "Common/crc.h"
@@ -31304,6 +31305,37 @@ TEST(a_direct_strike_room_with_one_side_empty_does_not_start)
 	TheWritableGlobalData = saved;
 }
 
+TEST(skirmish_human_seat_is_editable_without_a_persona)
+{
+	CHECK( RoomOffersTakeover( TRUE, TRUE, FALSE ) );
+	CHECK( !RoomOffersTakeover( FALSE, TRUE, FALSE ) );
+	CHECK( !RoomOffersTakeover( TRUE, FALSE, FALSE ) );
+	CHECK( !RoomOffersTakeover( TRUE, TRUE, TRUE ) );
+
+	GlobalData *saved = TheWritableGlobalData;
+	TheWritableGlobalData = NEW GlobalData;
+	SkirmishGameInfo game;
+	game.init();
+	game.enterGame();
+	game.setLocalIP( 1 );
+	game.getSlot( 0 )->setState( SLOT_PLAYER, UnicodeString( u"Host" ), 1 );
+	game.getSlot( 0 )->setStartPos( 0 );
+	GameSlot *slot = game.getSlot( 1 );
+	slot->setState( SLOT_MED_AI );
+	CHECK( RoomShowsPersona( *slot, FALSE ) );
+	CHECK( !RoomShowsPersona( *slot, TRUE ) );
+	CHECK( RoomPickOccupant( &game, 1, SLOT_TAKEOVER ) );
+	CHECK( slot->isTakeover() && slot->isAI() && !slot->isHuman() );
+	CHECK_EQ( SlotPickOf( slot ), (Int)SLOT_TAKEOVER );
+	CHECK( !RoomShowsPersona( *slot, FALSE ) );
+	const std::vector<RoomStartPick> picks = RoomStartPicks( &game, 1 );
+	CHECK( picks.size() == 1 && picks[0].seat == 1 && picks[0].spot == 1 );
+	CHECK( RoomPickOccupant( &game, 1, SLOT_EASY_AI ) );
+	CHECK( RoomShowsPersona( *slot, FALSE ) );
+	delete TheWritableGlobalData;
+	TheWritableGlobalData = saved;
+}
+
 /** A click on a start: the host's goes to him, then to his computers in turn, and a click on one of his gives it
 	* up to the next without; nobody takes another player's.  A guest has his own seat alone. */
 TEST(a_start_spot_goes_round_the_seats_of_the_one_who_clicks)
@@ -41792,6 +41824,438 @@ TEST(flowfield_deck_overlapping_its_bank_strands_nobody)
 			CHECK_EQ(engine.countStrandedCellsForTest(anchor.x, anchor.y, FLOW_LOCO_INFANTRY), 0u);
 		}
 	}
+}
+
+TEST(flowfield_low_bridge_corners_leave_a_ramp_at_each_end)
+{
+	CHECK( Bridge::isWithinStepOfDeck(-10.0f, TRUE) );
+	CHECK( !Bridge::isWithinStepOfDeck(11.0f, TRUE) );
+	CHECK( Bridge::isWithinStepOfDeck(-20.0f, FALSE) );
+	CHECK( !Bridge::isWithinStepOfDeck(-21.0f, FALSE) );
+
+	const ICoord2D start = { 259, 120 }, end = { 300, 120 };
+	const int32_t a = 120 * 512 + 259, b = 120 * 512 + 300;
+	std::vector<int32_t> portals = { a, a + 1, b, a + 512, a + 513, b + 512 };
+	// Only the first bank has a usable ramp. Keep the other bank's connections.
+	FlowFieldEngine::dropPortalsOutOfReach(portals, 512, start, end, [=](int32_t cell)
+	{
+		return Bridge::isWithinStepOfDeck(cell == a + 1 ? -10.0f : -14.0f, TRUE);
+	});
+	CHECK( (portals == std::vector<int32_t>{ a + 1, b, b + 512 }) );
+	FlowFieldEngine::dropPortalsOutOfReach(portals, 512, start, end, [=](int32_t cell)
+	{
+		return cell == b + 512;
+	});
+	CHECK( (portals == std::vector<int32_t>{ a + 1, b + 512 }) );
+}
+
+TEST(flowfield_deck_beside_an_overlapping_ground_portal_has_a_way_on)
+{
+	FlowFieldEngine engine;
+	engine.initBlankForTest(48, 32);
+	for (int32_t y = 0; y < 32; ++y)
+	{
+		for (int32_t x = 22; x <= 24; ++x)
+			engine.setTestCellCost(FLOW_LOCO_INFANTRY, x, y, FlowFieldEngine::kBlockedCost, 0);
+	}
+
+	FlowBridgeDesc bridge;
+	bridge.layer = static_cast<PathfindLayerEnum>(LAYER_GROUND + 1);
+	bridge.x0 = 20;
+	bridge.y0 = 15;
+	bridge.width = 7;
+	bridge.height = 2;
+	bridge.destroyed = FALSE;
+	bridge.startCell = { 20, 15 };	// both mouths lie under the deck, as on real maps
+	bridge.endCell = { 26, 15 };
+	bridge.passable.assign(bridge.width * bridge.height, 1);
+	engine.addTestBridge(bridge);
+	engine.finalizeTestMap();
+
+	ICoord2D anchor = { 0, 0 };
+	CHECK(engine.ensureReachable(10, 16, LAYER_GROUND, 35, 15, LAYER_GROUND, FLOW_LOCO_INFANTRY, 1, &anchor));
+	const Coord3D goalPos = { 355.0f, 155.0f, 0.0f };
+
+	for (int32_t x = 20; x <= 26; ++x)
+	{
+		for (int32_t y = 15; y <= 16; ++y)
+		{
+			const Coord3D onDeck = { x * 10.0f + 5.0f, y * 10.0f + 5.0f, 0.0f };
+			const FlowSampleResult s = engine.sampleDirection(onDeck, bridge.layer, goalPos, anchor.x, anchor.y, LAYER_GROUND, FLOW_LOCO_INFANTRY, 2);
+			CHECK(s.valid);
+			// stepping down in place is a way on
+			const Bool stuck = s.layer == bridge.layer && s.steerPos.x == onDeck.x && s.steerPos.y == onDeck.y;
+			CHECK(!stuck);
+		}
+	}
+
+	Coord3D pos = { 105.0f, 165.0f, 0.0f };
+	PathfindLayerEnum layer = LAYER_GROUND;
+	std::set<std::tuple<int32_t, int32_t, int32_t>> visited;
+	Bool arrived = FALSE;
+	for (int32_t step = 0; step < 64 && !arrived; ++step)
+	{
+		if (!visited.insert(std::make_tuple(static_cast<int32_t>(pos.x / 10.0f), static_cast<int32_t>(pos.y / 10.0f), static_cast<int32_t>(layer))).second)
+			break;
+		const FlowSampleResult s = engine.sampleDirection(pos, layer, goalPos, anchor.x, anchor.y, LAYER_GROUND, FLOW_LOCO_INFANTRY, 2);
+		if (!s.valid)
+			break;
+		pos = s.steerPos;
+		layer = s.layer;
+		arrived = pos.x == goalPos.x && pos.y == goalPos.y;
+	}
+	CHECK(arrived);
+}
+
+/* every deck cell and portal cell reaches the goal by following directions, never coming back to a node */
+static int32_t flowfield_count_deck_walks_lost(FlowFieldEngine &engine, const FlowBridgeDesc &bridge, const Coord3D &goalPos, ICoord2D anchor)
+{
+	struct Start { int32_t x, y; PathfindLayerEnum layer; };
+	std::vector<Start> starts;
+	for (int32_t y = bridge.y0; y < bridge.y0 + bridge.height; ++y)
+		for (int32_t x = bridge.x0; x < bridge.x0 + bridge.width; ++x)
+			starts.push_back({ x, y, bridge.layer });
+	starts.push_back({ bridge.startCell.x, bridge.startCell.y, LAYER_GROUND });
+	starts.push_back({ bridge.endCell.x, bridge.endCell.y, LAYER_GROUND });
+
+	int32_t lost = 0;
+	for (const Start &start : starts)
+	{
+		Coord3D pos = { start.x * 10.0f + 5.0f, start.y * 10.0f + 5.0f, 0.0f };
+		PathfindLayerEnum layer = start.layer;
+		std::set<std::tuple<int32_t, int32_t, int32_t>> visited;
+		Bool arrived = FALSE;
+		for (int32_t step = 0; step < 256 && !arrived; ++step)
+		{
+			if (!visited.insert(std::make_tuple(static_cast<int32_t>(pos.x / 10.0f), static_cast<int32_t>(pos.y / 10.0f), static_cast<int32_t>(layer))).second)
+				break;
+			const FlowSampleResult s = engine.sampleDirection(pos, layer, goalPos, anchor.x, anchor.y, LAYER_GROUND, FLOW_LOCO_INFANTRY, 2);
+			if (!s.valid)
+				break;
+			pos = s.steerPos;
+			layer = s.layer;
+			arrived = pos.x == goalPos.x && pos.y == goalPos.y;
+		}
+		if (!arrived)
+			++lost;
+	}
+	return lost;
+}
+
+TEST(flowfield_exit_portal_in_a_narrow_mouth_is_never_a_second_goal)
+{
+	int32_t lost = 0;
+	for (int32_t goalX = 29; goalX <= 40; ++goalX)
+	{
+		FlowFieldEngine engine;
+		engine.initBlankForTest(48, 32);
+		for (int32_t y = 0; y < 32; ++y)
+		{
+			for (int32_t x = 22; x <= 24; ++x)
+				engine.setTestCellCost(FLOW_LOCO_INFANTRY, x, y, FlowFieldEngine::kBlockedCost, 0);
+		}
+		for (int32_t x = 25; x <= 34; ++x)
+		{
+			engine.setTestCellCost(FLOW_LOCO_INFANTRY, x, 14, FlowFieldEngine::kBlockedCost, 0);
+			engine.setTestCellCost(FLOW_LOCO_INFANTRY, x, 17, FlowFieldEngine::kBlockedCost, 0);
+		}
+
+		FlowBridgeDesc bridge;
+		bridge.layer = static_cast<PathfindLayerEnum>(LAYER_GROUND + 1);
+		bridge.x0 = 20;
+		bridge.y0 = 15;
+		bridge.width = 7;
+		bridge.height = 2;
+		bridge.destroyed = FALSE;
+		bridge.startCell = { 20, 15 };
+		bridge.endCell = { 26, 15 };
+		bridge.passable.assign(bridge.width * bridge.height, 1);
+		engine.addTestBridge(bridge);
+		engine.finalizeTestMap();
+
+		ICoord2D anchor = { 0, 0 };
+		CHECK(engine.ensureReachable(10, 16, LAYER_GROUND, goalX, 15, LAYER_GROUND, FLOW_LOCO_INFANTRY, 1, &anchor));
+		const Coord3D goalPos = { goalX * 10.0f + 5.0f, 155.0f, 0.0f };
+		lost += flowfield_count_deck_walks_lost(engine, bridge, goalPos, anchor);
+		CHECK_EQ(engine.countStrandedCellsForTest(anchor.x, anchor.y, FLOW_LOCO_INFANTRY), 0u);
+	}
+	CHECK_EQ(lost, 0);
+}
+
+/* Where a deck's footprint and a ground exit overlap, a deck cell beside the exit steps down onto it.  It
+	 used to read only its deck neighbours, find none lower, and call itself the goal: the steering point
+	 was its own cell and a unit that reached it turned on the spot (the Burton spin). */
+TEST(flowfield_deck_cell_beside_an_overlapping_exit_has_a_way_on)
+{
+	FlowFieldEngine engine;
+	engine.initBlankForTest(48, 32);
+	for (int32_t y = 0; y < 32; ++y)
+	{
+		for (int32_t x = 20; x <= 26; ++x)
+			engine.setTestCellCost(FLOW_LOCO_INFANTRY, x, y, FlowFieldEngine::kBlockedCost, 0);
+	}
+
+	FlowBridgeDesc bridge;
+	bridge.layer = static_cast<PathfindLayerEnum>(LAYER_GROUND + 1);
+	bridge.x0 = 20;
+	bridge.y0 = 15;
+	bridge.width = 12;	// the deck runs on over five cells of bank, 27 to 31
+	bridge.height = 2;
+	bridge.destroyed = FALSE;
+	bridge.startCell = { 19, 15 };
+	bridge.endCell = { 27, 15 };	// this exit stands inside the deck's footprint
+	bridge.passable.assign(bridge.width * bridge.height, 1);
+	engine.addTestBridge(bridge);
+	engine.finalizeTestMap();
+
+	ICoord2D anchor = { 0, 0 };
+	CHECK(engine.ensureReachable(10, 15, LAYER_GROUND, 40, 15, LAYER_GROUND, FLOW_LOCO_INFANTRY, 1, &anchor));
+	const Coord3D goalPos = { 405.0f, 155.0f, 0.0f };
+	for (int32_t x = 20; x <= 31; ++x)
+	{
+		for (int32_t y = 15; y <= 16; ++y)
+		{
+			const Coord3D onDeck = { x * 10.0f + 5.0f, y * 10.0f + 5.0f, 0.0f };
+			const FlowSampleResult s = engine.sampleDirection(onDeck, bridge.layer, goalPos, anchor.x, anchor.y, LAYER_GROUND, FLOW_LOCO_INFANTRY, 2);
+			CHECK(s.valid);
+			if (!s.valid)
+				continue;
+			// the exit cell itself steps down in place, onto the ground: that is a way on
+			const Bool stuck = s.layer == bridge.layer && s.steerPos.x == onDeck.x && s.steerPos.y == onDeck.y;
+			CHECK(!stuck);
+			// a cell short of the exit is still over the deck, above shut ground: the unit keeps the deck layer
+			if (x == 26 && y == 15)
+				CHECK_EQ(s.layer, bridge.layer);
+		}
+	}
+}
+
+/* A ground exit by a ramp keeps the cost the flood gave it while the cells round it are smoothed up, so it
+	 could be left under every cell it steps to and read as a goal: Burton turned on the spot on one. */
+TEST(flowfield_ground_exit_beside_the_water_is_never_a_second_goal)
+{
+	for (int32_t goalY = 2; goalY <= 8; ++goalY)
+	{
+		FlowFieldEngine engine;
+		engine.initBlankForTest(48, 32);
+		for (int32_t y = 0; y < 32; ++y)
+		{
+			for (int32_t x = 12; x <= 30; ++x)
+				engine.setTestCellCost(FLOW_LOCO_INFANTRY, x, y, FlowFieldEngine::kBlockedCost, 0);
+		}
+		for (int32_t y = 0; y < 32; ++y)
+			if (y < 10 || y > 14)
+				engine.setTestCellCost(FLOW_LOCO_INFANTRY, 11, y, FlowFieldEngine::kBlockedCost, 0);
+
+		FlowBridgeDesc bridge;
+		bridge.layer = static_cast<PathfindLayerEnum>(LAYER_GROUND + 1);
+		bridge.x0 = 11;
+		bridge.y0 = 10;
+		bridge.width = 20;
+		bridge.height = 5;
+		bridge.destroyed = FALSE;
+		bridge.startCell = { 11, 10 };
+		bridge.endCell = { 11, 14 };
+		bridge.passable.assign(bridge.width * bridge.height, 1);
+		engine.addTestBridge(bridge);
+		engine.finalizeTestMap();
+
+		ICoord2D anchor = { 0, 0 };
+		CHECK(engine.ensureReachable(9, 20, LAYER_GROUND, 8, goalY, LAYER_GROUND, FLOW_LOCO_INFANTRY, 1, &anchor));
+		const Coord3D goalPos = { 85.0f, goalY * 10.0f + 5.0f, 0.0f };
+		for (int32_t y = 10; y <= 14; ++y)
+		{
+			const Coord3D onExit = { 115.0f, y * 10.0f + 5.0f, 0.0f };
+			const FlowSampleResult s = engine.sampleDirection(onExit, LAYER_GROUND, goalPos, anchor.x, anchor.y, LAYER_GROUND, FLOW_LOCO_INFANTRY, 2);
+			CHECK(s.valid);
+			const Bool stuck = s.layer == LAYER_GROUND && s.steerPos.x == onExit.x && s.steerPos.y == onExit.y;
+			CHECK(!stuck);
+		}
+		// and the deck cells above them: lifting an exit must not leave the deck cells beside it a hollow
+		for (int32_t x = 11; x <= 16; ++x)
+		{
+			for (int32_t y = 10; y <= 14; ++y)
+			{
+				const Coord3D onDeck = { x * 10.0f + 5.0f, y * 10.0f + 5.0f, 0.0f };
+				const FlowSampleResult s = engine.sampleDirection(onDeck, bridge.layer, goalPos, anchor.x, anchor.y, LAYER_GROUND, FLOW_LOCO_INFANTRY, 2);
+				CHECK(s.valid);
+				const Bool stuck = s.layer == bridge.layer && s.steerPos.x == onDeck.x && s.steerPos.y == onDeck.y;
+				CHECK(!stuck);
+			}
+		}
+	}
+}
+
+TEST(flowfield_deck_past_the_corridor_is_lifted_with_its_exit)
+{
+	for (int32_t goalX = 2; goalX <= 15; ++goalX)
+	{
+		FlowFieldEngine engine;
+		engine.initBlankForTest(96, 32);
+		for (int32_t y = 0; y < 32; ++y)
+		{
+			for (int32_t x = 49; x <= 51; ++x)
+				engine.setTestCellCost(FLOW_LOCO_INFANTRY, x, y, FlowFieldEngine::kBlockedCost, 0);
+		}
+		for (int32_t x = 36; x <= 46; ++x)
+		{
+			engine.setTestCellCost(FLOW_LOCO_INFANTRY, x, 14, FlowFieldEngine::kBlockedCost, 0);
+			engine.setTestCellCost(FLOW_LOCO_INFANTRY, x, 17, FlowFieldEngine::kBlockedCost, 0);
+		}
+
+		FlowBridgeDesc bridge;
+		bridge.layer = static_cast<PathfindLayerEnum>(LAYER_GROUND + 1);
+		bridge.x0 = 47;	// the corridor ends at x 47: the deck runs on past it
+		bridge.y0 = 15;
+		bridge.width = 7;
+		bridge.height = 2;
+		bridge.destroyed = FALSE;
+		bridge.startCell = { 47, 15 };
+		bridge.endCell = { 53, 15 };
+		bridge.passable.assign(bridge.width * bridge.height, 1);
+		engine.addTestBridge(bridge);
+		engine.finalizeTestMap();
+
+		ICoord2D anchor = { 0, 0 };
+		CHECK(engine.ensureReachable(10, 16, LAYER_GROUND, goalX, 15, LAYER_GROUND, FLOW_LOCO_INFANTRY, 1, &anchor));
+		const Coord3D goalPos = { goalX * 10.0f + 5.0f, 155.0f, 0.0f };
+		for (int32_t x = 47; x <= 53; ++x)
+		{
+			for (int32_t y = 15; y <= 16; ++y)
+			{
+				const Coord3D onDeck = { x * 10.0f + 5.0f, y * 10.0f + 5.0f, 0.0f };
+				const FlowSampleResult s = engine.sampleDirection(onDeck, bridge.layer, goalPos, anchor.x, anchor.y, LAYER_GROUND, FLOW_LOCO_INFANTRY, 2);
+				CHECK(s.valid);
+				const Bool stuck = s.layer == bridge.layer && s.steerPos.x == onDeck.x && s.steerPos.y == onDeck.y;
+				CHECK(!stuck);
+			}
+		}
+		const Coord3D onExit = { 475.0f, 155.0f, 0.0f };
+		const FlowSampleResult s = engine.sampleDirection(onExit, LAYER_GROUND, goalPos, anchor.x, anchor.y, LAYER_GROUND, FLOW_LOCO_INFANTRY, 2);
+		CHECK(s.valid);
+		const Bool stuck = s.layer == LAYER_GROUND && s.steerPos.x == onExit.x && s.steerPos.y == onExit.y;
+		CHECK(!stuck);
+		CHECK_EQ(engine.countStrandedCellsForTest(anchor.x, anchor.y, FLOW_LOCO_INFANTRY), 0u);
+	}
+}
+
+/* Random walls and goals, no bridge: smoothing must leave no reached cell as a second goal for either
+	 locomotor class (a unit on one circles there for good). */
+TEST(flowfield_random_walls_leave_no_stranded_cell)
+{
+	unsigned seed = 777;
+	auto rnd = [&](int n) { seed = seed * 1664525u + 1013904223u; return static_cast<int>((seed >> 8) % n); };
+	int checked = 0;
+	for (int iter = 0; iter < 300; ++iter)
+	{
+		FlowFieldEngine engine;
+		engine.initBlankForTest(80, 64);
+		const FlowLocoClass loco = (iter & 1) ? FLOW_LOCO_VEHICLE : FLOW_LOCO_INFANTRY;
+		const int blobs = 10 + rnd(40);
+		for (int k = 0; k < blobs; ++k)
+		{
+			const int bx = rnd(80), by = rnd(64), bw = 1 + rnd(8), bh = 1 + rnd(8);
+			for (int y = by; y < std::min(64, by + bh); ++y)
+				for (int x = bx; x < std::min(80, bx + bw); ++x)
+					engine.setTestCellCost(loco, x, y, FlowFieldEngine::kBlockedCost, 0);
+		}
+		engine.finalizeTestMap();
+		const int gx = rnd(80), gy = rnd(64), sx = rnd(80), sy = rnd(64);
+		ICoord2D anchor = { 0, 0 };
+		if (!engine.ensureReachable(sx, sy, LAYER_GROUND, gx, gy, LAYER_GROUND, loco, 1, &anchor))
+			continue;
+		++checked;
+		CHECK_EQ(engine.countStrandedCellsForTest(anchor.x, anchor.y, loco), 0u);
+	}
+	CHECK(checked >= 200);
+}
+
+/* Random bridges over a wall of water, random goals on either bank, and every ground and deck cell
+	 sampled: none may be a second goal (a unit there turns on the spot for good). The goal's own cell is
+	 where a unit rightly stands still. */
+TEST(flowfield_random_bridges_leave_no_cell_without_a_way_on)
+{
+	static const int32_t kW = 64, kH = 48;
+	uint32_t seed = 12345;
+	auto rnd = [&seed](int32_t n) { seed = seed * 1664525u + 1013904223u; return static_cast<int32_t>((seed >> 8) % static_cast<uint32_t>(n)); };
+
+	uint32_t stuck = 0, sampled = 0;
+	int32_t fields = 0;
+	UnsignedInt frame = 100;
+	for (int32_t iter = 0; iter < 600; ++iter)
+	{
+		FlowFieldEngine engine;
+		engine.initBlankForTest(kW, kH);
+
+		// a river of blocked columns, some rocks on the banks
+		const int32_t riverX = 20 + rnd(6), riverW = 10 + rnd(10);
+		std::vector<uint8_t> water(kW * kH, 0);
+		for (int32_t y = 0; y < kH; ++y)
+			for (int32_t x = riverX; x < riverX + riverW; ++x)
+				water[y * kW + x] = 1;
+		for (int32_t k = 0; k < 40; ++k)
+		{
+			const int32_t x = rnd(kW), y = rnd(kH);
+			if (x < riverX - 1 || x > riverX + riverW)
+				water[y * kW + x] = 1;
+		}
+		for (int32_t y = 0; y < kH; ++y)
+			for (int32_t x = 0; x < kW; ++x)
+				if (water[y * kW + x])
+					engine.setTestCellCost(FLOW_LOCO_INFANTRY, x, y, FlowFieldEngine::kBlockedCost, 0);
+
+		// the deck spans the river and starts on the bank or one cell into the river's edge
+		FlowBridgeDesc bridge;
+		bridge.layer = static_cast<PathfindLayerEnum>(LAYER_GROUND + 1);
+		bridge.x0 = riverX - 1 + rnd(2);
+		bridge.y0 = 14 + rnd(8);
+		bridge.width = riverX + riverW + 1 - bridge.x0;
+		bridge.height = 2 + rnd(4);
+		bridge.destroyed = FALSE;
+		bridge.startCell = { bridge.x0, bridge.y0 + rnd(bridge.height) };
+		bridge.endCell = { bridge.x0 + bridge.width - 1, bridge.y0 + rnd(bridge.height) };
+		bridge.passable.assign(bridge.width * bridge.height, 1);
+		engine.addTestBridge(bridge);
+		engine.finalizeTestMap();
+
+		const int32_t goalX = std::max<int32_t>(1, rnd(2) ? rnd(riverX - 3) : riverX + riverW + 2 + rnd(10));
+		const int32_t goalY = rnd(kH);
+		ICoord2D anchor = { 0, 0 };
+		const int32_t startX = rnd(2) ? 2 : kW - 3;
+		const int32_t startY = rnd(kH);
+		if (!engine.ensureReachable(startX, startY, LAYER_GROUND, goalX, goalY, LAYER_GROUND, FLOW_LOCO_INFANTRY, 1, &anchor))
+			continue;
+		const Coord3D goalPos = { goalX * 10.0f + 5.0f, goalY * 10.0f + 5.0f, 0.0f };
+		++fields;
+
+		for (int32_t y = 0; y < kH; ++y)
+		{
+			for (int32_t x = 0; x < kW; ++x)
+			{
+				const Bool onDeck = x >= bridge.x0 && x < bridge.x0 + bridge.width && y >= bridge.y0 && y < bridge.y0 + bridge.height;
+				const Bool isGoal = (x == anchor.x && y == anchor.y) || (x == goalX && y == goalY);
+				if (isGoal)
+					continue;
+				const Coord3D pos = { x * 10.0f + 5.0f, y * 10.0f + 5.0f, 0.0f };
+				for (int32_t onBridge = 0; onBridge < 2; ++onBridge)
+				{
+					if ((onBridge && !onDeck) || (!onBridge && water[y * kW + x]))
+						continue;
+					const PathfindLayerEnum layer = onBridge ? bridge.layer : LAYER_GROUND;
+					++frame;
+					const FlowSampleResult s = engine.sampleDirection(pos, layer, goalPos, anchor.x, anchor.y, LAYER_GROUND, FLOW_LOCO_INFANTRY, frame);
+					if (!s.valid)
+						continue;
+					++sampled;
+					if (s.layer == layer && s.steerPos.x == pos.x && s.steerPos.y == pos.y)
+						++stuck;
+				}
+			}
+		}
+	}
+	CHECK(fields >= 400);
+	CHECK(sampled >= 800000u);
+	CHECK_EQ(stuck, 0u);
 }
 
 TEST(flowfield_deterministic_across_runs)

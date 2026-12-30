@@ -346,7 +346,9 @@ One Particle Cannon beam no longer destroys another superweapon. Since a Particl
 
 Scrap makes a Quad Cannon stronger against ground targets, at every rank. The guns it picks up hit for less than the one it is built with, and could not fire any faster to make up for it, so a crate cost it a fifth of its damage. Now the first crate adds a fifth and the second takes it to two fifths. Its fire against aircraft is as it was.
 
-Soldiers no longer stop at the end of a bridge and turn on the spot. Where the bridge begins over its own bank, the route led them onto the first stretch and had no next step for them there. Forty Rangers sent back over the long bridge of Golden Oasis all arrive now, where not one of them did.
+Soldiers no longer stop at the end of a bridge and turn on the spot. Forty Rangers sent back over the long bridge on Golden Oasis all arrive now, where none did before. Soldiers standing too far below the deck to step onto it now walk around to the ramp. Older replays with bridge crossings may play out differently.
+
+You can command two armies in a skirmish again. Choose Human from the second army's difficulty list to control it alongside your own.
 
 A jet that emptied its missiles close to its own runway flies straight home. It used to turn round where the approach begins, come out beside the line instead of on it, and circle there twice before it landed. Now it goes a little further out before it turns. Raptors, Auroras, MiGs and Stealth Fighters circled on half of such returns and circle on none.
 

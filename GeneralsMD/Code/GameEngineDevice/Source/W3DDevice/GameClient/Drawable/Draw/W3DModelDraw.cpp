@@ -1972,6 +1972,7 @@ W3DModelDraw::W3DModelDraw(Thing *thing, const ModuleData* moduleData) : DrawMod
 		m_drawnTurretPitch[i] = 0.0f;
 	m_needRecalcBoneParticleSystems = false;
 	m_fullyObscuredByShroud = false;
+	m_isDustSnow = FALSE;
 	m_groundMotionPos.zero();
 	m_groundMotionAngle = 0.0f;
 	m_groundMotionFrame = 0;
@@ -4014,6 +4015,26 @@ Int W3DModelDraw::particleSkin(const ParticleSystemTemplate* particles) const
 	return getDrawable()->isKindOf(KINDOF_STRUCTURE)
 		? TankSkin_forBuilding(loadout, name, m_curState ? m_curState->m_modelName.str() : NULL)
 		: TankSkin_forParticles(loadout, name);
+}
+
+//-------------------------------------------------------------------------------------------------
+ParticleSystem* W3DModelDraw::createDust(const ParticleSystemTemplate* kind) const
+{
+	const Int skin = particleSkin(kind);
+	ParticleSystem* dust = TheParticleSystemManager->createWornParticleSystem(kind, skin);
+	// important: mark it as do-not-save, since we'll just re-create it when we reload.
+	dust->setSaveable(FALSE);
+	if (m_isDustSnow && skin == 0)
+		dust->turnToSnow();		// day's white: the smoke tint darkens it at night as it is drawn
+	return dust;
+}
+
+//-------------------------------------------------------------------------------------------------
+Bool W3DModelDraw::isDustStale() const
+{
+	const WorldHeightMap* map = TheTerrainRenderObject && !TheGlobalData->m_classicGraphics ? TheTerrainRenderObject->getMap() : NULL;
+	const Coord3D* pos = getDrawable()->getPosition();
+	return (map != NULL && map->isSnowAt(pos->x, pos->y)) != m_isDustSnow;
 }
 
 //-------------------------------------------------------------------------------------------------

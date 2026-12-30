@@ -499,7 +499,8 @@ public:
 	typedef Int Color;
 
 	void tintAllColors( Color tintColor );
-	
+	void turnToSnow( void );		///< dust off snow instead of off earth; before the first spawn, as every key
+
 	ParticleRandomPerFrame m_colorScale;								///< color coefficient
 
 	ParticleRandomBurstDelay m_burstDelay;								///< time between particle emissions

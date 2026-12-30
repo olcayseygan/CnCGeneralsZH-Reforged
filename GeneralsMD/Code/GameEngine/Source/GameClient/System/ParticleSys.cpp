@@ -1258,6 +1258,21 @@ void ParticleSystemInfo::tintAllColors( Color tintColor )
 
 }  // end loadPostProcess
 
+// ------------------------------------------------------------------------------------------------
+void ParticleSystemInfo::turnToSnow( void )
+{
+	const RGBColor SNOW = { 228.0f / 255.0f, 232.0f / 255.0f, 238.0f / 255.0f };		// the rotor wash's over snow
+	const Real SNOW_OPACITY = 1.5f;		// of the earth's: white on white shows less than brown does
+
+	for( Int key = 0; key < MAX_KEYFRAMES; ++key )
+	{
+		m_colorKey[ key ].color = SNOW;
+		GameClientRandomVariable &alpha = m_alphaKey[ key ].var;
+		alpha.setRange( min( alpha.getMinimumValue() * SNOW_OPACITY, 1.0f ), min( alpha.getMaximumValue() * SNOW_OPACITY, 1.0f ),
+			alpha.getDistributionType() );
+	}
+}
+
 
 // ------------------------------------------------------------------------------------------------
 /** CRC */

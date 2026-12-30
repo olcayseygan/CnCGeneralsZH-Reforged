@@ -10189,8 +10189,15 @@ void InGameUI::displayCantBuildMessage( LegalBuildCode lbc )
 
 		//---------------------------------------------------------------------------------------------
 		case LBC_TOO_CLOSE_TO_ENEMY:
-			TheInGameUI->message( "GUI:CantBuildTooCloseToEnemy" );
+		{
+			UnicodeString reason = InGameUI_proRulesBuildWarning( TheGameText->fetch( "GUI:ProRules" ),
+				TheGameText->fetch( "GUI:CantBuildTooCloseToEnemy" ) );
+			if( MatchMessages_on() )
+				MatchMessages_refuse( reason );
+			else
+				TheInGameUI->message( UnicodeString( u"%ls" ), reason.str() );
 			break;
+		}
 
 		//---------------------------------------------------------------------------------------------
 		case LBC_NO_CLEAR_PATH:

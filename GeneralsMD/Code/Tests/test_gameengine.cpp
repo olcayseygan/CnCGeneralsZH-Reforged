@@ -14046,6 +14046,19 @@ TEST(a_base_can_be_planned_into_fog_but_not_into_shroud)
 	CHECK( BuildAssistant_shroudBlocksBuilding( CELLSHROUD_SHROUDED ) == TRUE );
 }
 
+TEST(pro_rules_build_warning_names_the_rule_and_reason)
+{
+	UnicodeString warning = InGameUI_proRulesBuildWarning( UnicodeString( u"Pro Rules" ), UnicodeString( u"Too close" ) );
+	CHECK( warning.compare( u"Pro Rules - Too close" ) == 0 );
+}
+
+TEST(sneak_attack_without_reference_requires_explored_ground)
+{
+	CHECK( ActionManager_canSneakAttackWithoutReference( CELLSHROUD_CLEAR ) );
+	CHECK( ActionManager_canSneakAttackWithoutReference( CELLSHROUD_FOGGED ) );
+	CHECK( !ActionManager_canSneakAttackWithoutReference( CELLSHROUD_SHROUDED ) );
+}
+
 /** A plan is not a scout.  A structure that has been placed but not started opens no shroud at all,
 	 so drawing a base out into the fog cannot be used to see what is standing there.  Once the
 	 builder arrives the structure sees as far as its template says, finished or not. */
@@ -31751,6 +31764,11 @@ TEST(pro_rules_ban_the_listed_things_and_nothing_beside_them)
 	// rule 9: the clearance is past a Patriot's and a Stinger Site's ground reach, 225 in Weapon.ini,
 	// so no foundation goes down inside an enemy's own defensive cover
 	CHECK( (Int)PRO_RULES_ENEMY_STRUCTURE_CLEARANCE > 225 );
+
+	// the Sneak Attack still surfaces beside an enemy building, a worker's own tunnel does not
+	CHECK( ProRulesIsSneakAttackTunnel( AsciiString( "GLASneakAttackTunnelNetwork" ) ) );
+	CHECK( ProRulesIsSneakAttackTunnel( AsciiString( "Demo_GLASneakAttackTunnelNetwork" ) ) );
+	CHECK( !ProRulesIsSneakAttackTunnel( AsciiString( "GLATunnelNetwork" ) ) );
 }
 
 /* Rules 12 to 15 ride on the one Pro Rules box like every other rule: three upgrades by name, and

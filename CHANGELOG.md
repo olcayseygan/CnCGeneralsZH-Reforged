@@ -418,6 +418,8 @@ Rise of the Reds' Russia and Europe have their general's powers. Both name a tra
 
 In Rise of the Reds, Russia and Europe have their own announcers again. Commando Insertion no longer triggers a Particle Cannon warning. Field Promotion reaches every eligible soldier in its circle, and Europe's Satellite Uplink reveals the whole map, even behind hills. You can deploy the Bulldog turret with superweapons off and upgrade all selected idle component towers in one click. Older mod replays may play out differently.
 
+A Sneak Attack may come up beside an enemy building under Pro Rules again. The rule that keeps foundations 300 away from an enemy's walls had caught the tunnel too; the tunnels your workers dig still keep their distance, and the red ghost now names Pro Rules as the reason. In Contra the Sneak Attack works again, on any ground you have scouted. Older replays with a Sneak Attack may play out differently.
+
 `speed` in the console works during a match again. In a skirmish or a mission `speed 300` runs the game at three times the original's pace and `speed reset` gives it back, so you can hurry through the quiet minutes. A rated match against the computer keeps its speed.
 
 A jet that came home nose to tail with its runway could fly straight on, off the map, and never turn round.

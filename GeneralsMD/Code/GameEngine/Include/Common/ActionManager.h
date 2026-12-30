@@ -58,6 +58,12 @@ enum CanEnterType
 	COMBATDROP_INTO
 };
 
+// Mods can omit the Sneak Attack tunnel footprint. Only explored ground is then required.
+inline Bool ActionManager_canSneakAttackWithoutReference( CellShroudStatus status )
+{
+	return status != CELLSHROUD_SHROUDED;
+}
+
 // ------------------------------------------------------------------------------------------------
 // ------------------------------------------------------------------------------------------------
 //-------------------------------------------------------------------------------------------------

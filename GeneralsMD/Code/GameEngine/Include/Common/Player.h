@@ -298,6 +298,8 @@ Bool IsSiloMissile( const SpecialPowerTemplate *power );
 // the derrick cluster rules measure with, which is also more than a Patriot or a Stinger Site
 // reaches on the ground, so a scaffold wall cannot be laid under an enemy's own defences.
 enum { PRO_RULES_ENEMY_STRUCTURE_CLEARANCE = 300 };
+// The Sneak Attack is a general's power meant for the enemy's base, not a scaffold: rule 9 leaves it out.
+Bool ProRulesIsSneakAttackTunnel( const AsciiString &templateName );
 
 // Rule 16: a player may have this many Patriots, Gatling Cannons and Stinger Sites around one cluster
 // of oil derricks.  A cluster is every derrick reachable from another in steps no longer than the

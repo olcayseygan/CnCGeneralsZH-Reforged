@@ -3534,6 +3534,12 @@ Bool ProRulesRefuseSpecialPower( const Player *player, const SpecialPowerTemplat
          || ( TheGameLogic->isProRules() && ProRulesBanSpecialPower( power->getSpecialPowerType(), player->getRankLevel() ) );
 }
 
+// rule 9
+Bool ProRulesIsSneakAttackTunnel( const AsciiString &templateName )
+{
+  return templateName.endsWithNoCase( "GLASneakAttackTunnelNetwork" );
+}
+
 // rule 16
 Bool ProRulesIsOilDerrick( const AsciiString &templateName )
 {

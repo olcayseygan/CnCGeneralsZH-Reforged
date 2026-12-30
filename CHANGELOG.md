@@ -106,6 +106,12 @@ A player asked for Persian on our Discord, and here it is. Options > System > La
 
 Persian words often hold two letters apart with a half space, and those are drawn the way you write them, in chat and player names too. The screens are not mirrored. No native speaker has read the lines yet, so if one sounds wrong, send it to us.
 
+## Cheats for a match among friends
+
+The host of a LAN or custom online room has a new box, Cheats, off in every new room. Tick it and everybody in that match may use the trainer the skirmish already has: open the console with the key above Tab, type `trainer`, and click. A cheat works on every screen at the same moment, so the game stays in step, and nobody can take over another player's army.
+
+Everyone can see the box is on before pressing ready: it stands on the room's rules card, the chat says when the host changes it, and the loading screen repeats it. An online match played with it gives no XP, drops no skin and leaves no win or loss on anybody's profile. Quick Match and Play vs AI never have it, and an older version cannot join such a room.
+
 ## A cap on late income for smaller battles
 
 Once the supply piles run low, Hackers, Black Markets and Supply Drop Zones decide how big a match grows. The skirmish, LAN and custom online rooms have a new box for hosts who like it smaller, Late Income Cap, off by default. With it on, those three together pay a player at most $1,500 a minute of game time. That is about two Supply Drop Zones, four Black Markets or ten fresh Hackers, and the figure is the same for every army, whatever it builds or captures.

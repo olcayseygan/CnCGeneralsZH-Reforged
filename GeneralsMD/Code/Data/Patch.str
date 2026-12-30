@@ -1958,6 +1958,10 @@ TOOLTIP:RoomProRules
 "The tournament list of banned weapons and units."
 END
 
+TOOLTIP:RoomCheatPanelTitle
+"Everyone may cheat: open the console with the key above Tab and type trainer. The match gives no XP and drops no skins."
+END
+
 TOOLTIP:RoomLimitArmies
 "Only the original USA, China and GLA armies."
 END

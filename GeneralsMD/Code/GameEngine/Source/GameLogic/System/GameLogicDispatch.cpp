@@ -2920,29 +2920,31 @@ void GameLogic::logicMessageDispatcher( GameMessage *msg, AIGroup *orderedGroup 
 
 		// --------------------------------------------------------------------------------------------
 		// The console's cheats come through here rather than acting from the console, so a replay of
-		// a game that used them records them and plays back the same.  A network game never takes one.
+		// a game that used them records them and plays back the same.  A network game takes them on the
+		// same frame everywhere, and only when its room had the Cheats box on.
 		case GameMessage::MSG_CHEAT:
 		{
-			// Refused in a network game, and so in its playback too, or a cheat every machine
+			// Refused in any other network game, and so in its playback too, or a cheat every machine
 			// ignored during the match would be applied when the replay of it plays.  The recorded
 			// mode, not isMultiplayer(): the recorder counts a skirmish as multiplayer.
 			const Int originalMode = (TheRecorder && TheRecorder->getMode() == RECORDERMODETYPE_PLAYBACK)
 															 ? TheRecorder->getGameMode() : getGameMode();
 			const Bool networkGame = originalMode == GAME_LAN || originalMode == GAME_INTERNET;
+			const CheatKind kind = (CheatKind)msg->getArgument( 0 )->integer;
 
 			/* The debug win key's and the -control socket's victory (that one sent online only on a test server):
 				 every seat of a co-op mission takes it on the same frame through the command list, as it takes the
 				 map's own victory script.  A network game takes it only in a co-op mission. */
-			if( (CheatKind)msg->getArgument( 0 )->integer == CHEAT_MISSION_VICTORY )
+			if( kind == CHEAT_MISSION_VICTORY )
 			{
 				if( !networkGame || isCoopMission() )
 					TheScriptEngine->debugVictory();
 				break;
 			}
-			if( networkGame )
+			// an observer or a beaten player has no say in the match, and nobody takes another player's seat
+			if( networkGame && ( !areCheatsAllowed() || !thisPlayer->isPlayerActive() || kind == CHEAT_TAKE_CONTROL ) )
 				break;
 
-			CheatKind kind = (CheatKind)msg->getArgument( 0 )->integer;
 			Int amount = msg->getArgument( 1 )->integer;
 			switch( kind )
 			{
@@ -2981,12 +2983,14 @@ void GameLogic::logicMessageDispatcher( GameMessage *msg, AIGroup *orderedGroup 
 
 				case CHEAT_SPAWN_UNITS:
 				{
-					if( msg->getArgumentCount() < 4 )
+					if( msg->getArgumentCount() < 4 || msg->getArgumentDataType( 2 ) != ARGUMENTDATATYPE_LOCATION )
 						break;
 					Int count = amount;
 					if( count < 1 ) count = 1;
 					if( count > 200 ) count = 200;
 					const Coord3D center = msg->getArgument( 2 )->location;
+					if( !std::isfinite( center.x + center.y + center.z ) )	// a changed copy of the game can send anything
+						break;
 					const UnsignedShort tmplID = (UnsignedShort)msg->getArgument( 3 )->integer;
 					const ThingTemplate *tmpl = TheThingFactory ? TheThingFactory->findByTemplateID( tmplID ) : NULL;
 					if( tmpl == NULL )

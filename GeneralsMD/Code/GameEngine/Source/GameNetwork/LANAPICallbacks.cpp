@@ -316,6 +316,7 @@ Bool LANAPI::StartAutomatedGame( AsciiString mapName, Int seed, const UnsignedIn
 	game->setAutoTunneling( findEarlyCommandLineOption( L"-noautotunnel" ) == NULL );	// AT=0 the same
 	game->setUnitRepeat( findEarlyCommandLineOption( L"-nounitrepeat" ) == NULL );	// UR=0 the same
 	game->setLateIncomeCap( findEarlyCommandLineOption( L"-lateincomecap" ) != NULL );	// LI=1 the same
+	game->setCheats( findEarlyCommandLineOption( L"-cheats" ) != NULL );	// CH=1 the same
 	Int speed = theAutomatedGameSpeed;
 	if (speed <= 0)
 		speed = findEarlyCommandLineOption( L"-gamespeed" ) != NULL ? TheGlobalData->m_autoSkirmishGameSpeedPercent : RETAIL_GAME_SPEED_PERCENT;

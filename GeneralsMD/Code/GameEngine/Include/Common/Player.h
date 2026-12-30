@@ -1212,7 +1212,7 @@ private:
 	Bool									m_DEMO_freeBuild;				///< Can I build everything for no money?
 #endif
 
-	UnsignedInt						m_cheats;								///< one bit per toggled CheatKind; not saved, a load starts clean
+	UnsignedInt						m_cheats;								///< one bit per toggled CheatKind; saved, or a replay rewound to a checkpoint would play on without them
 
 	ScoreKeeper						m_scoreKeeper;					///< The local scorekeeper for this player
 

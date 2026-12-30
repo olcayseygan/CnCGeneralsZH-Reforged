@@ -30618,7 +30618,7 @@ TEST(a_skirmish_has_no_rules_between_people_and_no_two_seats_share_a_colour)
 	TheSkirmishGameInfo = &game;
 
 	const std::vector<RoomRule> rules = RoomRulesOfMode( &game );
-	const RoomRule between[] = { ROOM_RULE_PEACE, ROOM_RULE_PRO, ROOM_RULE_ORIGINAL_ARMIES, ROOM_RULE_STATS };
+	const RoomRule between[] = { ROOM_RULE_PEACE, ROOM_RULE_PRO, ROOM_RULE_CHEATS, ROOM_RULE_ORIGINAL_ARMIES, ROOM_RULE_STATS };
 	for( RoomRule rule : between )
 		CHECK( std::find( rules.begin(), rules.end(), rule ) == rules.end() );
 	CHECK( std::find( rules.begin(), rules.end(), ROOM_RULE_CASH ) != rules.end() );
@@ -34466,6 +34466,23 @@ TEST(handicap_rides_the_slot_entry_and_full_health_leaves_the_string_unchanged)
 	CHECK( ParseAsciiStringToGameInfo( &guest, picked ) );
 	CHECK( !guest.getLateIncomeCap() );
 
+	/* Cheats the same: CH=1 only when the host ticked it, and that is what the online server pays no XP for.  A
+		 number the server would not read as on is off here too. */
+	CHECK( !host.getCheats() );
+	CHECK( strstr( picked.str(), "CH=" ) == NULL );
+	host.setCheats( TRUE );
+	const AsciiString cheating = GameInfoOptionsString( &host, mapPath, 0 );
+	host.setCheats( FALSE );
+	CHECK( strstr( cheating.str(), "CH=1;" ) != NULL );
+	CHECK( ParseAsciiStringToGameInfo( &guest, cheating ) );
+	CHECK( guest.getCheats() );
+	std::string negative( cheating.str() );
+	negative.insert( negative.find( "CH=1;" ) + strlen( "CH=" ), "-" );
+	CHECK( ParseAsciiStringToGameInfo( &guest, AsciiString( negative.c_str() ) ) );
+	CHECK( !guest.getCheats() );
+	CHECK( ParseAsciiStringToGameInfo( &guest, picked ) );
+	CHECK( !guest.getCheats() );
+
 	/* Fearless AI is off in a new room and writes nothing, so a room without it sends the string it always sent;
 		 on writes FA=1.  A build from before the box refuses the string the way this one refuses a key it does not
 		 know, which QQ stands in for. */
@@ -34606,6 +34623,7 @@ TEST(handicap_rides_the_slot_entry_and_full_health_leaves_the_string_unchanged)
 		full.setStartShrouded( TRUE );
 		full.setDayNight( TRUE );
 		full.setSupplyRegrow( FALSE );	// off is the longer string
+		full.setCheats( TRUE );
 		full.setGameSpeedPercent( PLAYER_GAME_SPEED_PERCENTS[ PLAYER_GAME_SPEED_COUNT - 1 ] );
 		const AsciiString longest = GameInfoOptionsString( &full, mapPath, 0 );
 		CHECK( strstr( longest.str(), "DN=1;" ) != NULL );

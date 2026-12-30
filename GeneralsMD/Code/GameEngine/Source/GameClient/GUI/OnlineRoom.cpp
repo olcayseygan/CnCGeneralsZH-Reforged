@@ -466,6 +466,7 @@ static void setFirstRules( GameSpyStagingRoom *game, CustomMatchPreferences &pre
 	game->setAutoTunneling( record || pref.getInt( "AutoTunneling", 1 ) != 0 );
 	game->setUnitRepeat( record || pref.getInt( "UnitRepeat", 1 ) != 0 );
 	game->setLateIncomeCap( !record && pref.getInt( "LateIncomeCap", 0 ) != 0 );
+	game->setCheats( FALSE );		// ticked anew in every room, or a host's next match would pay no XP without his knowing
 	game->setAodLevel( Aod_clampLevel( pref.getInt( "AodLevel", AOD_LEVEL_ROOM ) ) );		// written onto an Art of Defense room's options alone
 	game->setIncomeSharing( record ? INCOME_SHARING_OFF : pref.getInt( "IncomeSharing", INCOME_SHARING_OFF ) );
 	game->setTechRespawn( record ? 0 : pref.getInt( "TechRespawn", 0 ) );
@@ -969,7 +970,7 @@ static Bool commandRule( const AsciiString &words, UnicodeString *why )
 		{ "speed", ROOM_RULE_SPEED }, { "cash", ROOM_RULE_CASH }, { "unitlimit", ROOM_RULE_UNITS }, { "peace", ROOM_RULE_PEACE },
 		{ "superweapons", ROOM_RULE_SUPERWEAPONS }, { "prorules", ROOM_RULE_PRO }, { "daynight", ROOM_RULE_DAY_NIGHT },
 		{ "regrow", ROOM_RULE_REGROW }, { "autotunneling", ROOM_RULE_TUNNELING }, { "unitrepeat", ROOM_RULE_REPEAT },
-		{ "lateincomecap", ROOM_RULE_LATE_INCOME },
+		{ "lateincomecap", ROOM_RULE_LATE_INCOME }, { "cheats", ROOM_RULE_CHEATS },
 	};
 	GameSpyStagingRoom *game = room();
 	AsciiString value( words ), name;

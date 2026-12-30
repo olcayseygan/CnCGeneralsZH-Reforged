@@ -4922,15 +4922,16 @@ static Bool cmdParsePoint( const AsciiString &xToken, const AsciiString &yToken,
 	return TRUE;
 }
 
-/** The seat's own living object by id, one it could have selected; NULL with why set otherwise. */
-static Object *cmdOwnObject( const Player *player, ObjectID id, AsciiString *why )
+/** The seat's own living object by id, one it could have selected; NULL with why set otherwise.  The
+	  shortcut bar fires a power from an object no click reaches, so a power's order does not ask that. */
+static Object *cmdOwnObject( const Player *player, ObjectID id, AsciiString *why, Bool mustBeSelectable = TRUE )
 {
 	Object *obj = TheGameLogic->findObjectByID( id );
 	if (obj == NULL || obj->isEffectivelyDead())
 		why->format( "no living object %d", (Int)id );
 	else if (obj->getControllingPlayer() != player)
 		why->format( "%s %d is not the seat's", obj->getTemplate()->getName().str(), (Int)id );
-	else if (!obj->isSelectable())
+	else if (mustBeSelectable && !obj->isSelectable())
 		why->format( "%s %d cannot be selected", obj->getTemplate()->getName().str(), (Int)id );
 	else
 		return obj;
@@ -4997,8 +4998,9 @@ static const CommandButton *cmdPowerButton( const Object *obj, const SpecialPowe
 	}
 	for (const CommandButton *button = TheCommandStore->getCommandButtons(); button; button = button->getNext())
 	{
-		if (button->getSpecialPowerTemplate() == power && button->getCommandType() == GUI_COMMAND_SPECIAL_POWER_FROM_SHORTCUT
-				&& !BitTest( button->getOptions(), SCRIPT_ONLY ))
+		const Bool isShortcut = button->getCommandType() == GUI_COMMAND_SPECIAL_POWER_FROM_SHORTCUT
+			|| button->getCommandType() == GUI_COMMAND_SPECIAL_POWER_CONSTRUCT_FROM_SHORTCUT;
+		if (isShortcut && button->getSpecialPowerTemplate() == power && !BitTest( button->getOptions(), SCRIPT_ONLY ))
 			return button;
 	}
 	return NULL;
@@ -5219,7 +5221,7 @@ static Bool cmdBuild( const Player *constPlayer, const AsciiString *tokens, Int 
 		why->format( "%s wants one object id first", order.str() );
 		return FALSE;
 	}
-	Object *obj = cmdOwnObject( player, ids[ 0 ], why );
+	Object *obj = cmdOwnObject( player, ids[ 0 ], why, order != "power" );
 	if (obj == NULL)
 		return FALSE;
 	const char *objName = obj->getTemplate()->getName().str();

@@ -55,6 +55,7 @@
 #include "PreRTS.h"
 #include "Platform/IsWindows9x.h"
 
+#include "Common/GlobalData.h"
 #include "Common/INI.h"
 #include "Common/Registry.h"
 #include "GameClient/GlobalLanguage.h"
@@ -186,6 +187,21 @@ void GlobalLanguage::init( void )
 
 
 	ini.load( fname, INI_LOAD_OVERWRITE, NULL );
+
+	// Persian uses the bundled Vazirmatn typeface (SIL OFL 1.1) so Presentation Forms-A/B glyphs
+	// render identically on Windows, macOS and Linux.
+	if (TheGlobalData && TheGlobalData->m_textLanguage == TEXT_LANGUAGE_PERSIAN)
+	{
+		static const char *const persianFonts[] = {
+			"Data\\Persian\\Vazirmatn-Regular.ttf",
+			"Data\\Persian\\Vazirmatn-Bold.ttf",
+		};
+		for (const char *fontPath : persianFonts)
+		{
+			if (TheFileSystem && TheFileSystem->doesFileExist(fontPath))
+				m_localFonts.push_front(AsciiString(fontPath));
+		}
+	}
 
 	StringListIt it = m_localFonts.begin();
 	while( it != m_localFonts.end())

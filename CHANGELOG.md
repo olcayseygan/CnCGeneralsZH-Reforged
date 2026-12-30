@@ -8,6 +8,14 @@ found and fixed, EA's own, not port damage.**
 
 ---
 
+## Persian
+
+Options > System > Language now offers فارسی after العربية, and `-language persian` picks it for one run. 6473 lines are translated into formal military Persian: menus, tooltips, orders, briefings, subtitles, every unit and upgrade, and all screens Reforged adds. Voices and videos stay as installed.
+
+Right-to-left wrapping and alignment follow the existing Arabic layout, and the text renderer now breaks letter joining at the Persian zero-width non-joiner (ZWNJ) without drawing a stray glyph box. Persian guillemets (`«` and `»`) mirror properly in right-to-left lines. ASCII digits and the dot decimal point are kept alongside English and Arabic. Vazirmatn (SIL OFL 1.1) is bundled for Persian text, with the system Unicode font kept as fallback for rare symbols.
+
+No native speaker review has been done by the maintainer yet; if a line reads badly, send it as it stands.
+
 ## An online home with your friends on it
 
 Friends used to sit behind a key in a box of their own, so you had to open it to find out whether anybody was on. They now stand down the left side of the online home, sorted by what you can do about them: requests to answer first, then who is in a match and what it is, who waits in a room you can join with one click, who is free to be invited. Those who are offline fold away under their count. Below them is your party of up to four, with an empty seat to click when you want somebody in it.

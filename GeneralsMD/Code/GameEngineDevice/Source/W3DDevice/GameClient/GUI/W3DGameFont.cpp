@@ -50,6 +50,7 @@
 
 // USER INCLUDES //////////////////////////////////////////////////////////////
 #include "Common/Debug.h"
+#include "Common/GlobalData.h"
 #include "W3DDevice/GameClient/W3DGameFont.h"
 #include "WW3D2/ww3d.h"
 #include "WW3D2/assetmgr.h"
@@ -99,9 +100,16 @@ Bool W3DFontLibrary::loadFontData( GameFont *font )
 		fontChar = NULL;
 	else
 	{	// get the font data from the asset manager
+		// Use bundled Vazirmatn (SIL OFL 1.1) when the interface language is Persian; the Unicode
+		// font remains AlternateUnicodeFont so any rare symbol Vazirmatn omits still draws.
+		const char *fontName = font->nameString.str();
+		if (TheGlobalData && TheGlobalData->m_textLanguage == TEXT_LANGUAGE_PERSIAN)
+			fontName = "Vazirmatn";
 		fontChar = WW3DAssetManager::
-									Get_Instance()->Get_FontChars( font->nameString.str(), pointSize,
-																								 font->bold ? true : false );
+			Get_Instance()->Get_FontChars( fontName, pointSize, font->bold ? true : false );
+		if (fontChar == NULL && fontName != font->nameString.str())
+			fontChar = WW3DAssetManager::
+				Get_Instance()->Get_FontChars( font->nameString.str(), pointSize, font->bold ? true : false );
 	}
 
 	if( fontChar == NULL )

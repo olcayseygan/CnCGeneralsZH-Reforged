@@ -198,3 +198,24 @@ TEST(arabic_hamza_and_persian_letters)
 	const WideChar persianDrawn[] = { 0xFBFD, 0xFB95, 0xFB58 };
 	CHECK( equals( prepared( persian ), persianDrawn, 3 ) );
 }
+
+TEST(arabic_persian_zwnj_breaks_joining_without_emitting_glyph)
+{
+	// meem, yeh, ZWNJ, teh, waw: initial meem, final yeh, initial teh, final waw; ZWNJ is not drawn
+	const WideChar text[] = { 0x0645, 0x06CC, 0x200C, 0x062A, 0x0648, 0 };
+	const WideChar drawn[] = { 0xFEEE, 0xFE97, 0xFBFD, 0xFEE3 };
+	CHECK( equals( prepared( text ), drawn, 4 ) );
+	WideChar shaped[ 5 ];
+	CHECK_EQ( ArabicText::shapeLine( text, 5, shaped ), 4 );
+	CHECK_EQ( (int)shaped[ 0 ], 0xFEE3 );
+	CHECK_EQ( (int)shaped[ 1 ], 0xFBFD );
+	CHECK_EQ( (int)shaped[ 2 ], 0xFE97 );
+	CHECK_EQ( (int)shaped[ 3 ], 0xFEEE );
+}
+
+TEST(arabic_mirrors_persian_guillemets)
+{
+	const WideChar text[] = { 0x00AB, 0x0633, 0x0644, 0x0627, 0x0645, 0x00BB, 0 };
+	const WideChar drawn[] = { 0x00AB, 0xFEE1, 0xFEFC, 0xFEB3, 0x00BB };
+	CHECK( equals( prepared( text ), drawn, 5 ) );
+}

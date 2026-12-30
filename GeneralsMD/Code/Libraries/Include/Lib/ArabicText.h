@@ -144,6 +144,8 @@ inline WideChar mirrored( WideChar ch )
 		case '}': return '{';
 		case '<': return '>';
 		case '>': return '<';
+		case 0x00AB: return 0x00BB;
+		case 0x00BB: return 0x00AB;
 		default: return ch;
 	}
 }
@@ -178,7 +180,8 @@ inline int shapeLine( const WideChar *line, int length, WideChar *out )
 	for( int i = 0; i < length; ++i )
 	{
 		const WideChar ch = line[ i ];
-		if( isTransparent( ch ) )
+		// ZWNJ (U+200C) breaks joining without drawing a glyph (which would render as a box on per-char fonts)
+		if( isTransparent( ch ) || ch == 0x200C )
 			continue;
 		const LetterForms *forms = formsOf( ch );
 		if( forms == 0 || forms->joining == JOINS_CAUSING )

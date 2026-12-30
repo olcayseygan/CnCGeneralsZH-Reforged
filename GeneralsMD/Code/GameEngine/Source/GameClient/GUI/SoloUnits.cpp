@@ -29,6 +29,7 @@
 #include <algorithm>
 #include <vector>
 
+#include "Common/PlayerTemplate.h"
 #include "Common/ProductionPrerequisite.h"
 #include "Common/ThingTemplate.h"
 #include "Common/Upgrade.h"
@@ -69,6 +70,8 @@ struct ShownUnit
 	const ThingTemplate *thing;
 	const Image *portrait;
 	UnicodeString name;
+	UnicodeString baseName;						///< of the unit it is a general's version of, empty for none
+	AsciiString army;										///< the side's own, or the general whose version it is
 	Int side;
 	UnitClass unitClass;
 };
@@ -127,6 +130,23 @@ static Int sideOf( const ThingTemplate *thing )
 	return side;
 }
 
+/// the general who alone has it, as the Tank General has the Emperor, or the side's own army
+static AsciiString armyOf( const ThingTemplate *thing, Int side )
+{
+	for (Int i = 0; i < ThePlayerTemplateStore->getPlayerTemplateCount(); ++i)
+	{
+		const PlayerTemplate *army = ThePlayerTemplateStore->getNthPlayerTemplate( i );
+		if (army->isPlayableSide() && army->getSide() == thing->getDefaultOwningSide())
+			return army->getName();
+	}
+	return SIDE[ side ].army;
+}
+
+static Bool isGenerals( const ShownUnit &unit )
+{
+	return unit.army != SIDE[ unit.side ].army;
+}
+
 static UnitClass classOf( const ThingTemplate *thing )
 {
 	if (thing->isKindOf( KINDOF_STRUCTURE ))
@@ -144,8 +164,50 @@ static Bool isGathered( Int side, const UnicodeString &name )
 	return std::any_of( s_units.begin(), s_units.end(), [ side, &name ]( const ShownUnit &unit ) { return unit.side == side && unit.name == name; } );
 }
 
+/// FALSE where no side's button makes it, or it is a decoy
+static Bool describeUnit( const AsciiString &name, ShownUnit &unit )
+{
+	unit.button = buttonTraining( name );
+	if (unit.button == NULL || unit.button->getThingTemplate()->isKindOf( KINDOF_FS_FAKE ))
+		return FALSE;		// the GLA's decoys are no building of their own to look at
+	unit.thing = unit.button->getThingTemplate();
+	unit.side = sideOf( unit.thing );
+	if (unit.side == SIDES)
+		return FALSE;
+	unit.army = armyOf( unit.thing, unit.side );
+	unit.name = ControlBar_withoutHotkey( TheGameText->fetch( unit.button->getTextLabel() ) );
+	const ThingTemplate *built = BuildCard_builtAs( unit.thing );
+	unit.portrait = built->getSelectedPortraitImage() ? built->getSelectedPortraitImage() : unit.button->getButtonImage();
+	unit.unitClass = classOf( built );
+	return TRUE;
+}
+
+/** A general's version has a card of its own under another name, as the King Raptor has, or in another model, as
+	* the Air Force's Comanche has: that one's card says whose it is.  A building that only flies the general's flag
+	* has none. */
+static void gatherVersion( const OnlineUnitVersion &version, const UnicodeString &baseName )
+{
+	ShownUnit unit;
+	if (!describeUnit( version.unit, unit ))
+		return;
+	unit.army = version.army;
+	unit.baseName = baseName;
+	Bool hasName = FALSE;		// the Air Force's Battle Drone has a label with no words behind it
+	TheGameText->fetch( unit.button->getTextLabel(), &hasName );
+	if (!hasName || unit.name == baseName)
+	{
+		if (unit.unitClass == CLASS_BUILDING || TheDisplay->isDrawnAlike( version.unit, version.base ))
+			return;
+		unit.name = homeJoined( baseName, homeArmyName( version.army ) );
+	}
+	if (!isGathered( unit.side, unit.name ))
+		s_units.push_back( unit );
+}
+
 static void gatherUnits( void )
 {
+	std::vector<OnlineUnitVersion> versions;
+	OnlineVersionsOfEveryArmy( versions );
 	std::vector<AsciiString> trained, structures;
 	OnlineUnitsOfEveryArmy( trained );
 	OnlineUnitsOfEveryArmy( structures, TRUE );
@@ -154,24 +216,19 @@ static void gatherUnits( void )
 	for (size_t i = 0; i < trained.size(); ++i)
 	{
 		ShownUnit unit;
-		unit.button = buttonTraining( trained[ i ] );
-		if (unit.button == NULL || unit.button->getThingTemplate()->isKindOf( KINDOF_FS_FAKE ))
-			continue;		// the GLA's decoys are no building of their own to look at
-		unit.thing = unit.button->getThingTemplate();
-		unit.side = sideOf( unit.thing );
-		unit.name = ControlBar_withoutHotkey( TheGameText->fetch( unit.button->getTextLabel() ) );
-		if (unit.side == SIDES || isGathered( unit.side, unit.name ))
-			continue;		// the Demolition General's Combat Cycle is a template of its own under the same name
-		const ThingTemplate *built = BuildCard_builtAs( unit.thing );
-		unit.portrait = built->getSelectedPortraitImage() ? built->getSelectedPortraitImage() : unit.button->getButtonImage();
-		unit.unitClass = classOf( built );
+		if (!describeUnit( trained[ i ], unit ) || isGathered( unit.side, unit.name ))
+			continue;
 		s_units.push_back( unit );
+		for (size_t each = 0; each < versions.size(); ++each)
+			if (versions[ each ].base == trained[ i ])
+				gatherVersion( versions[ each ], unit.name );
 	}
 	std::stable_sort( s_units.begin(), s_units.end(), isShownBefore );
 	Int most = 0;
 	for (Int side = 0; side < SIDES; ++side)
 		most = max( most, (Int)std::count_if( s_units.begin(), s_units.end(), [ side ]( const ShownUnit &unit ) { return unit.side == side; } ) );
 	s_rows = ( most + PER_ROW - 1 ) / PER_ROW;
+	DEBUG_LOG(( "UNITS GRID: %d cards, %d of them a general's\n", (Int)s_units.size(), (Int)std::count_if( s_units.begin(), s_units.end(), isGenerals ) ));
 }
 
 static Bool isAbility( GUICommandType command )
@@ -298,7 +355,7 @@ static void showUnit( Int index )
 	gatherSkills( unit.thing );
 	gatherNeeds( unit.thing );
 	s_record = s_isOnline ? OnlineUnits().getRecord( name ) : OnlineUnitRecord();
-	unitCustomizeSetUnit( name, unit.name );
+	unitCustomizeSetUnit( name, unit.name, unit.baseName );
 	openStage();
 	s_search->winHide( TRUE );
 	TheWindowManager->winSetFocus( soloParent() );
@@ -411,6 +468,14 @@ static void drawClassMark( const OnlineBoard &board, UnitClass unitClass, Real l
 	drawClassIcon( board, unitClass, left + SQUARE / 2, top + SQUARE / 2, ICON );
 }
 
+/// whose it is, under the picture: his unit often has the same one as everybody's
+static void drawGeneral( const OnlineBoard &board, const ShownUnit &unit, Real left, Real foot )
+{
+	enum { TALL = 22, DARK = 190, PAD = 6 };
+	homeFill( board.at( left + 1, foot - TALL, left + CARD_WIDE - 1, foot - 1 ), GameMakeColor( 0, 0, 0, DARK ) );
+	board.words( left + CARD_WIDE / 2, foot - TALL / 2, homeArmyName( unit.army ), UIStyle::MENU_TEXT_LABEL, UIStyle::INK, FALSE, HOME_CENTRE, CARD_WIDE - 2 * PAD );
+}
+
 static void drawSideHead( const OnlineBoard &board, Int side )
 {
 	enum { MIDDLE = 150, LOGO = 36, WORDS_AFTER = 46, RULE = 172 };
@@ -433,7 +498,11 @@ static void drawPointed( const OnlineBoard &board, const ShownUnit &unit, Real l
 	top -= down;
 	board.picture( unit.portrait, left, top, right, foot, 1.0f, UIStyle::EDGE_LIT, TRUE );
 	homeFill( board.at( left + 2, foot - NAME_TALL, right - 2, foot - 2 ), GameMakeColor( 0, 0, 0, NAME_DARK ) );
-	board.words( middle, foot - NAME_TALL / 2, unit.name, UIStyle::MENU_TEXT_BODY, UIStyle::INK, TRUE, HOME_CENTRE, right - left - 2 * NAME_PAD );
+	const Real room = right - left - 2 * NAME_PAD;
+	Int size = UIStyle::MENU_TEXT_BODY;
+	while (size > UIStyle::MENU_TEXT_LABEL && homeWidth( unit.name, homeFont( size, TRUE ) ) > homePx( room ))
+		--size;
+	board.words( middle, foot - NAME_TALL / 2, unit.name, size, UIStyle::INK, TRUE, HOME_CENTRE, room );
 	drawClassMark( board, unit.unitClass, left + 2, top + 2 );
 }
 
@@ -486,6 +555,8 @@ static void drawGrid( const OnlineBoard &board )
 		if (!isLitCard)
 			continue;
 		drawClassMark( board, unit.unitClass, left + 1, top + 1 );
+		if (isGenerals( unit ))
+			drawGeneral( board, unit, left, top + CARD_TALL );
 		const IRegion2D at = board.at( left, top, left + CARD_WIDE, top + CARD_TALL );
 		homeCell( board.pane, at, showUnit, (Int)i );
 		if (homeHovered( board.pane, at ))
@@ -603,7 +674,7 @@ static void drawName( const OnlineBoard &board, const ShownUnit &unit )
 
 	drawLogo( board, unit.side, WORDS_LEFT, LINE, LOGO );
 	Real x = WORDS_LEFT + LOGO + LOGO_GAP;
-	x += board.words( x, LINE, homeArmyName( SIDE[ unit.side ].army ), UIStyle::MENU_TEXT_KEY ) + GAP;
+	x += board.words( x, LINE, homeArmyName( unit.army ), UIStyle::MENU_TEXT_KEY ) + GAP;
 	drawClassIcon( board, unit.unitClass, x + ICON / 2, LINE, ICON );
 	x += ICON + GAP;
 	UnicodeString cost;

@@ -11979,6 +11979,10 @@ GUI:UnitEquipped
 "EQUIPPED"
 END
 
+GUI:UnitSkinsShared
+"Shared with %s"
+END
+
 GUI:UnitSlotLook
 "LOOK"
 END

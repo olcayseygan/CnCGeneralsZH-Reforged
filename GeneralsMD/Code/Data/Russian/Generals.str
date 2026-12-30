@@ -26637,6 +26637,10 @@ GUI:UnitEquipped
 "НАДЕТО"
 END
 
+GUI:UnitSkinsShared
+"Общее с: %s"
+END
+
 GUI:UnitSlotLook
 "ВИД"
 END

@@ -22,6 +22,8 @@ UNITS is a new tab. It has every unit of the USA, China and the GLA in one grid:
 
 Online, the page also shows how often you built that unit, how often you won with it and how many you lost.
 
+Generals' units have cards of their own, 24 of them, with the general's name under the picture. The King Raptor, the Laser Tank and the Assault Troop Transport stand beside the ones they grew out of, and so do a Nuclear MiG and an Air Force Comanche that share a name with everybody's but not a model. Each page shows the general's own machine, his price and upgrades, and the skins that fit it. A skin you put on the Raptor is on the King Raptor too, and the page says so.
+
 The card over the Angry Mob's button no longer claims 99,999 health and no damage, and with a mod the card names a unit's armor plainly.
 
 ## Dress a unit slot by slot, down to the color of its fire

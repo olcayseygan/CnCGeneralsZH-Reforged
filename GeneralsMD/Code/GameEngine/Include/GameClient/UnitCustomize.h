@@ -30,8 +30,9 @@ void unitCustomizeEnd( void );
 /// once a pass of the page
 void unitCustomizeTick( void );
 
-/// the unit whose page is up.  The Customize page stays open from one unit to the next, unless that has no skins
-void unitCustomizeSetUnit( const AsciiString &templateName, const UnicodeString &name );
+/** The unit whose page is up, and for a general's version of one the name of that one: what the account wears it wears on
+	* both, and the page says so.  The Customize page stays open from one unit to the next, unless that has no skins. */
+void unitCustomizeSetUnit( const AsciiString &templateName, const UnicodeString &name, const UnicodeString &baseName );
 Bool unitCustomizeHasSkins( void );
 Bool unitCustomizeIsOpen( void );
 /// at its slot-th slot

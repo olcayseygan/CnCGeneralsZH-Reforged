@@ -198,6 +198,7 @@ protected:
 	void getUVForNdx(Int ndx, float *minU, float *minV, float *maxU, float*maxV, Bool fullTile);
 	Bool getUVForTileIndex(Int ndx, Short tileNdx, float U[4], float V[4], Bool fullTile);
 	Int getTextureClassFromNdx(Int tileNdx);
+	const TXTextureClass *textureClassAt(Real x, Real y) const;		///< of the cell under a point in the world, NULL for none
 	void readTexClass(TXTextureClass *texClass, TileData **tileData); 
 	Int updateTileTexturePositions(Int *edgeHeight); ///< Places each tile in the texture.
 
@@ -294,6 +295,7 @@ public:  // tile and texture info.
 	void getAlphaUVData(Int xIndex, Int yIndex, float U[4], float V[4], UnsignedByte alpha[4], Bool *flip, Bool fullTile);
 	void getTerrainColorAt(Real x, Real y, RGBColor *pColor);
 	AsciiString getTerrainNameAt(Real x, Real y);
+	Bool isSnowAt(Real x, Real y) const;		///< the map's author painted snow there: deep, thin or blown over concrete
 	/// one flag a sample (m_dataSize of them): getTerrainNameAt's TerrainType there restricts construction
 	void getConstructionRestrictions(std::vector<UnsignedByte> &cells);
 	Bool isCliffMappedTexture(Int xIndex, Int yIndex);

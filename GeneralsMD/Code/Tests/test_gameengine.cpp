@@ -3891,6 +3891,28 @@ TEST(a_tinted_particle_key_takes_the_tint_colour)
 	CHECK_NEAR( info.m_colorKey[ 1 ].color.blue, 0.0f, 0.001f );
 }
 
+/* ParticleSys.cpp: brown dust turned to snow is white in every key, the first too, more opaque than the
+   earth was and no more than a puff can be. */
+TEST(dust_turned_to_snow_is_white_in_every_key)
+{
+	ParticleSystemInfo info;
+	for( Int key = 0; key < MAX_KEYFRAMES; ++key )
+	{
+		info.m_colorKey[ key ].color.setFromInt( 0xBAA870 );
+		info.m_alphaKey[ key ].var.setRange( 0.0f, key == 0 ? 0.17f : 0.9f );
+	}
+
+	info.turnToSnow();
+
+	for( Int key = 0; key < MAX_KEYFRAMES; ++key )
+	{
+		const RGBColor &color = info.m_colorKey[ key ].color;
+		CHECK( color.blue > color.red && color.red > 0.85f );
+	}
+	CHECK( info.m_alphaKey[ 0 ].var.getMaximumValue() > 0.17f );
+	CHECK_NEAR( info.m_alphaKey[ 1 ].var.getMaximumValue(), 1.0f, 0.001f );
+}
+
 /* DrawnPath.cpp: the drawn curve is measured by arc length, not by segment, so the stations divide
    the whole line however uneven the hand that drew it was. */
 #include "Common/DrawnPath.h"

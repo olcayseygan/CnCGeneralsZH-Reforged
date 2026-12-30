@@ -523,6 +523,12 @@ protected:
 	void moveRenderObject();		///< to where the drawable stands
 	Bool isWading() const;			///< on a wadeDepth map, on the bed of its water: no dust and no tread marks there
 	Bool leavesNothingBehind() const;	///< this move adds no track, no cap on one and no step through snow
+	/** What wheels and treads throw up is white where the map's author painted snow and earth elsewhere.  A
+		* system keeps the colours it was made with, so a vehicle that has come off snow or onto it lets its
+		* systems go and makes new ones, with m_isDustSnow turned over. */
+	ParticleSystem* createDust(const ParticleSystemTemplate* kind) const;
+	Bool isDustStale() const;
+	Bool m_isDustSnow;
 
 	Real getCurAnimDistanceCovered() const;
 	Bool setCurAnimDurationInMsec(Real duration);

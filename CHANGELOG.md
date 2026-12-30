@@ -476,7 +476,7 @@ Drive a tank across a meadow and the grass goes down under its treads, pressed t
 
 This is drawn and never counted: no unit is slower for it, and an enemy you cannot see bends no grass you can see. It needs Foliage Quality at Medium or higher and Direct3D 11.
 
-A column on the move used to hide itself behind its own dust. Wheels and treads now raise a third of it, a thin haze in place of the brown clouds, so you can see and click the second tank in the line. Explosions throw up as much dirt as ever.
+A column on the move used to hide itself behind its own dust. Wheels and treads now raise a third of it, a thin haze in place of the brown clouds, so you can see and click the second tank in the line. On a winter map that dust was desert sand, brown over a white field. It is powder snow there now, and turns brown again where the vehicle comes off the snow. Explosions throw up as much dirt as ever.
 
 ## Snow that remembers who drove through it
 

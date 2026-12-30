@@ -8689,6 +8689,10 @@ TOOLTIP:RoomProRules
 "Turnuvalarda yasaklı silah ve birlik listesi."
 END
 
+TOOLTIP:RoomCheatPanelTitle
+"Herkes hile yapabilir: Tab'ın üstündeki tuşla konsolu aç, trainer yaz. Bu maç XP vermez, kaplama da düşürmez."
+END
+
 TOOLTIP:RoomLimitArmies
 "Yalnızca özgün ABD, Çin ve GLA orduları."
 END

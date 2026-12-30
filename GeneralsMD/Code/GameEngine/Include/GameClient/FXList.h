@@ -241,7 +241,7 @@ public:
 		m_nuggets.swap(that.m_nuggets);
 		std::swap(m_markRadius, that.m_markRadius);
 		std::swap(m_splashRadius, that.m_splashRadius);
-		std::swap(m_craterRadius, that.m_craterRadius);
+		std::swap(m_diggingRadius, that.m_diggingRadius);
 	}
 
 	/// Battle Marks and Water Splashes: told the list's name once it is parsed, decides whether it is a blast on the ground.
@@ -318,7 +318,7 @@ private:
 	FXNuggetList m_nuggets;
 	Real m_markRadius;	///< the burn this list leaves on the ground under Battle Marks, 0 for none
 	Real m_splashRadius;	///< how wide it splashes in water under Water Splashes, 0 for not at all
-	Real m_craterRadius;	///< the dent it digs under Battle Marks, one a spot, 0 for none
+	Real m_diggingRadius;	///< the blast's reach, for the crater it may dig under Battle Marks, 0 for one that burns nothing
 
 };  
 

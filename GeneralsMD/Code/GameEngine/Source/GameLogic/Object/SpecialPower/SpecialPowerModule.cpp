@@ -332,11 +332,16 @@ Bool SpecialPowerModule::isReady() const
 		Player *player = getObject()->getControllingPlayer();
 		if ( player )
 		{
-			if ( player->hasCheat( CHEAT_NO_COOLDOWN ) )
-				return TRUE;
+			const Bool isCooldownOff = player->hasCheat( CHEAT_NO_COOLDOWN );
 
+			/* Asked with the cheat on too, for the timer it starts: the owner's own control bar starts one on his
+				 machine, and a power fired without one is ready again at once where there was none and a reload later
+				 where there was, which splits a network match when the cheat goes off. */
 			if ( modData->m_specialPowerTemplate->isSharedNSync())
-				return (TheGameLogic->getFrame() >= player->getOrStartSpecialPowerReadyFrame( modData->m_specialPowerTemplate ) );
+				return (TheGameLogic->getFrame() >= player->getOrStartSpecialPowerReadyFrame( modData->m_specialPowerTemplate ) ) || isCooldownOff;
+
+			if ( isCooldownOff )
+				return TRUE;
 		}
 	}
 	

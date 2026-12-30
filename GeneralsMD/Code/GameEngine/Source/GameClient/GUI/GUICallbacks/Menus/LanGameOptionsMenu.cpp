@@ -2344,6 +2344,7 @@ static const LanRuleWord LAN_RULE_WORDS[] =
 	{ "speed", ROOM_RULE_SPEED }, { "cash", ROOM_RULE_CASH }, { "unitlimit", ROOM_RULE_UNITS }, { "prorules", ROOM_RULE_PRO },
 	{ "daynight", ROOM_RULE_DAY_NIGHT }, { "regrow", ROOM_RULE_REGROW }, { "extremeai", ROOM_RULE_EXTREME_AI }, { "fearlessai", ROOM_RULE_FEARLESS },
 	{ "autotunneling", ROOM_RULE_TUNNELING }, { "unitrepeat", ROOM_RULE_REPEAT }, { "lateincomecap", ROOM_RULE_LATE_INCOME },
+	{ "cheats", ROOM_RULE_CHEATS },
 };
 
 static Bool lanSetRule( const LanRuleWord &asked, Int value, AsciiString *why )
@@ -2507,6 +2508,7 @@ void LanControl_appendRoom( std::string &out, GameInfo *game )
 	lanMember( out, "autotunneling", game->getAutoTunneling(), TRUE );
 	lanMember( out, "unitrepeat", game->getUnitRepeat(), TRUE );
 	lanMember( out, "lateincomecap", game->getLateIncomeCap(), TRUE );
+	lanMember( out, "cheats", game->getCheats(), TRUE );
 	lanMember( out, "captain", game->getCaptain(), TRUE );
 	lanMember( out, "smallmap", game->getSmallMap(), TRUE );
 	out += ",\"options\":";

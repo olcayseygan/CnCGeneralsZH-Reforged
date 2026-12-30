@@ -985,6 +985,8 @@ GameWindow *LoadScreenBoard::create( GameInfo *game, const char *modeLabel, Bool
 	addFact( m_facts, TheGameText->fetch( "GUI:GameSpeed" ), boardSpeed() );
 	if( IsAodMap( game->getMap() ) )
 		addFact( m_facts, TheGameText->fetch( "GUI:AodLevelLabel" ), TheGameText->fetch( AodLevelNameKey( game->getAodLevel() ) ) );
+	if( game->getCheats() )
+		addFact( m_facts, TheGameText->fetch( "GUI:CheatPanelTitle" ), TheGameText->fetch( "GUI:LoadRuleOn" ) );
 	if( directStrike )
 	{
 		addFact( m_facts, TheGameText->fetch( "GUI:LoadWaveEvery" ), boardClock( boardDirectStrikeSeconds( DIRECTSTRIKE_TICK_FRAMES ) ) );

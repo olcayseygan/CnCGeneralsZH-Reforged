@@ -5588,13 +5588,14 @@ void Player::crc( Xfer *xfer )
 	* 13: m_logicalRetaliationModeEnabled (fork).
 	* 14: a co-op mission's extra seats (fork).
 	* 15: m_lateIncome, what the late income cap still lets through (fork).
+	* 16: m_cheats, the trainer's toggles (fork).
 	*/
 // ------------------------------------------------------------------------------------------------
 void Player::xfer( Xfer *xfer )
 {
 
 	// version
-	const XferVersion currentVersion = 15;
+	const XferVersion currentVersion = 16;
 	XferVersion version = currentVersion;
 	xfer->xferVersion( &version, currentVersion );
 
@@ -6209,6 +6210,11 @@ void Player::xfer( Xfer *xfer )
 		m_lateIncome.xfer( xfer );
 	else if( xfer->getXferMode() == XFER_LOAD )
 		m_lateIncome = LateIncomeAllowance();
+
+	if( version >= 16 )
+		xfer->xferUnsignedInt( &m_cheats );
+	else if( xfer->getXferMode() == XFER_LOAD )
+		m_cheats = 0;
 
 }  // end xfer
 

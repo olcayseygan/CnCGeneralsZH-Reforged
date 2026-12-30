@@ -880,6 +880,7 @@ void GameInfo::reset( void )
   m_autoTunneling = TRUE;
   m_unitRepeat = TRUE;
   m_lateIncomeCap = FALSE;
+  m_cheats = FALSE;
   m_supplyRegrow = TRUE;
   m_directStrikeMixed = FALSE;
   m_aodLevel = AOD_LEVEL_EASY;	// a room sets its own pick (AOD_LEVEL_ROOM) as it opens
@@ -1804,6 +1805,7 @@ static AsciiString buildGameInfoAsciiString( const GameInfo *game, const AsciiSt
 	if (!game->getUnitRepeat())
 		optionsString.concat("UR=0;");
 	concatOptionUnlessZero(optionsString, "LI", game->getLateIncomeCap() ? 1 : 0);	// an old build refuses it, as FA
+	concatOptionUnlessZero(optionsString, "CH", game->getCheats() ? 1 : 0);	// the same; the online server reads it
 	// on is the default and writes nothing, so a string without RG is the regrowing game it always was
 	if (!game->getSupplyRegrow())
 		optionsString.concat("RG=0;");
@@ -2070,6 +2072,7 @@ Bool ParseAsciiStringToGameInfo(GameInfo *game, AsciiString options)
   Bool autoTunneling = TRUE; // on unless AT=0
   Bool unitRepeat = TRUE; // on unless UR=0
   Bool lateIncomeCap = FALSE; // absent = hackers, black markets and drop zones pay in full
+  Bool cheats = FALSE; // absent = a network match refuses every cheat
   Bool supplyRegrow = TRUE; // on unless RG says otherwise, as every string before the rule played
   Bool directStrikeMixed = FALSE; // the same
   Int aodLevel = AOD_LEVEL_EASY; // the same: Easy, the game every string before the setting played
@@ -2233,6 +2236,10 @@ Bool ParseAsciiStringToGameInfo(GameInfo *game, AsciiString options)
     else if (key.compare("LI") == 0 )
     {
       lateIncomeCap = atoi(val.str()) != 0;
+    }
+    else if (key.compare("CH") == 0 )
+    {
+      cheats = atoi(val.str()) > 0;	// as the online server reads it, or a negative would cheat for XP
     }
     else if (key.compare("RG") == 0 )
     {
@@ -2689,6 +2696,7 @@ Bool ParseAsciiStringToGameInfo(GameInfo *game, AsciiString options)
     game->setAutoTunneling( autoTunneling );
     game->setUnitRepeat( unitRepeat );
     game->setLateIncomeCap( lateIncomeCap );
+    game->setCheats( cheats );
     game->setSupplyRegrow( supplyRegrow );
     game->setDirectStrikeMixed( directStrikeMixed );
     game->setAodLevel( aodLevel );

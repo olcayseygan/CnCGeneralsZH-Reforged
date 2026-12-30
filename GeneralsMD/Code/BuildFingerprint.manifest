@@ -4639,6 +4639,7 @@ Main/resource.h
 RTS.dsp
 RTS.dsw
 Stubs/NullAudioManager.h
+Tests/BlastWaveReference.h
 Tests/WaterBowShoulderTest.h
 Tests/WaterHullContactFoamTest.h
 Tests/WaterMediumDepthTest.h

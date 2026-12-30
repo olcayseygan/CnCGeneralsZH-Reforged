@@ -208,8 +208,9 @@ public:
 	static Bool isInSight(Real x, Real y);
 	/// The Battle Marks option: a burn that fades, on the ring's fixed cap.  Nothing without the option.
 	void addGroundMark(const Vector3 &location, Real radius, Int type);
-	/// The same option's crater under a big blast: nothing where one already is (GroundMarks::Craters).
-	void addCrater(const Vector3 &location, Real radius);
+	/// The same option's crater under a big blast, at once or when he comes to look: nothing where one its size
+	/// already is (GroundMarks::Craters), on a bridge, on a wall or in water.
+	void addCrater(const Vector3 &location, Real blastRadius);
 	/// A blast throws the grass off and the batched trees down outward; a flame sets both alight.
 	void foliageHit(const Vector3 &location, Real radius, Bool fire);
 	/// The Snow Cover option: whether this map's ground lies under snow, and a tread, wheel or boot pressed
@@ -383,10 +384,9 @@ protected:
 	UnsignedInt m_cratersRevision;	///< m_drawnRevision they were laid on
 
 	/// One mark's grid on the drawn ground, the scorches' and the craters' alike, whole or not at all:
-	/// 1 written, 0 off the map, -1 no room left.  turnCos, turnSin turn the picture about its middle.
+	/// 1 written, 0 off the map, -1 no room left.
 	Int writeGroundDisc(VertexFormatXYZDUV1 *&vb, UnsignedShort *&ib, Int &vertices, Int &indices,
-		const Vector3 &loc, Real radius, Real uOffset, Real vOffset, Real uvDivisor, Int diffuse,
-		Real turnCos = 1.0f, Real turnSin = 0.0f);
+		const Vector3 &loc, Real radius, Real uOffset, Real vOffset, Real uvDivisor, Int diffuse);
 	void drawCraters(void);
 	void updateGroundMarks(void);	 ///<Decide whether this frame rebuilds the buffers for the marks.
 	void updateScorches(void);	 ///<Update m_vertexScorch and m_indexScorch so all scorches will be drawn.
@@ -520,8 +520,9 @@ protected:
 	};
 	std::vector<UnseenSite> m_unseenSites;
 	void clearKnownSites(void);	///< at stepTrees, outside the logic window
-	struct UnseenScorch { Vector3 location; Real radius; Scorches type; };
-	std::vector<UnseenScorch> m_unseenScorches;	///< burnt into the fog, on the ground once the place is seen
+	struct UnseenScorch { Vector3 location; Real radius; Scorches type; Bool dug; };	///< dug: a crater, radius the blast's
+	std::vector<UnseenScorch> m_unseenScorches;	///< burnt or dug into the fog, on the ground once the place is seen
+	void keepUntilSeen(const UnseenScorch &scorch);
 
 	W3DTreeBuffer *m_treeBuffer; ///< Class for drawing trees and other alpha objects.
 	W3DGrassBuffer *m_grassBuffer; ///< The GroundFoliage option's grass, drawn after the trees.

@@ -344,6 +344,7 @@ static void setMissionRules( GameInfo *game )
 	game->setAutoTunneling( TRUE );
 	game->setUnitRepeat( TRUE );
 	game->setLateIncomeCap( FALSE );
+	game->setCheats( FALSE );
 }
 
 void RoomSettle( GameInfo *game )

@@ -781,55 +781,94 @@ static const char * const BLOOM_COMPOSITE_WIDE_SHADER_BODY =
 #undef BLOOM_COMPOSITE_TEXT
 #undef CLARITY_TEXT
 
-// A blast bending the picture, one read per pixel whatever the number of warps: every warp adds
-// to where the pixel reads from, and the frame is sampled once at the sum.
+// A blast's pressure wave crossing the finished picture.  Measured on the ground, so the camera's
+// pitch flattens it, and in widths behind the front, nought at it and growing back toward the blast.
 //
-// The pull reads from further out than the pixel is, so the picture slides toward the centre.  Its
-// shape is nothing at the centre, where the direction is undefined, and nothing at the radius, so
-// there is no seam; in between it peaks a third of the way out at the strength asked for.  The ring
-// reads from nearer the centre, so what was inside it is carried outward on its crest, and across
-// its width it falls off as a gaussian, which keeps the band soft rather than a cut line.
+// The front is a sharp crest with a long back.  Until 2026-12-29 it was one gaussian on one perfect
+// ellipse, the same all the way round, and read as a ring drawn on the glass.  Now whole waves round
+// the turn (3, 7 and 13, so that it closes on itself) and clumps that stand still on the ground push it
+// back and forth, and the clumps are where the dust comes up.  All of it is sines: no texture, no
+// clock, the same on every device.
 //
-// The ring is a dome's outline rather than a circle.  Above the centre a hemisphere seen from a
-// raised camera shows its round top, as tall as it is wide; below the centre what shows is its
-// footprint on the ground nearest the camera, flattened by the pitch.  So the lower half of the
-// ring is measured with the vertical squeezed by RingSquash, and it pushes along that ellipse's
-// normal, which is what makes the wave run flat across the ground in front of the blast and stand
-// up behind it.
+// What it does to the picture: the crest carries it outward by up to 1.6% of the frame's height, a
+// light line rides the crest with a dark one behind it, as air packed and thinned does, and behind that
+// the ground's own colour, blurred and lighter, stands as dust.  Taking it off the ground is what keeps
+// it sand on sand, white on snow and green on grass, and it is never the white ring EA drew.
 //
-// The whole shift dies away over the last 8% of the frame toward every edge.  A read past the edge
-// comes back as the edge's own texel, and on film that drew the border out into streaks thirty to
-// forty pixels long; held to zero at the edge, a pixel near it never reads further out than it is
-// from the edge, as long as no warp moves the picture by more than 8% of the frame.
+// A big blast has a shock ahead of that: one thin bright line that leaves the front behind, brighter on
+// two sides of the turn than on the others and bent by the same waves, so it is no drawn circle.  Its
+// radii are in BlurDirection and its strengths in Tuning, one component a wave.  This pass reads
+// neither for anything else, and a field more in the prologue would change every program's cache key.
+//
+// The shift dies away over the last 8% of the frame toward every edge.  A read past the edge comes
+// back as the edge's own texel, and on film that drew the border out into streaks.
 static const char * const WARP_SHADER_BODY =
 	"float4 main(VertexOutput input) : SV_TARGET\n"
 	"{\n"
 	"    float aspect = WarpInfo.y;\n"
 	"    float2 shift = float2(0.0, 0.0);\n"
+	"    float dust = 0.0;\n"
+	"    float light = 1.0;\n"
+	"    float glow = 0.0;\n"
 	"    for (int index = 0; index < 4; ++index)\n"
 	"    {\n"
 	"        if (index >= (int)WarpInfo.x) break;\n"
 	"        float4 centre = WarpCentre[index];\n"
 	"        float4 ring = WarpRing[index];\n"
-	"        float2 away = (input.Texture - centre.xy) * float2(aspect, 1.0);\n"
-	"        float span = length(away);\n"
-	"        float2 outward = away / max(span, 0.0001);\n"
-	"        float reach = saturate(span / max(centre.z, 0.0001));\n"
-	"        float inward = centre.w * centre.z * 6.75 * reach * (1.0 - reach) * (1.0 - reach);\n"
-	"        float squash = (away.y > 0.0) ? max(ring.w, 0.05) : 1.0;\n"
-	"        float2 domed = float2(away.x, away.y / squash);\n"
-	"        float domeSpan = length(domed);\n"
-	"        float2 domeNormal = float2(domed.x, domed.y / squash);\n"
-	"        domeNormal /= max(length(domeNormal), 0.0001);\n"
-	"        float across = (domeSpan - ring.x) / max(ring.y, 0.0001);\n"
-	"        float push = ring.z * centre.z * exp(-across * across);\n"
-	"        shift += outward * inward - domeNormal * push;\n"
+	"        float squash = max(ring.w, 0.05);\n"
+	"        float2 ground = (input.Texture - centre.xy) * float2(aspect, 1.0 / squash);\n"
+	"        float apart = length(ground);\n"
+	"        float behind = (ring.x - apart) / max(ring.y, 0.0001);\n"
+	"        float inside = (BlurDirection[index] - apart) / max(centre.z * 0.02, 0.0015);\n"
+	"        bool front = ring.z > 0.0 && behind >= -3.0 && behind <= 9.0;\n"
+	"        bool shock = Tuning[index] > 0.0 && inside >= -4.0 && inside <= 14.0;\n"
+	"        if (!front && !shock) continue;\n"
+	"        float seed = centre.w;\n"
+	"        float turn = atan2(ground.y, ground.x + 0.000001);\n"
+	"        float rough = 0.5 * sin(turn * 3.0 + seed) + 0.3 * sin(turn * 7.0 + seed * 2.3)\n"
+	"            + 0.2 * sin(turn * 13.0 + seed * 4.1);\n"
+	"        float2 outward = float2(ground.x, ground.y / squash);\n"
+	"        outward /= max(length(outward), 0.0001);\n"
+	"        if (shock)\n"
+	"        {\n"
+	"            inside += 1.2 * rough;\n"
+	"            float edge = exp(-inside * inside * ((inside < 0.0) ? 4.0 : 1.0));\n"
+	"            float bright = Tuning[index] * (0.65 + 0.35 * sin(turn * 2.0 + seed * 1.7));\n"
+	"            glow += bright * (edge + 0.2 * exp(-0.35 * abs(inside)) * ((inside < 0.0) ? edge : 1.0));\n"
+	"            shift -= outward * bright * min(centre.z * 0.03, 0.006) * edge;\n"
+	"        }\n"
+	"        if (!front) continue;\n"
+	"        float2 spot = ground * (7.0 / max(centre.z, 0.0001));\n"
+	"        float clump = sin(spot.x + 1.7 * sin(spot.y * 0.8 + seed))\n"
+	"            * sin(spot.y + 1.7 * sin(spot.x * 0.9 - seed));\n"
+	"        float grain = sin(spot.x * 3.1 + 1.5 * sin(spot.y * 2.3 - seed))\n"
+	"            * sin(spot.y * 2.9 + 1.5 * sin(spot.x * 2.6 + seed));\n"
+	"        behind += 0.5 * rough + 0.35 * clump + 0.25 * grain;\n"
+	"        float patchy = saturate(0.5 + 0.4 * clump + 0.3 * grain);\n"
+	"        float crest = exp(-behind * behind * ((behind < 0.0) ? 9.0 : 1.5));\n"
+	"        float push = ring.z * min(centre.z * 0.08, 0.016) * crest * (0.55 + 0.45 * patchy);\n"
+	"        shift -= outward * push;\n"
+	"        float trail = max(behind, 0.0) * exp(1.0 - behind);\n"
+	"        dust += 1.4 * ring.z * trail * patchy;\n"
+	"        float thinned = behind - 0.8;\n"
+	"        light += 0.24 * ring.z * (exp(-12.0 * behind * behind) - 0.7 * exp(-4.0 * thinned * thinned));\n"
 	"    }\n"
 	"    shift.x /= aspect;\n"
 	"    float2 border = min(input.Texture, 1.0 - input.Texture);\n"
 	"    float2 settle = saturate(border / 0.08);\n"
-	"    shift *= settle.x * settle.y;\n"
-	"    return float4(Source.Sample(Sampler, input.Texture + shift).rgb, 1.0);\n"
+	"    float2 from = input.Texture + shift * settle.x * settle.y;\n"
+	"    float3 colour = Source.SampleLevel(Sampler, from, 0.0).rgb;\n"
+	"    dust = min(dust, 0.6);\n"
+	"    [branch] if (dust > 0.0)\n"
+	"    {\n"
+	"        float2 reach = float2(0.0035 / aspect, 0.0035);\n"
+	"        float3 lifted = Source.SampleLevel(Sampler, from + reach * float2(-1.0, -0.4), 0.0).rgb\n"
+	"            + Source.SampleLevel(Sampler, from + reach * float2(0.4, -1.0), 0.0).rgb\n"
+	"            + Source.SampleLevel(Sampler, from + reach * float2(1.0, 0.4), 0.0).rgb\n"
+	"            + Source.SampleLevel(Sampler, from + reach * float2(-0.4, 1.0), 0.0).rgb;\n"
+	"        colour = lerp(colour, lifted * 0.355, dust);\n"
+	"    }\n"
+	"    return float4(colour * light + glow * float3(0.4, 0.38, 0.34), 1.0);\n"
 	"}\n";
 
 // -heathaze.  Every flame particle is a splat, six vertices made out of SV_VertexID like the full

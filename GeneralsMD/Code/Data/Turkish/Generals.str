@@ -25014,6 +25014,42 @@ GUI:RoomNoMaps
 "Harita yok"
 END
 
+GUI:MapsHere
+"İndirilenler"
+END
+
+GUI:MapsToDownload
+"İndirilebilir"
+END
+
+GUI:MapsDownloadAll
+"TÜMÜNÜ İNDİR · %ls"
+END
+
+GUI:MapMegabytes
+"%ls MB"
+END
+
+GUI:MapNewVersion
+"YENİ SÜRÜM"
+END
+
+GUI:MapsOffline
+"İnternet yok, bağlanınca indirilir"
+END
+
+GUI:MapDownloading
+"İndiriliyor"
+END
+
+GUI:RoomMapDownloading
+"Harita indiriliyor · %ls"
+END
+
+GUI:RoomPlayerDownloading
+"%ls haritayı indiriyor · %ls"
+END
+
 GUI:RoomHowMany
 "Kaç kişi"
 END

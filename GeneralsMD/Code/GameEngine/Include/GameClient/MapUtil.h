@@ -82,7 +82,6 @@ public:
 	Bool m_isMultiplayer;
 
 	Bool m_isOfficial;
-	Bool m_isReforged = FALSE;		///< an official one the fork made (Code/Data/Maps); no cache file says so, only the build
 	UnsignedInt m_filesize;
 	UnsignedInt m_CRC;
 
@@ -105,6 +104,7 @@ public:
 
 	AsciiString getMapDir() const;
 	AsciiString getUserMapDir() const;
+	AsciiString getReforgedMapDir() const;		///< beside the user's: where the downloaded maps lie (MapDownloads.h)
 	AsciiString getMapExtension() const;
 
 	const MapMetaData *findMap(AsciiString mapName);
@@ -115,8 +115,8 @@ public:
 private:
 	Bool clearUnseenMaps( AsciiString dirName );
 	void loadStandardMaps(void);
-	void loadReforgedMaps( void );
 	Bool loadUserMaps(void);				// returns true if we needed to (re)parse a map
+	Bool scanMaps( const AsciiString &mapDir );		///< the maps on disk under it; the same answer
 //	Bool addMap( AsciiString dirName, AsciiString fname, WinTimeStamp timestamp,
 //		UnsignedInt filesize, Bool isOfficial );	///< returns true if it had to (re)parse the map
 	Bool addMap( AsciiString dirName, AsciiString fname, FileInfo *fileInfo, Bool isOfficial); ///< returns true if it had to (re)parse the map
@@ -140,7 +140,7 @@ Int populateMapListbox( GameWindow *listbox, Bool useSystemMaps, Bool isMultipla
 Int populateMapListboxNoReset( GameWindow *listbox, Bool useSystemMaps, Bool isMultiplayer, AsciiString mapToSelect = AsciiString::TheEmptyString, Int minPlayers = 0 );
 /// how many maps that listbox would hold, for a map picker's tab
 Int countMapListMaps( Bool useSystemMaps, Bool isMultiplayer, Int minPlayers = 0 );
-/// the maps the game came with, the fork's own and the player's
+/// the maps the game came with, the fork's own he has downloaded and the player's
 enum MapFolder { MAP_FOLDER_OFFICIAL, MAP_FOLDER_REFORGED, MAP_FOLDER_USER };
 /// that folder's multiplayer or solo maps with at least that many starts, in that listbox's order, for a list drawn without one
 std::vector<AsciiString> mapsOffered( MapFolder folder, Int minPlayers, Bool isMultiplayer = TRUE );
@@ -150,6 +150,8 @@ Image *findCachedMapPreviewImage( AsciiString mapName );
 AsciiString getDefaultMap( Bool isMultiplayer );											/// Find a valid map
 AsciiString getDefaultOfficialMap();
 Bool isOfficialMap( AsciiString mapName );
+/// a map of the fork's own, in the folder they are downloaded to, whether it is there or not
+Bool isReforgedMapPath( const AsciiString &mapName );
 Bool parseMapPreviewChunk(DataChunkInput &file, DataChunkInfo *info, void *userData);
 void findDrawPositions( Int startX, Int startY, Int width, Int height, Region3D extent,
 															 ICoord2D *ul, ICoord2D *lr );

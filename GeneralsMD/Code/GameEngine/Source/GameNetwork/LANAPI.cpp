@@ -43,6 +43,7 @@
 #include "Common/RandomValue.h"
 #include "GameClient/GameText.h"
 #include "GameClient/MapUtil.h"
+#include "GameNetwork/RoomPicks.h"
 #include "Common/UserPreferences.h"
 #include "GameLogic/GameLogic.h"
 
@@ -970,7 +971,7 @@ void LANAPI::RequestHasMap( void )
 	msg.MapStatus.mapCRC = mapNameCRC.get();
 	sendMessage(&msg);
 
-	if (!msg.MapStatus.hasMap)
+	if (!msg.MapStatus.hasMap && !RoomMapIsOnSite(m_currentGame))		// from the site it needs no word, not begun yet either
 	{
 		UnicodeString text;
 		UnicodeString mapDisplayName;

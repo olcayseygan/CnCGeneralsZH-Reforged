@@ -25945,6 +25945,42 @@ GUI:RoomNoMaps
 "نقشه‌ای نیست"
 END
 
+GUI:MapsHere
+"دانلودشده"
+END
+
+GUI:MapsToDownload
+"قابل دانلود"
+END
+
+GUI:MapsDownloadAll
+"دانلود همه · %ls"
+END
+
+GUI:MapMegabytes
+"%ls مگابایت"
+END
+
+GUI:MapNewVersion
+"نسخه جدید"
+END
+
+GUI:MapsOffline
+"اینترنت نیست، پس از اتصال دانلود می‌شود"
+END
+
+GUI:MapDownloading
+"در حال دانلود"
+END
+
+GUI:RoomMapDownloading
+"در حال دانلود نقشه · %ls"
+END
+
+GUI:RoomPlayerDownloading
+"%ls در حال دانلود نقشه است · %ls"
+END
+
 GUI:RoomHowMany
 "چند تا"
 END

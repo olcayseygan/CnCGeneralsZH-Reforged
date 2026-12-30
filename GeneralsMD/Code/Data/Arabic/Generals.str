@@ -24141,6 +24141,42 @@ GUI:RoomNoMaps
 "لا توجد خرائط"
 END
 
+GUI:MapsHere
+"تم تنزيلها"
+END
+
+GUI:MapsToDownload
+"متاحة"
+END
+
+GUI:MapsDownloadAll
+"تنزيل الكل · %ls"
+END
+
+GUI:MapMegabytes
+"%ls م.ب"
+END
+
+GUI:MapNewVersion
+"إصدار جديد"
+END
+
+GUI:MapsOffline
+"لا يوجد إنترنت، يبدأ التنزيل عند الاتصال"
+END
+
+GUI:MapDownloading
+"جارٍ التنزيل"
+END
+
+GUI:RoomMapDownloading
+"جارٍ تنزيل الخريطة · %ls"
+END
+
+GUI:RoomPlayerDownloading
+"%ls ينزّل الخريطة · %ls"
+END
+
 GUI:RoomHowMany
 "كم لاعبًا"
 END

@@ -425,7 +425,7 @@ static Bool hasTheBonesOf(const HTreeClass *unit, const HTreeClass *skinned)
 	if (skinned == NULL || skinned->Num_Pivots() < unit->Num_Pivots())
 		return FALSE;
 	for (int bone = 0; bone < unit->Num_Pivots(); ++bone)
-		if (stricmp(unit->Get_Bone_Name(bone), skinned->Get_Bone_Name(bone)) != 0
+		if (strcasecmp(unit->Get_Bone_Name(bone), skinned->Get_Bone_Name(bone)) != 0
 				|| unit->Get_Parent_Index(bone) != skinned->Get_Parent_Index(bone))
 			return FALSE;
 	return TRUE;

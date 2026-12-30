@@ -1130,13 +1130,20 @@ list(REMOVE_ITEM GAMEENGINE_SOURCES
 # includer - the live code went to GameNetwork/GameSpy/ instead.
 list(REMOVE_ITEM GAMEENGINE_SOURCES
   ${GE}/Source/GameNetwork/GameSpyGameInfo.cpp)
-# The online service's connection (TLS line, JSON reader and writer) knows nothing of the engine and is a
-# library of its own, so test_online links it without the game.  The adapters beside it stay in gameengine.
-list(REMOVE_ITEM GAMEENGINE_SOURCES
-  ${GE}/Source/GameNetwork/Online/OnlineConnection.cpp)
-add_library(onlineconnection STATIC ${GE}/Source/GameNetwork/Online/OnlineConnection.cpp)
-target_include_directories(onlineconnection PUBLIC ${GE}/Include)
-target_link_libraries(onlineconnection PRIVATE mbedtls)
+# The online service's connection (TLS line, JSON reader and writer) and the map downloads from the site
+# know nothing of the engine and are a library of their own, so test_online and test_map_site link it
+# without the game.  The adapters beside it stay in gameengine.
+set(ZH_ONLINE_CONNECTION_SOURCES
+  ${GE}/Source/GameNetwork/Online/OnlineConnection.cpp
+  ${GE}/Source/GameNetwork/Online/OnlineTls.cpp
+  ${GE}/Source/GameNetwork/Online/Ed25519Verify.cpp
+  ${GE}/Source/GameNetwork/Online/MapSite.cpp)
+list(REMOVE_ITEM GAMEENGINE_SOURCES ${ZH_ONLINE_CONNECTION_SOURCES})
+add_library(onlineconnection STATIC ${ZH_ONLINE_CONNECTION_SOURCES})
+target_include_directories(onlineconnection PUBLIC ${GE}/Include PRIVATE ${COMP}/ZLib)
+target_link_libraries(onlineconnection PRIVATE mbedtls compression)
+# the site's compressed files are zlib streams, and the zlib beside CompressionManager is built with this on
+target_compile_definitions(onlineconnection PRIVATE Z_PREFIX)
 set_target_properties(onlineconnection PROPERTIES CXX_STANDARD 17)
 if(ZH_PLATFORM_POSIX)
   target_link_libraries(onlineconnection PUBLIC Threads::Threads)
@@ -1289,21 +1296,6 @@ endforeach()
 file(CONFIGURE OUTPUT ${CMAKE_CURRENT_BINARY_DIR}/generated/forktextures/ForkTextures.inc
      CONTENT "${ZH_FORK_TEXTURE_LINES}")
 target_include_directories(gameengine PRIVATE ${CMAKE_CURRENT_BINARY_DIR}/generated/forktextures)
-# The fork's own maps by name (MapCache::loadReforgedMaps), the map lists' Reforged folder.  A map joins it by
-# its folder alone: Data/Maps/<Name>/<Name>.map, with <Name>.tga beside it for its picture and map.str for its
-# name.  A folder inside a folder does not work, since a map travels to the other players as folder and file only.
-file(GLOB ZH_REFORGED_MAPS CONFIGURE_DEPENDS LIST_DIRECTORIES false ${CMAKE_CURRENT_SOURCE_DIR}/Data/Maps/*/*.map)
-list(SORT ZH_REFORGED_MAPS)
-set(ZH_REFORGED_MAP_LINES "")
-foreach(_zh_map IN LISTS ZH_REFORGED_MAPS)
-  get_filename_component(_zh_map "${_zh_map}" DIRECTORY)
-  get_filename_component(_zh_map "${_zh_map}" NAME)
-  string(TOLOWER "${_zh_map}" _zh_map)
-  string(APPEND ZH_REFORGED_MAP_LINES "\"${_zh_map}\",\n")
-endforeach()
-file(CONFIGURE OUTPUT ${CMAKE_CURRENT_BINARY_DIR}/generated/reforgedmaps/ReforgedMaps.inc
-     CONTENT "${ZH_REFORGED_MAP_LINES}")
-target_include_directories(gameengine PRIVATE ${CMAKE_CURRENT_BINARY_DIR}/generated/reforgedmaps)
 if(ZH_PLATFORM_POSIX)		# bash and perl: the value itself is the same tool on every platform
   # the fingerprint: LF and CRLF copies of the tree agree, one byte or a rename changes it, the header holds it
   add_test(NAME build_fingerprint_check
@@ -2236,13 +2228,6 @@ add_custom_command(TARGET generals POST_BUILD
   COMMAND ${CMAKE_COMMAND} -E copy_directory
           ${CMAKE_CURRENT_SOURCE_DIR}/Data/Cinema
           ${CMAKE_CURRENT_SOURCE_DIR}/../Run/Cinema)
-# The fork's own maps (ZH_REFORGED_MAPS above), beside the archives' under Maps/.  There is no folder until the first.
-if(ZH_REFORGED_MAPS)
-  add_custom_command(TARGET generals POST_BUILD
-    COMMAND ${CMAKE_COMMAND} -E copy_directory
-            ${CMAKE_CURRENT_SOURCE_DIR}/Data/Maps
-            ${CMAKE_CURRENT_SOURCE_DIR}/../Run/Maps)
-endif()
 
 # The audio and video backends decode with FFmpeg, so its DLLs have to sit next to the exe.  These
 # are the five the two backends link against; avdevice and avfilter are not used.
@@ -2755,6 +2740,10 @@ if(ZH_PLATFORM_WINDOWS)
 endif()
 
 add_lib_test(test_compression compression)
+
+# The site's map list and the downloads out of it, against a site inside the test over loopback TLS.
+add_lib_test(test_map_site onlineconnection mbedtls)
+set_target_properties(test_map_site PROPERTIES CXX_STANDARD 17)
 
 # The online service's connection: the JSON line reader and writer, and a TLS loopback against a server
 # inside the test, verified against a CA the test makes on the spot (no key or certificate is committed).

@@ -46,6 +46,7 @@
 #include "GameClient/GameText.h"
 #include "GameNetwork/GUIUtil.h"
 #include "GameClient/LanguageFilter.h"
+#include "GameClient/MapDownloads.h"
 #include "GameClient/MapUtil.h"
 #include "GameClient/MessageBox.h"
 #include "GameClient/OnlineChat.h"
@@ -179,7 +180,7 @@ void LANAPI::OnHasMap( UnsignedInt playerIP, Bool status )
 				mapDisplayName.format(u"%hs", m_currentGame->getMap().str());
 				willTransfer = WouldMapTransfer(m_currentGame->getMap());
 			}
-			if (!status)
+			if (!status && MapDownloadOf(m_currentGame->getMap()) == NULL)		// one the site has he gets there
 			{
 				UnicodeString text;
 				// a generated map is built on every seat from its name and never sent

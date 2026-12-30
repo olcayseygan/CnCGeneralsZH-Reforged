@@ -96,7 +96,7 @@ static RoomPanelFacts readFacts( void )
 	RoomPanelFacts facts;
 	facts.game = TheSkirmishGameInfo;
 	facts.isSkirmish = TRUE;
-	facts.name = makesMap() ? modeName : homeMapName( TheSkirmishGameInfo->getMap() );
+	facts.name = makesMap() ? modeName : homeMapName( roomPanelAwaited().isEmpty() ? TheSkirmishGameInfo->getMap() : roomPanelAwaited() );
 	facts.mode = makesMap() ? TheGameText->fetch( "GUI:ApocalypseNewEveryMatch" ) : modeName;
 	facts.hostMode = mode;
 	facts.hosting = facts.seatOpen = facts.keyLive = TRUE;
@@ -520,6 +520,7 @@ void SoloSkirmishUpdate( WindowLayout *layout, void * )
 	// a ninth player on a map with too few start spots takes the room to a generated one, which then follows the seats
 	if (!GenerateMapForCrowdedRoom( TheSkirmishGameInfo ))
 		RoomFitMode( TheSkirmishGameInfo );
+	RoomFetchMap( TheSkirmishGameInfo );
 	readMedals();
 	roomPanelTick( readFacts() );
 }

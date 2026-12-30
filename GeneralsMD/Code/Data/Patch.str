@@ -10874,6 +10874,42 @@ GUI:RoomNoMaps
 "No maps found"
 END
 
+GUI:MapsHere
+"Downloaded"
+END
+
+GUI:MapsToDownload
+"Available"
+END
+
+GUI:MapsDownloadAll
+"DOWNLOAD ALL · %ls"
+END
+
+GUI:MapMegabytes
+"%ls MB"
+END
+
+GUI:MapNewVersion
+"NEW VERSION"
+END
+
+GUI:MapsOffline
+"No internet, downloads once connected"
+END
+
+GUI:MapDownloading
+"Downloading"
+END
+
+GUI:RoomMapDownloading
+"Downloading map · %ls"
+END
+
+GUI:RoomPlayerDownloading
+"%ls is downloading the map · %ls"
+END
+
 GUI:RoomHowMany
 "How many"
 END

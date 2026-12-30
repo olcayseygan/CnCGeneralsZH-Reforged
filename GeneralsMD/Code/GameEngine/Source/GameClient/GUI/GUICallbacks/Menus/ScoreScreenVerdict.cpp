@@ -41,6 +41,7 @@
 #include "GameClient/ScoreScreenVerdict.h"
 #include "GameClient/TankSkin.h"
 #include "GameClient/UIStyle.h"
+#include "Lib/Clock.h"
 
 #include <algorithm>
 #include <vector>
@@ -102,7 +103,7 @@ static const Image *s_photograph = NULL;
 static const VerdictColors *s_colors = &WON_COLORS;
 static Bool s_started = FALSE;
 static Bool s_isHeld = FALSE;									///< it stands until it is closed
-static UnsignedInt s_startedAt = 0;						///< timeGetTime
+static UnsignedInt s_startedAt = 0;						///< Clock_Milliseconds
 static SkinScreenLook s_look = SKIN_SCREEN_PLAIN;	///< what the player's skin makes of the opening
 static UnicodeString s_word;
 static std::vector< AsciiString > s_parade;		///< the units that pass behind the word, the most built first
@@ -262,7 +263,7 @@ static void drawWord( Real arrived, Int alpha, const Coord2D &jump, Real seconds
 
 static Real secondsShown( void )
 {
-	return ( timeGetTime() - s_startedAt ) / 1000.0f;
+	return ( Clock_Milliseconds() - s_startedAt ) / 1000.0f;
 }
 
 /// the photograph in greys and moved, dark over it: the grey is drawn without an alpha
@@ -429,7 +430,7 @@ Bool ScoreScreenVerdict_update( void )
 	if( !s_started )
 	{
 		s_started = TRUE;
-		s_startedAt = timeGetTime();
+		s_startedAt = Clock_Milliseconds();
 	}
 	else if( !s_isHeld && ScoreScreenVerdict_at( secondsShown() ).shown <= 0.0f )
 		ScoreScreenVerdict_close();

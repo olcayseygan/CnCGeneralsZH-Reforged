@@ -2818,6 +2818,10 @@ static Int parseOnlineText( char *args[], int num, AsciiString GlobalData::*fiel
 }
 
 Int parseOnlineCA(char *args[], int num)				{ return parseOnlineText( args, num, &GlobalData::m_onlineCAFile ); }
+/* -mapsite <address> and -mapkey <base64>: where the list of maps to download is and the key it is signed with, as
+	 the launcher knows them (MapDownloads.h).  Without both the game offers none.  -onlineca holds for it too. */
+Int parseMapSite(char *args[], int num)				{ return parseOnlineText( args, num, &GlobalData::m_mapSite ); }
+Int parseMapKey(char *args[], int num)				{ return parseOnlineText( args, num, &GlobalData::m_mapSiteKey ); }
 /* -onlineuser also opens the online screens at startup (Shell::showShell), on top of a main menu, so it
 	 turns the shell map off the way -lanlobby does */
 Int parseOnlineUser(char *args[], int num)
@@ -3583,6 +3587,8 @@ static CommandLineParam params[] =
 	{ "-relay", parseRelay },
 	{ "-online", parseOnline },
 	{ "-onlineca", parseOnlineCA },
+	{ "-mapsite", parseMapSite },
+	{ "-mapkey", parseMapKey },
 	{ "-onlineuser", parseOnlineUser },
 	{ "-onlinepass", parseOnlinePass },
 	{ "-onlinehost", parseOnlineHostGame },

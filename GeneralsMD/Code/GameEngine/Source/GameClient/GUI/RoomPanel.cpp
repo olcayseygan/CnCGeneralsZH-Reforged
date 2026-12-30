@@ -1664,7 +1664,7 @@ static void drawShape( const IRegion2D &at, const LobbyPreset &shape, Bool picke
 /// how many, large, and a bar from two to the most a match has, dark up to the players already here
 static void drawCountSlider( const IRegion2D &at, Int count )
 {
-	enum { NUMBER_WIDE = 52, LINE = 4, KNOB_WIDE = 14, TICK_TALL = 10, TICK_EVERY = 2, PLACES = MAX_SLOTS - LEAST_SEATS + 1 };
+	enum { NUMBER_WIDE = 52, LINE = 4, KNOB_WIDE = 14, TICK_TALL = 10, TICK_EVERY = 2, PLACES = MAX_MATCH_PLAYERS - LEAST_SEATS + 1 };
 	homeWords( plainNumber( count ), homeFont( UIStyle::MENU_TEXT_BOX_TITLE, TRUE ), at.lo.x, middleOf( at ), UIStyle::INK, HOME_LEFT );
 	const IRegion2D track = { { at.lo.x + homePx( (Real)NUMBER_WIDE ), at.lo.y }, at.hi };
 	const Int middle = middleOf( track ), half = homePx( LINE / 2.0f );
@@ -1672,9 +1672,9 @@ static void drawCountSlider( const IRegion2D &at, Int count )
 	{
 		return track.lo.x + ( track.hi.x - track.lo.x ) * ( 2 * ( seats - LEAST_SEATS ) + 1 ) / ( 2 * PLACES );
 	};
-	for (Int seats = LEAST_SEATS; seats <= MAX_SLOTS; seats += TICK_EVERY)
+	for (Int seats = LEAST_SEATS; seats <= MAX_MATCH_PLAYERS; seats += TICK_EVERY)
 		homeFill( { { placeOf( seats ), middle - homePx( (Real)TICK_TALL ) }, { placeOf( seats ) + 1, middle + homePx( (Real)TICK_TALL ) } }, UIStyle::FRAME );
-	homeFill( { { placeOf( LEAST_SEATS ), middle - half }, { placeOf( MAX_SLOTS ), middle + half } }, UIStyle::FRAME );
+	homeFill( { { placeOf( LEAST_SEATS ), middle - half }, { placeOf( MAX_MATCH_PLAYERS ), middle + half } }, UIStyle::FRAME );
 	homeFill( { { placeOf( max( (Int)LEAST_SEATS, RoomHumanCount( s_facts.game ) ) ), middle - half }, { placeOf( count ), middle + half } }, UIStyle::EDGE_LIT );
 	const Int knob = homePx( KNOB_WIDE / 2.0f );
 	const IRegion2D grip = { { placeOf( count ) - knob, track.lo.y + homePx( 4.0f ) }, { placeOf( count ) + knob, track.hi.y - homePx( 4.0f ) } };
@@ -2101,14 +2101,14 @@ static void drawTileDownload( const IRegion2D &at, const MapDownload &map, Bool 
 
 enum { LARGE_MAP = 392, LIST_LEFT = 428, FOLDER_WIDE = 194, TILES_ACROSS = 4, TILE_GAP = 8, TILES_BAR = 14 };
 
-/// 0 for a map that has none to count, a mission's
+/// how many play on it at most, 0 for a map that has none to count, a mission's
 static Int playersOf( const AsciiString &path )
 {
 	const MapDownload *listed = MapDownloadOf( path );
 	if (listed && TheMapCache->find( listed->path ) == TheMapCache->end())
-		return listed->players;
+		return min( listed->players, MAX_MATCH_PLAYERS );
 	const MapMetaData *map = TheMapCache->findMap( path );
-	return map && map->m_isMultiplayer ? map->m_numPlayers : 0;
+	return map && map->m_isMultiplayer ? min( map->m_numPlayers, MAX_MATCH_PLAYERS ) : 0;
 }
 
 /// the folder's maps with a start for every player here, whose name holds what was typed, the smallest first.  With

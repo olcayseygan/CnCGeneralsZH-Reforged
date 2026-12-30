@@ -21041,52 +21041,16 @@ GUI:SkirmishPreset11v1
 "11 contre 1 : vous contre 11 IA difficiles"
 END
 
-GUI:SkirmishPreset12v12
-"12 contre 12, IA difficiles"
-END
-
 GUI:SkirmishPreset15v1
 "15 contre 1 : vous contre 15 IA difficiles"
-END
-
-GUI:SkirmishPreset16v16
-"16 contre 16 : vous et 15 alliés difficiles contre 16 IA difficiles"
-END
-
-GUI:SkirmishPreset16v16Brutal
-"16 contre 16, toutes brutales"
-END
-
-GUI:SkirmishPreset23v1
-"23 contre 1 : vous contre 23 IA difficiles"
 END
 
 GUI:SkirmishPreset2x4
 "2 c. 2 c. 2 c. 2, IA moyennes"
 END
 
-GUI:SkirmishPreset31v1
-"31 contre 1 : vous contre 31 IA difficiles"
-END
-
-GUI:SkirmishPreset3Way
-"Guerre à trois : 11 c. 11 c. 10, IA moyennes"
-END
-
 GUI:SkirmishPreset3x4
 "3 équipes de 4, IA moyennes"
-END
-
-GUI:SkirmishPreset3x8
-"3 équipes de 8, IA moyennes"
-END
-
-GUI:SkirmishPreset4Teams
-"4 équipes de 8, IA moyennes"
-END
-
-GUI:SkirmishPreset4v28
-"4 contre 28 : vous et 3 alliés moyens contre 28 IA faciles"
 END
 
 GUI:SkirmishPreset4v4
@@ -21103,10 +21067,6 @@ END
 
 GUI:SkirmishPreset7v1
 "7 contre 1 : vous contre 7 IA difficiles"
-END
-
-GUI:SkirmishPreset8Teams
-"8 équipes de 4, IA mixtes"
 END
 
 GUI:SkirmishPreset8v8
@@ -21141,24 +21101,12 @@ GUI:SkirmishPresetFFA16
 "Chacun pour soi à 16, IA mixtes"
 END
 
-GUI:SkirmishPresetFFA24
-"Chacun pour soi à 24, IA mixtes"
-END
-
-GUI:SkirmishPresetFFA32
-"Chacun pour soi à 32, IA mixtes"
-END
-
 GUI:SkirmishPresetFFA8
 "Chacun pour soi à 8, IA mixtes"
 END
 
 GUI:SkirmishPresetGroup
 "%d joueurs"
-END
-
-GUI:SkirmishPresetLastStand
-"Dernier carré : vous et 1 allié contre 30 IA difficiles"
 END
 
 GUI:SkirmishPresetLoad
@@ -22730,7 +22678,7 @@ GUI:GameModeHint
 END
 
 GUI:GameModeClassicSeats
-"JUSQU'À 32 JOUEURS"
+"JUSQU'À 16 JOUEURS"
 END
 
 GUI:GameModeDirectStrikeSeats
@@ -22742,7 +22690,7 @@ GUI:GameModeApocalypseSeats
 END
 
 GUI:GameModeClassicSolo
-"VOUS ET JUSQU'À 31 IA"
+"VOUS ET JUSQU'À 15 IA"
 END
 
 GUI:GameModeDirectStrikeSolo

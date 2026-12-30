@@ -19247,58 +19247,6 @@ GUI:SkirmishPreset4x4
 "4'er kişilik 4 takım, Orta YZ"
 END
 
-GUI:SkirmishPreset23v1
-"23'e 1: sen, 23 Zor YZ'ye karşı"
-END
-
-GUI:SkirmishPreset12v12
-"12'ye 12, Zor YZ"
-END
-
-GUI:SkirmishPresetFFA24
-"24 kişilik herkes herkese karşı, karışık YZ"
-END
-
-GUI:SkirmishPreset3x8
-"8'er kişilik 3 takım, Orta YZ"
-END
-
-GUI:SkirmishPreset31v1
-"31'e 1: sen, 31 Zor YZ'ye karşı"
-END
-
-GUI:SkirmishPreset16v16
-"16'ya 16: sen ve 15 Zor müttefik, 16 Zor YZ'ye karşı"
-END
-
-GUI:SkirmishPresetFFA32
-"32 kişilik herkes herkese karşı, karışık YZ"
-END
-
-GUI:SkirmishPreset4Teams
-"8'er kişilik 4 takım, Orta YZ"
-END
-
-GUI:SkirmishPreset8Teams
-"4'er kişilik 8 takım, karışık YZ"
-END
-
-GUI:SkirmishPreset16v16Brutal
-"16'ya 16, hepsi Acımasız"
-END
-
-GUI:SkirmishPreset4v28
-"4'e 28: sen ve 3 Orta müttefik, 28 Kolay YZ'ye karşı"
-END
-
-GUI:SkirmishPresetLastStand
-"Son direniş: sen ve 1 müttefik, 30 Zor YZ'ye karşı"
-END
-
-GUI:SkirmishPreset3Way
-"Üç cephe: 11'e 11'e 10, Orta YZ"
-END
-
 GUI:SkirmishPresetFFA12
 "12 kişilik herkes herkese karşı, karışık YZ"
 END
@@ -22210,7 +22158,7 @@ GUI:GameModeHint
 END
 
 GUI:GameModeClassicSeats
-"EN ÇOK 32 OYUNCU"
+"EN ÇOK 16 OYUNCU"
 END
 
 GUI:GameModeDirectStrikeSeats
@@ -22222,7 +22170,7 @@ GUI:GameModeApocalypseSeats
 END
 
 GUI:GameModeClassicSolo
-"SEN VE EN ÇOK 31 YZ"
+"SEN VE EN ÇOK 15 YZ"
 END
 
 GUI:GameModeDirectStrikeSolo

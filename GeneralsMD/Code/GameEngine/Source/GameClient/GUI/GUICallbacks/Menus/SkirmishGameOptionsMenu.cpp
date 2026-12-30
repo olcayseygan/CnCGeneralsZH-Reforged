@@ -354,6 +354,7 @@ Bool SkirmishPresetLoad( Int slot )
 	const UnicodeString name = TheSkirmishGameInfo->getConstSlot( 0 )->getName();
 	const AsciiString mapBefore = TheSkirmishGameInfo->getMap();
 	ParseAsciiStringToGameInfo( TheSkirmishGameInfo, slots );
+	RoomFitPlayers( TheSkirmishGameInfo );
 	TheSkirmishGameInfo->getSlot( 0 )->setName( name );
 	// a new match from the same seats, as the room's own init draws one
 	TheSkirmishGameInfo->setSeed( ( TheGlobalData->m_fixedSeed >= 0 ) ? TheGlobalData->m_fixedSeed : Clock_Milliseconds_Coarse() );
@@ -2242,6 +2243,7 @@ static void readGame( void )
 	TheSkirmishGameInfo->setSlot(1, gSlot);
 
 	ParseAsciiStringToGameInfo(TheSkirmishGameInfo, prefs.getAsciiString( SkirmishPreferences::slotListKey( SkirmishRoomMode() ), AsciiString::TheEmptyString ));
+	RoomFitPlayers( TheSkirmishGameInfo );
 	// the saved seats carry the name of that day, and Home may have changed it since
 	TheSkirmishGameInfo->getSlot( 0 )->setName( prefs.getUserName() );
 	// -seed repeats a match set up here too, as it does -autoskirmish's (GameEngine.cpp): the same match from the

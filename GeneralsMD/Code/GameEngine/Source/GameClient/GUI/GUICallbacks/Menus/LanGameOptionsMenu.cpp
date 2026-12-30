@@ -2862,7 +2862,7 @@ Bool LanControl_command( const char *args, std::string *out )
 
 	if (verb == "preset")
 	{
-		// the Presets list's pick: its label's tail (LastStand, 16v16, FFA32) or its place in the list
+		// the Presets list's pick: its label's tail (15v1, 8v8, FFA16) or its place in the list
 		Int preset = -1;
 		for (Int i = 0; i < LobbyPresetCount() && preset < 0 && !rest.isEmpty(); ++i)
 		{
@@ -2878,7 +2878,7 @@ Bool LanControl_command( const char *args, std::string *out )
 			preset = -1;
 		if (preset < 0 || preset >= LobbyPresetCount())
 		{
-			why.format( "lan preset knows a preset's name (LastStand, 16v16, FFA32) or its place 0 to %d, not '%s'",
+			why.format( "lan preset knows a preset's name (15v1, 8v8, FFA16) or its place 0 to %d, not '%s'",
 				LobbyPresetCount() - 1, rest.str() );
 			return lanRefuse( out, why );
 		}

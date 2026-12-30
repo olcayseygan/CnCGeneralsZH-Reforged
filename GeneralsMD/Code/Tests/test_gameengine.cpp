@@ -30551,6 +30551,25 @@ static Int lobbyPresetIndex( const char *label )
 	return -1;
 }
 
+struct LabelsAsText : public GameTextInterface
+{
+	AsciiStringVec none;
+	void init( void ) override {}
+	void reset( void ) override {}
+	void update( void ) override {}
+	UnicodeString fetch( const Char *label, Bool * = NULL ) override
+	{
+		// two forms of the words, as a language that declines them lists
+		UnicodeString text( u"Another form|" ), name;
+		name.translate( AsciiString( label ) );
+		text.concat( name );
+		return text;
+	}
+	UnicodeString fetch( AsciiString label, Bool *exists = NULL ) override { return fetch( label.str(), exists ); }
+	AsciiStringVec& getStringsWithLabelPrefix( AsciiString ) override { return none; }
+	void initMapStringFile( const AsciiString& ) override {}
+};
+
 /* A preset in a room with humans in it (LAN, online; the skirmish room's one human is the case of one): the
 	 humans keep their seats and take the preset's first places in seat order, the computers the rest at the
 	 preset's level; a preset with fewer places than humans is refused and the room left as it was. */
@@ -30558,9 +30577,12 @@ TEST(lobby_preset_keeps_the_humans_seats_and_fills_the_rest_with_computers)
 {
 	GlobalData *saved = TheWritableGlobalData;
 	TheWritableGlobalData = NEW GlobalData;
+	LabelsAsText labels;
+	GameTextInterface *const before = TheGameText;
+	TheGameText = &labels;		// the seats past the preset's are closed, and a closed seat is named
 
 	for( Int i = 0; i < LobbyPresetCount(); ++i )
-		CHECK( LobbyPresetSeats( LobbyPresetAt( i ) ) <= MAX_SLOTS );
+		CHECK( LobbyPresetSeats( LobbyPresetAt( i ) ) <= MAX_MATCH_PLAYERS );
 
 	SkirmishGameInfo game;
 	game.init();
@@ -30572,13 +30594,14 @@ TEST(lobby_preset_keeps_the_humans_seats_and_fills_the_rest_with_computers)
 		game.getSlot( humanSeats[ h ] )->setColor( h );
 	}
 
-	// 2 against 30: the first two humans hold the two, the third is one of the thirty
-	const Int lastStand = lobbyPresetIndex( "GUI:SkirmishPresetLastStand" );
-	CHECK( lastStand >= 0 );
-	CHECK_EQ( LobbyPresetSeats( LobbyPresetAt( lastStand ) ), (Int)MAX_SLOTS );
-	CHECK( LobbyApplyPreset( &game, LobbyPresetAt( lastStand ) ) );
+	// 15 against 1: the first human is the one, the others are two of the fifteen
+	const Int fifteenOnOne = lobbyPresetIndex( "GUI:SkirmishPreset15v1" );
+	CHECK( fifteenOnOne >= 0 );
+	CHECK_EQ( LobbyPresetSeats( LobbyPresetAt( fifteenOnOne ) ), (Int)MAX_MATCH_PLAYERS );
+	CHECK( LobbyApplyPreset( &game, LobbyPresetAt( fifteenOnOne ) ) );
+	CHECK_EQ( RoomSeatCount( &game ), (Int)MAX_MATCH_PLAYERS );
 	CHECK_EQ( game.getConstSlot( 0 )->getTeamNumber(), 0 );
-	CHECK_EQ( game.getConstSlot( 5 )->getTeamNumber(), 0 );
+	CHECK_EQ( game.getConstSlot( 5 )->getTeamNumber(), 1 );
 	CHECK_EQ( game.getConstSlot( 20 )->getTeamNumber(), 1 );
 	Int humans = 0, computers = 0;
 	for( Int i = 0; i < MAX_SLOTS; ++i )
@@ -30590,13 +30613,15 @@ TEST(lobby_preset_keeps_the_humans_seats_and_fills_the_rest_with_computers)
 			CHECK_EQ( slot->getPlayerTemplate(), 2 );		// a human's army and colour are his own
 			continue;
 		}
+		if( slot->getState() == SLOT_CLOSED )
+			continue;
 		++computers;
 		CHECK_EQ( (Int)slot->getState(), (Int)SLOT_BRUTAL_AI );
 		CHECK_EQ( slot->getTeamNumber(), 1 );
 		CHECK_EQ( slot->getPlayerTemplate(), (Int)PLAYERTEMPLATE_RANDOM );
 	}
 	CHECK_EQ( humans, 3 );
-	CHECK_EQ( computers, 29 );
+	CHECK_EQ( computers, 13 );
 
 	// nine humans do not fit 7 against 1: refused, nobody moved
 	for( Int i = 0; i < 9; ++i )
@@ -30611,6 +30636,7 @@ TEST(lobby_preset_keeps_the_humans_seats_and_fills_the_rest_with_computers)
 		CHECK_EQ( game.getConstSlot( i )->getTeamNumber(), 3 );
 	CHECK_EQ( (Int)game.getConstSlot( 9 )->getState(), (Int)SLOT_BRUTAL_AI );
 
+	TheGameText = before;
 	delete TheWritableGlobalData;
 	TheWritableGlobalData = saved;
 }
@@ -30720,7 +30746,7 @@ TEST(room_shapes_seat_everybody_once_and_end_on_everyone_alone)
 	enum { PAGE_HOLDS = 8 };
 	const std::vector<LobbyPreset> two = RoomShapes( 2 );
 	CHECK( two.size() == 1 && two[ 0 ].teams[ 0 ] == 1 && two[ 0 ].teams[ 1 ] == 1 );
-	for( Int seats = 3; seats <= MAX_SLOTS; ++seats )
+	for( Int seats = 3; seats <= MAX_MATCH_PLAYERS; ++seats )
 	{
 		const std::vector<LobbyPreset> shapes = RoomShapes( seats );
 		CHECK( shapes.size() >= 2 && shapes.size() <= PAGE_HOLDS );
@@ -30740,25 +30766,6 @@ TEST(room_shapes_seat_everybody_once_and_end_on_everyone_alone)
 	CHECK( six[ 0 ].teams[ 0 ] == 3 && six[ 0 ].teams[ 1 ] == 3 );
 	CHECK( six[ 2 ].teams[ 0 ] == 1 && six[ 2 ].teams[ 1 ] == 5 );
 }
-
-struct LabelsAsText : public GameTextInterface
-{
-	AsciiStringVec none;
-	void init( void ) override {}
-	void reset( void ) override {}
-	void update( void ) override {}
-	UnicodeString fetch( const Char *label, Bool * = NULL ) override
-	{
-		// two forms of the words, as a language that declines them lists
-		UnicodeString text( u"Another form|" ), name;
-		name.translate( AsciiString( label ) );
-		text.concat( name );
-		return text;
-	}
-	UnicodeString fetch( AsciiString label, Bool *exists = NULL ) override { return fetch( label.str(), exists ); }
-	AsciiStringVec& getStringsWithLabelPrefix( AsciiString ) override { return none; }
-	void initMapStringFile( const AsciiString& ) override {}
-};
 
 /// a seat that changes team trades with that team's open seat, so no team grows while one of its seats stands empty
 TEST(a_seat_moved_to_a_team_trades_with_its_open_seat)
@@ -30997,6 +31004,49 @@ TEST(a_network_room_has_all_its_seats_and_the_map_says_how_many_play)
 	CHECK( !RoomMayBeWatched( &skirmish ) );
 }
 
+/// a map with more starts than may play, a room an older version remembered and a host back from watching all end on the limit
+TEST(no_more_play_than_a_match_allows)
+{
+	enum { DUEL = 2, STARTS = 24, HOST = 0, ARMY = 3 };
+	const AsciiString duel( "maps\\duel\\duel.map" ), large( "maps\\large\\large.map" );
+	WatchedRoomBench bench( large, STARTS );
+	bench.addMap( duel, DUEL );
+	RoomSettle( bench.room );
+	CHECK_EQ( RoomSeatCount( bench.room ), (Int)MAX_MATCH_PLAYERS );
+	CHECK_EQ( bench.closedSeats(), 0 );
+	CHECK( !RoomFitMode( bench.room ) );		// a settled room is sent to nobody again
+
+	CHECK( RoomSetMap( bench.room, duel ) );
+	RoomFitMode( bench.room );
+	CHECK( RoomSetMap( bench.room, large ) );
+	RoomFitMode( bench.room );
+	CHECK_EQ( RoomSeatCount( bench.room ), (Int)MAX_MATCH_PLAYERS );
+	CHECK_EQ( bench.closedSeats(), 0 );
+	for( Int playing = 1; playing < MAX_MATCH_PLAYERS; ++playing )
+		CHECK( !bench.isWatching( bench.join() ) );
+	CHECK( bench.isWatching( bench.join() ) );
+
+	struct HostedAlone : public SkirmishGameInfo
+	{
+		Bool amIHost( void ) const override { return TRUE; }
+	} remembered;
+	remembered.init();
+	remembered.clearSlotList();
+	remembered.getSlot( HOST )->setState( SLOT_PLAYER, UnicodeString( u"Host" ) );
+	for( Int seat = HOST + 1; seat < MAX_SLOTS; ++seat )
+		remembered.getSlot( seat )->setState( SLOT_BRUTAL_AI );
+	RoomFitPlayers( &remembered );
+	CHECK_EQ( RoomSeatCount( &remembered ), (Int)MAX_MATCH_PLAYERS );
+	CHECK_EQ( RoomHumanCount( &remembered ), 1 );
+
+	CHECK( RoomPickArmy( &remembered, HOST, PLAYERTEMPLATE_OBSERVER ) );
+	LobbyFillSeats( &remembered, SLOT_BRUTAL_AI );
+	CHECK_EQ( RoomSeatCount( &remembered ), (Int)MAX_MATCH_PLAYERS );
+	CHECK( RoomPickArmy( &remembered, HOST, ARMY ) );
+	CHECK_EQ( RoomSeatCount( &remembered ), (Int)MAX_MATCH_PLAYERS );
+	CHECK_EQ( RoomHumanCount( &remembered ), 1 );
+}
+
 /// no seat to play in empty, he goes on watching; one empty, he has its team and leaves his own to the next observer
 TEST(an_observer_plays_again_only_in_an_empty_seat)
 {
@@ -31132,7 +31182,7 @@ TEST(a_room_grows_and_shrinks_seat_by_seat)
 	game.getSlot( PLAYER )->setTeamNumber( -1 );
 	game.getSlot( GUEST )->setTeamNumber( -1 );
 	RoomSetSeats( &game, MAX_SLOTS, SLOT_EASY_AI );
-	CHECK_EQ( RoomSeatCount( &game ), (Int)MAX_SLOTS );
+	CHECK_EQ( RoomSeatCount( &game ), (Int)MAX_MATCH_PLAYERS );
 	for( Int seat = 0; seat < MAX_SLOTS; ++seat )
 		CHECK_EQ( game.getConstSlot( seat )->getTeamNumber(), -1 );
 

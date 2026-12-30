@@ -176,6 +176,11 @@ void RoomKeepSeats( GameInfo *game, Int seats )
 		RoomSetSeats( game, seats, SLOT_OPEN );
 }
 
+void RoomFitPlayers( GameInfo *game )
+{
+	RoomSetSeats( game, RoomSeatCount( game ), SLOT_OPEN );		// which goes no higher than MAX_MATCH_PLAYERS
+}
+
 Bool RoomPickArmy( GameInfo *game, Int seat, Int playerTemplate )
 {
 	GameSlot *slot = game->getSlot( seat );
@@ -206,7 +211,10 @@ Bool RoomPickArmy( GameInfo *game, Int seat, Int playerTemplate )
 		{
 			RoomPickTeam( game, seat, -1 );
 			if (game->amIHost())
+			{
 				RoomKeepSeats( game, seats );
+				RoomFitPlayers( game );		// he plays again, and the computers had filled the room without him
+			}
 		}
 	}
 	if (game->amIHost())
@@ -433,6 +441,7 @@ void RoomSettle( GameInfo *game )
 		default:
 			break;
 	}
+	RoomFitPlayers( game );
 	openWatchSeats( game );
 	FitDeathmatchRoom( game );
 }

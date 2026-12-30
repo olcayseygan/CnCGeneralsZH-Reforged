@@ -18433,58 +18433,6 @@ GUI:SkirmishPreset4x4
 "4 فرق من 4، كمبيوتر (متوسط)"
 END
 
-GUI:SkirmishPreset23v1
-"23 ضد 1: أنت ضد 23 من الكمبيوتر (صعب)"
-END
-
-GUI:SkirmishPreset12v12
-"12 ضد 12، كمبيوتر (صعب)"
-END
-
-GUI:SkirmishPresetFFA24
-"الكل ضد الكل، 24 لاعبا، كمبيوتر (منوّع)"
-END
-
-GUI:SkirmishPreset3x8
-"3 فرق من 8، كمبيوتر (متوسط)"
-END
-
-GUI:SkirmishPreset31v1
-"31 ضد 1: أنت ضد 31 من الكمبيوتر (صعب)"
-END
-
-GUI:SkirmishPreset16v16
-"16 ضد 16: أنت و 15 حليفا (صعب) ضد 16 من الكمبيوتر (صعب)"
-END
-
-GUI:SkirmishPresetFFA32
-"الكل ضد الكل، 32 لاعبا، كمبيوتر (منوّع)"
-END
-
-GUI:SkirmishPreset4Teams
-"4 فرق من 8، كمبيوتر (متوسط)"
-END
-
-GUI:SkirmishPreset8Teams
-"8 فرق من 4، كمبيوتر (منوّع)"
-END
-
-GUI:SkirmishPreset16v16Brutal
-"16 ضد 16، الكل (وحشي)"
-END
-
-GUI:SkirmishPreset4v28
-"4 ضد 28: أنت و 3 حلفاء (متوسط) ضد 28 من الكمبيوتر (سهل)"
-END
-
-GUI:SkirmishPresetLastStand
-"الصمود الأخير: أنت وحليف واحد ضد 30 من الكمبيوتر (صعب)"
-END
-
-GUI:SkirmishPreset3Way
-"حرب ثلاثية: 11 ضد 11 ضد 10، كمبيوتر (متوسط)"
-END
-
 GUI:SkirmishPresetFFA12
 "الكل ضد الكل، 12 لاعبا، كمبيوتر (منوّع)"
 END
@@ -21614,7 +21562,7 @@ GUI:GameModeHint
 END
 
 GUI:GameModeClassicSeats
-"حتى 32 لاعبًا"
+"حتى 16 لاعبًا"
 END
 
 GUI:GameModeDirectStrikeSeats
@@ -21626,7 +21574,7 @@ GUI:GameModeApocalypseSeats
 END
 
 GUI:GameModeClassicSolo
-"أنت وحتى 31 لاعب كمبيوتر"
+"أنت وحتى 15 لاعب كمبيوتر"
 END
 
 GUI:GameModeDirectStrikeSolo

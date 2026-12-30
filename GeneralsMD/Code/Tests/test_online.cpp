@@ -21,7 +21,6 @@
 
 #include "Lib/BaseType.h"
 #include "Common/AsciiString.h"
-#include "Common/CriticalSection.h"
 #include "Common/GameMemory.h"
 #include "Lib/WideCharFns.h"
 #include <map>
@@ -64,6 +63,8 @@
 		#define closesocket close
 	#endif
 #endif
+
+#include "Common/CriticalSection.h"		// after winsock2.h: it brings windows.h, whose old winsock.h would clash
 
 #include "mbedtls/net_sockets.h"
 #include "mbedtls/ssl.h"

@@ -31,6 +31,7 @@
 // INCLUDES ///////////////////////////////////////////////////////////////////////////////////////
 #include "PreRTS.h"	// This must go first in EVERY cpp file int the GameEngine
 #include "Common/BitFlagsIO.h"
+#include "Common/INI.h"
 #include "Common/Player.h"
 #include "Common/Xfer.h"
 #include "Common/GameAudio.h"
@@ -59,7 +60,9 @@ CrateCollideModuleData::CrateCollideModuleData()
 	m_executeAnimationFades = TRUE;
 	m_isBuildingPickup = FALSE;
 	m_isHumanOnlyPickup = FALSE;
-	m_allowMultiplePickup = FALSE;
+	// a mod counts on every unit touching its crate in one tick collecting it, as in EA's game: Rise of
+	// the Reds' Field Promotion is a crate that lives a tenth of a second
+	m_allowMultiplePickup = TheModNamespace.getActive() >= 0;
 	m_executeFX = NULL;
 	m_pickupScience = SCIENCE_INVALID;
 
@@ -254,6 +257,8 @@ void CrateCollide::doSabotageFeedbackFX( const Object *other, SabotageVictimType
 
 	soundToPlay.setPosition( other->getPosition() );
 	TheAudio->addAudioEvent( &soundToPlay );
+	const Bool isMoneyTaken = type == SAB_VICTIM_DROP_ZONE || type == SAB_VICTIM_SUPPLY_CENTER;
+	FXList::doMoment( isMoneyTaken ? SkinMoment::STOLEN : SkinMoment::SABOTAGED, getObject(), other );
 
   Drawable *draw = other->getDrawable();
   if ( draw )

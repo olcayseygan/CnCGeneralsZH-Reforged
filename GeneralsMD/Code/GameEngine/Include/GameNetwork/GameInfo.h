@@ -37,6 +37,7 @@
 #include "Common/Money.h"
 #include "GameNetwork/NetworkDefs.h"
 #include "GameNetwork/FirewallHelper.h"
+#include "GameClient/TankSkin.h"
 #include <bitset>
 #include <vector>
 
@@ -174,8 +175,8 @@ public:
 	void setAIRating( Int rating );	///< an AI seat's rating off its rung's anchor (-airating), in hundredths; AI_RATING_NONE for the anchor.  A Hard seat still under its default name takes the name of the rating's level
 	Int getAIRating( void ) const { return m_aiRating; }
 
-	void setSkins( UnsignedInt64 skins ) { m_skins = skins; }	///< the SkinLoadout this seat's units are drawn in; drawing only, the logic never reads it
-	UnsignedInt64 getSkins( void ) const { return m_skins; }
+	void setSkins( const SkinLoadout &skins ) { m_skins = skins; }	///< what this seat's units are drawn in; drawing only, the logic never reads it
+	SkinLoadout getSkins( void ) const { return m_skins; }
 
 	void setUnit( UnsignedShort templateID ) { m_unit = templateID; }	///< the ThingTemplate a LAN player stands as while the match loads, 0 for none; drawing only, the logic never reads it
 	UnsignedShort getUnit( void ) const { return m_unit; }
@@ -235,7 +236,7 @@ protected:
 	Int m_aiPersonality;															///< AIPersonality of an AI seat, AIPERSONA_NORMAL otherwise
 	Int m_handicap;																		///< percent of max health this seat's units have, HANDICAP_FULL for none
 	Int m_aiRating;																		///< AI rating off the rung's anchor in hundredths, AI_RATING_NONE for the anchor
-	UnsignedInt64 m_skins;														///< SkinLoadout of an online human seat, 0 for none (TankSkin.h)
+	SkinLoadout m_skins;															///< of an online human seat, empty for none (TankSkin.h)
 	UnsignedShort m_unit;															///< template id of a LAN human seat's own unit, 0 for none
 	Int m_origColor;																			///< color, or -1 for random
 	Int m_origStartPos;																		///< start position, or -1 for random
@@ -415,6 +416,13 @@ public:
   Bool getLateIncomeCap( void ) const { return m_lateIncomeCap; }
   void setLateIncomeCap( Bool on ) { m_lateIncomeCap = on; }
 
+  // Cheats: every player of a LAN or custom online match may use the console's cheats and its trainer
+  // (GameLogic::areCheatsAllowed).  The host's box, off in every new room and in a Quick Match; a skirmish has
+  // the trainer without it.  CH=1 in the options string, written only when on, so an old build refuses a room
+  // with it as an unknown key, and the online server, which reads it there, gives such a match no XP and no drop.
+  Bool getCheats( void ) const { return m_cheats; }
+  void setCheats( Bool on ) { m_cheats = on; }
+
   // Supply piles regrow (SupplyWarehouseDockUpdate::update), the fork's own rule since v0.1.0: the host's
   // box in a skirmish, LAN or custom online room, on in a Quick Match and Play vs AI.  On is the default,
   // so the options string carries RG=0 only when it is off and every string without it, old replays
@@ -530,6 +538,7 @@ protected:
   Bool m_autoTunneling; // orders take a shorter way through the tunnels, AT=0 in the options string when not
   Bool m_unitRepeat; // a factory may build a unit on repeat, UR=0 in the options string when not
   Bool m_lateIncomeCap; // hackers, black markets and drop zones pay up to a cap, LI=1 in the options string
+  Bool m_cheats; // the console's cheats work in this network match, CH=1 in the options string
   Bool m_supplyRegrow; // supply piles regrow, RG=0 in the options string when not
   Bool m_directStrikeMixed; // Direct Strike's Mixed rosters, MX in the options string
   Int m_aodLevel; // Art of Defense's difficulty, AL in the options string
@@ -641,7 +650,7 @@ Bool ApplyHandicapRequest( GameInfo *game, GameSlot *slot, Int handicap );
 // handicap, and an older string reads as none.  Only an online room sets one, so a LAN or skirmish
 // string never carries it.  "Skins=K1.2.3" is an online guest's request, undone like the handicap's
 // when the options string would no longer fit.
-Bool ApplySkinRequest( GameInfo *game, GameSlot *slot, UnsignedInt64 skins );
+Bool ApplySkinRequest( GameInfo *game, GameSlot *slot, const SkinLoadout &skins );
 /// every seat without skins: a LAN string is parsed by the same parser, and skins are online only
 void GameInfoDropSkins( GameInfo *game );
 

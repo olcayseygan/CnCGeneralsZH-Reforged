@@ -46,6 +46,7 @@
 #include "GameClient/GadgetTextEntry.h"
 #include "GameClient/GlobalLanguage.h"
 #include "GameClient/Image.h"
+#include "GameClient/MapDownloads.h"
 #include "GameClient/MapPicker.h"
 #include "GameClient/MapUtil.h"
 #include "GameClient/MissionsPage.h"
@@ -1052,7 +1053,10 @@ const Image *homeMapPicture( const AsciiString &map )
 	static std::map< AsciiString, const Image * > s_pictures;
 	static UnsignedInt s_readAt = 0;
 	enum { READ_PACE_MS = 15 };
-	const std::map< AsciiString, const Image * >::const_iterator known = s_pictures.find( map );
+	// one the site lists has its picture in time, and another with its next version
+	const MapDownload *download = MapDownloadOf( map );
+	const AsciiString key = download && download->pictureName.isNotEmpty() ? download->pictureName : map;
+	const std::map< AsciiString, const Image * >::const_iterator known = s_pictures.find( key );
 	if (known != s_pictures.end())
 		return known->second;
 	const UnsignedInt now = Clock_Milliseconds();
@@ -1060,7 +1064,9 @@ const Image *homeMapPicture( const AsciiString &map )
 		return NULL;
 	s_readAt = now;
 	const MapMetaData *data = TheMapCache ? TheMapCache->findMap( map ) : NULL;
-	return s_pictures[ map ] = data ? getMapPreviewImage( data->m_fileName ) : NULL;
+	if (data == NULL && download == NULL)
+		return s_pictures[ key ] = NULL;
+	return s_pictures[ key ] = getMapPreviewImage( data ? data->m_fileName : map );
 }
 
 UnicodeString homeMapName( const AsciiString &path )
@@ -1074,6 +1080,9 @@ UnicodeString homeMapName( const AsciiString &path )
 	const UnicodeString mission = missionTitleOfMap( path );
 	if (!mission.isEmpty())
 		return mission;
+	const MapDownload *download = MapDownloadOf( path );
+	if (download && TheMapCache->find( download->path ) == TheMapCache->end())
+		return download->name;
 	if (const MapMetaData *md = TheMapCache ? TheMapCache->findMap( path ) : NULL)
 		return MapPickerWithoutSeatCount( md->m_displayName );
 	if (stem.endsWithNoCase( ".map" ))

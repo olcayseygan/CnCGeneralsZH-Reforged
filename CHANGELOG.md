@@ -22,6 +22,8 @@ UNITS is a new tab. It has every unit of the USA, China and the GLA in one grid:
 
 Online, the page also shows how often you built that unit, how often you won with it and how many you lost.
 
+Generals' units have cards of their own, 24 of them, with the general's name under the picture. The King Raptor, the Laser Tank and the Assault Troop Transport stand beside the ones they grew out of, and so do a Nuclear MiG and an Air Force Comanche that share a name with everybody's but not a model. Each page shows the general's own machine, his price and upgrades, and the skins that fit it. A skin you put on the Raptor is on the King Raptor too, and the page says so.
+
 The card over the Angry Mob's button no longer claims 99,999 health and no damage, and with a mod the card names a unit's armor plainly.
 
 ## Dress a unit slot by slot, down to the color of its fire
@@ -38,11 +40,19 @@ The Toxin Tractor's spray comes in Plasma and Magma. The stream, the splash, the
 
 Your base dresses up too, and so does what you call down on the other one. BUILDINGS joins infantry, vehicles and aircraft on the Units page, 33 of them, each with its price, what it needs and what it gives you. A Nuclear Reactor can steam in toxic green. Your damaged buildings can burn violet, every one of them, and the smoke over them stays grey; an enemy who captures one gets his own fire on it. The Fuel Air Bomb goes off in Plasma, from the first spray of gas to the mushroom, and the MOAB with it. The Particle Cannon has the Sun Lance: the dish charges gold, the shot leaves gold, and what comes down on the enemy's base is a column of sunlight with a golden wave running out from its foot. They drop from matches like the rest.
 
+On its page a building stands on open ground and the camera goes round it. Each visit puts it somewhere else: desert, grass or snow, at dawn, noon, dusk or night, in the clear or in the rain, with a base, a village, a wood or a battlefield coming into view behind it.
+
+Fifty more drop from now on. Four bolt something onto the hull: a mine drill that turns where the Dozer's blade was, sandbags and spare track around a Crusader, two banks of heavy rollers ahead of a Battlemaster, two fuel drums strapped behind a Scorpion. They fit the old models and the detailed ones. Sixteen are paint, from a Humvee in lake blue to a Chinook with a coal black tail. The other thirty change what you see a unit do. A Combat Cycle leaves a line of fire on the ground behind its wheel. A Missile Defender aims with a beam in every color of the rainbow, running toward the target, and an Inferno Cannon's firestorm stands up as a turning funnel. Some wait for the end: a Nuclear Reactor falls in on itself and sends up a column of green light, and a Particle Cannon lets go of everything it had stored.
+
+Generals' powers have skins too, on the page of your side's Command Center, the Particle Cannon's on its own. The Spectre's shells come down as long shafts of light, China's artillery leaves pits that glow before they go black, and ten columns of sand burst up where a Sneak Attack is about to open. One of them you will hardly ever own: after a MOAB in Second Sunrise the whole horizon stays orange for a few seconds, and it is Immortal.
+
 A healthy MiG on full burner used to have the flare in the middle of its belly, because EA hung it on a part the model does not have. It burns in the engines now.
 
 These effects are not for sale and not a gift for signing up. They drop: an online match that pays you XP, won or lost, can leave you one you do not own, one time in five, and never later than the eighth match. Every skin and effect now has a grade, Common, Uncommon, Rare, Mythical, Legendary or Immortal, and its color is the frame around its card, so gold on a card means the same thing on every page. The higher the grade, the rarer the drop.
 
 When one falls, the end screen gives way to a crate. Your army brings it: a Chinook lowers it on its sling for the USA, a supply truck brakes hard and throws it off the bed for China, and for the GLA a Worker carries it in on his back, drops it and stands there catching his breath. It shakes, and every shake lights the next grade, so a crate still shaking after the third is one to hold your breath for. Then it bursts, the card spins out and lands beside its name, and one press puts it on your unit there and then. Escape takes you past it.
+
+You no longer have to look at the other side's paint. Options > Interface > Skins has Everyone, My Team, Only Mine and Off, and picking one in the middle of a match repaints what stands on the map right then. My Team counts you in, and in a free-for-all that leaves you alone. Nobody else notices: they go on seeing your skins, and theirs. A replay is seen from the seat of whoever recorded it, and somebody who only watches has every player on his team.
 
 Jets in the menus and on the loading screen burn the flame they have in a match, where they used to show a plain white glare.
 
@@ -50,7 +60,7 @@ Splinter Camo looks like Splinter Camo again. In 6.0.0 and 6.0.1 a Crusader, a B
 
 ## A match starts from orbit
 
-A skirmish, LAN or online match loads on one board now. The map comes up first with its name and every start spot on it, then two doors shut over it, a team on each. Every player stands there as his general beside his own load bar, in a duel and in a match of 32, and three teams or more get a slab each. The old screen showed one team at a time on a hill and you waited for your own to come round. Direct Strike, Apocalypse, Art of Defense and the other modes open on a picture of their own, and a mod's armies stand under their own emblems.
+A skirmish, LAN or online match loads on one board now. The map comes up first with its name and every start spot on it, then two doors shut over it, a team on each. Every player stands there as his general beside his own load bar, in a duel and in a match of 16, and three teams or more get a slab each. The old screen showed one team at a time on a hill and you waited for your own to come round. Direct Strike, Apocalypse, Art of Defense and the other modes open on a picture of their own, and a mod's armies stand under their own emblems.
 
 When the last player is ready the steel doors part on a satellite's feed of your base, grey and full of static. The count runs from five and every second the picture tears and cuts to a lower look. On the last one the camera lets go and falls, the feed snaps to color, and your general is on the radio. The match holds still until then, for every player alike. A replay skips the count, and so does a match you load from a save.
 
@@ -60,11 +70,11 @@ The old game closed a mission on a battle scene of your own army, and Reforged h
 
 Before the figures come up, the scene has the screen to itself for two seconds with VICTORY across it in gold, or DEFEAT in red. Then two jets tear it open and the MVP stands behind it: the winner who fought for the most, held on to his buildings and kept his money coming, with the unit he built most beside him. Up to two more players are named on that page, and one of them lost.
 
-The score comes next. Each row slides in, its figures run up, and the best one of every column lights up, for a duel or for 32 players. Online, your XP then fills your level and your battle pass bar by bar, and a match that dropped something ends on the crate. Space goes on, Esc goes straight to the whole end screen, and a step you have seen opens again from the bar at the top.
+The score comes next. Each row slides in, its figures run up, and the best one of every column lights up, for a duel or for 16 players. Online, your XP then fills your level and your battle pass bar by bar, and a match that dropped something ends on the crate. Space goes on, Esc goes straight to the whole end screen, and a step you have seen opens again from the bar at the top.
 
 Where nobody can win, the first step says how long you held out. In Apocalypse the clock runs up while a moon lights for every night you lived through, red under a Blood Moon, and the night that ended it is crossed out. Art of Defense counts its waves. Direct Strike keeps its falling fortress and then names an MVP too, by the damage done to towers and fortress, and draws the fight over the middle again from the first minute to the last.
 
-Build order sets two players side by side, minute by minute: every building, unit and upgrade as a picture with its time. What came several times in a minute is one picture with a count, and the first of each kind stands brighter than the repeats. The foot tells who had the supply center, the war factory, the airfield, the tech building and the superweapon first. In a bigger match, up to 32 players, press a face to see that player's order. Apocalypse marks the minute each night fell, Art of Defense the wave that was coming, and a mod's unit without a picture shows its name instead of being left out. The page used to count a unit type once however many you built, so 130 units could read as 14; that figure is the real one now. Everybody on one time line is still there, one press away.
+Build order sets two players side by side, minute by minute: every building, unit and upgrade as a picture with its time. What came several times in a minute is one picture with a count, and the first of each kind stands brighter than the repeats. The foot tells who had the supply center, the war factory, the airfield, the tech building and the superweapon first. In a bigger match, up to 16 players, press a face to see that player's order. Apocalypse marks the minute each night fell, Art of Defense the wave that was coming, and a mod's unit without a picture shows its name instead of being left out. The page used to count a unit type once however many you built, so 130 units could read as 14; that figure is the real one now. Everybody on one time line is still there, one press away.
 
 ## Watch your replays without leaving online
 
@@ -79,6 +89,14 @@ A tank used to go up in a fireball that lit little more than its own wreck. Now 
 With Shadow Quality on Ray Traced that light is traced too, and a tank, a tree or a wall between you and the blast throws a shadow away from it.
 
 It belongs to the Firelight option and needs Direct3D 11. Gun flashes, decoy flares and the white of a nuke look as they did, and Classic graphics leaves the new light out.
+
+## Explosions push the air, not a ring
+
+The wave an explosion sent across the ground was three perfect circles laid over each other: a bend in the picture, a ring of shimmer and a white disc from 2003. Now it is one wave with a ragged front. It leaves with the flash, slows as it spreads and dies away, and it lifts dust in the color of the ground it crosses, sand on sand and white on snow. A shell gets a short, faint one and a nuke gets the big one, with a thin bright shock racing out ahead of the dust. The nuke's flat orange disc is gone, and a fuel air bomb's smoke tears out in uneven tongues where it used to lie on the ground like a doughnut. When a lot goes off at once, only the largest four on your screen are drawn. Tanks still die without a wave. Direct3D 9 draws the dust and the flash but no wave. Thanks to sleepyguy_92.
+
+## A bomb leaves a hole with fresh earth in it
+
+With Battle Marks on, a crater was a grey stain: the grass, the road or the snow showed straight through it. Now a big blast tears the ground open. You see brown dug earth in a shallow dent, scorched in the middle and lit by the hour's own sun, with a raised rim and clods thrown out around it, on grass, asphalt and snow alike. The size follows the blast: a truck bomb leaves the smallest, a Daisy Cutter one twice as wide, a MOAB or a nuclear missile three times, and neither the Daisy Cutter nor the nuclear missile dug anything at all before. Tank shells, rockets and jets' missiles only burn. A bigger bomb digs over a small crater, never the other way round. The ground keeps 64 of them and the oldest pale away one step with each new one, where they used to vanish at once. No crater forms in water, on a bridge or on a wall, and one made where you could not see waits until you come to look. It is only the picture: tanks drive over it as before.
 
 ## Photo mode stops the war for you
 
@@ -97,6 +115,12 @@ Photo mode opens in single-player matches and replays only now. In a network gam
 A player asked for Persian on our Discord, and here it is. Options > System > Language offers فارسی, and so does the launcher's language box: 6786 lines, with the campaign's briefings and every unit, upgrade and screen among them. Voices stay as you installed them, and your opponent can read the same match in another language.
 
 Persian words often hold two letters apart with a half space, and those are drawn the way you write them, in chat and player names too. The screens are not mirrored. No native speaker has read the lines yet, so if one sounds wrong, send it to us.
+
+## Cheats for a match among friends
+
+The host of a LAN or custom online room has a new box, Cheats, off in every new room. Tick it and everybody in that match may use the trainer the skirmish already has: open the console with the key above Tab, type `trainer`, and click. A cheat works on every screen at the same moment, so the game stays in step, and nobody can take over another player's army.
+
+Everyone can see the box is on before pressing ready: it stands on the room's rules card, the chat says when the host changes it, and the loading screen repeats it. An online match played with it gives no XP, drops no skin and leaves no win or loss on anybody's profile. Quick Match and Play vs AI never have it, and an older version cannot join such a room.
 
 ## A cap on late income for smaller battles
 
@@ -131,6 +155,12 @@ It costs frames. On an RTX 4060 Ti at 1080p an empty Bombardment Beach went from
 Rivers run. Most of the big ones on the official maps were drawn as plain water, so their waves went nowhere in particular. Each now finds its own way from its bed: the water comes in at the high end, hurries through the narrows, parts round an island and closes behind it. Seas and closed lakes stay still, and so do side arms where nothing would move. A bridge's piers do not part the water yet. You only see it: units cross and boats sail as they did. It costs up to 0.15 ms a frame, and the biggest river adds a tenth of a second to loading its map.
 
 The waves come from Generals Modernized. Thanks to Shin-Aska.
+
+## Rivers you can walk through
+
+Water used to be a wall for everything on feet, wheels or tracks, even where it barely covered a boot. A map can now have shallows: soldiers and tanks wade across with the water around their feet and throw up spray as they go, and the computer players take the same way. Deep water still stops them, and nothing can be built or mined in the shallows, so a ford stays open for both sides.
+
+The maps you know play exactly as they did. For map makers it is one number in the map's world properties, `wadeDepth`, the depth units can cross, up to 4. Cells you painted impassable stay closed, under water too.
 
 ## Poisoned ground gives off vapour
 
@@ -230,7 +260,9 @@ The main menu was a rail of buttons that opened lists that opened panels, and it
 
 A skirmish is set up on one page. The six modes stand on the left, and Classic, King of the Hill and Deathmatch show the map, its list and every rule at once instead of hiding the rules on a second tab. The seats are in the bar on the right that the online rooms have: a click on a row opens that seat's army, colour, team and handicap while the page behind goes dark, and the two cells over the list change the teams or the computers' level for everybody. A click on any empty place of the bar closes what a row opened, here and in the online and LAN rooms; it used to take the page beside the bar or a second click on the same row. The page opens on the mode you played last. Under the rules are the difficulties you have beaten on that map, and a click there opens your whole record. The match ends where it began, on the same page.
 
-The map list has a third shelf. The maps we build ourselves stand under Reforged, between EA's and your own, in a skirmish, on the LAN and in an online room.
+The map list has a third shelf. The maps we build ourselves stand under Reforged, between EA's and your own, in a skirmish, on the LAN and in an online room. They come from our site, so a new map is there the day it is finished and does not wait for a game update.
+
+Press a map to download it, or take them all with one key. The ones you have stay on top and play without internet, and when we improve a map you get the new version with one press. Walk into a room whose map you don't have and it downloads by itself, with the progress on your seat for the whole room to see.
 
 The campaigns of both games and the Generals Challenge stand on one page too. A click on a campaign lists its missions with their picture and place, and all of them are open from the start, so you can go back to one you liked or straight to the last. The game now remembers which missions you have won and the hardest difficulty you won each of them on, and shows it as a medal beside the mission. That record is kept on your computer and counts from this version on.
 
@@ -318,6 +350,8 @@ Scrap makes a Quad Cannon stronger against ground targets, at every rank. The gu
 
 Soldiers no longer stop at the end of a bridge and turn on the spot. Where the bridge begins over its own bank, the route led them onto the first stretch and had no next step for them there. Forty Rangers sent back over the long bridge of Golden Oasis all arrive now, where not one of them did.
 
+You can command two armies in a skirmish again. Choose Human from the second army's difficulty list to control it alongside your own.
+
 A jet that emptied its missiles close to its own runway flies straight home. It used to turn round where the approach begins, come out beside the line instead of on it, and circle there twice before it landed. Now it goes a little further out before it turns. Raptors, Auroras, MiGs and Stealth Fighters circled on half of such returns and circle on none.
 
 A mod's weapons get the bonuses that mod wrote for them. They were read with Zero Hour's table instead, so The End of Days' THAAD never fired a missile, even with its radar truck deployed beside it. With the radar up it brought down four Comanches in ten seconds.
@@ -354,9 +388,11 @@ A dead Scorpion's tracks stop. They went on running round the wreck, and a few o
 
 Two can play while a third watches on a map for two. The room counted whoever watches as a player, so such a map could not be picked with three of you in it, and picking it first shut the third out. Choose Observer now and your seat stands open for somebody else.
 
-Every LAN and online room has all 32 seats now, whatever its map or mode plays with. The seats past the players' stand under a heading of their own, Observer, and anybody can sit there: a duel can have thirty people watching it, and the seventh to walk into a Direct Strike room no longer finds the door shut. A room whose players are complete stays in the list with Watch on its key instead of Join. When a player leaves, whoever watches can press his empty seat and play. Co-op missions stay with their two.
+Sixteen play in a match at most now, people and computers counted together. It used to be 32. The slider on the Players page ends there, and the ways to divide a bigger room, 2 against 30 among them, went with it. A map with 24 or 32 starts is still yours to pick: it opens with 16 seats, on whichever of its starts you like. A skirmish or a setup of your own that you saved with more comes back at 16, and only computers leave it, from the biggest team first. Replays and saved games keep as many players as they were made with.
 
-A large random map no longer looks like a crash. Thirty-two seats on Colossal took 27 seconds to build, and all that time the window stood dead until Windows offered to close it. The same map takes 18 now, a box says it is being built, and the window keeps answering.
+Every LAN and online room has 32 seats now, whatever its map or mode plays with. The seats past the players' stand under a heading of their own, Observer, and anybody can sit there: a duel can have thirty people watching it, and the seventh to walk into a Direct Strike room no longer finds the door shut. A room whose players are complete stays in the list with Watch on its key instead of Join. When a player leaves, whoever watches can press his empty seat and play. Co-op missions stay with their two.
+
+A large random map no longer looks like a crash. The heaviest one we timed took 27 seconds to build, and all that time the window stood dead until Windows offered to close it. The same map takes 18 now, a box says it is being built, and the window keeps answering.
 
 General Leang can be picked in a skirmish against the computer. In 6.0.1 he arrived without a Command Center and lost before the first second was over; he now starts with his base and his Dozer like everyone else. He is yours alone: the computer cannot play him, and he stays out of online and LAN rooms.
 
@@ -381,6 +417,10 @@ Units on attack move no longer stop to shoot an Oil Derrick that will never come
 You can talk to a computer ally in a skirmish. The loading screen told you to type "money" to him, and Enter opened no chat to type it in. It opens now whenever a computer player fights on your side.
 
 Rise of the Reds' Russia and Europe have their general's powers. Both name a tray of the mod's own, which we do not read, so the powers you had bought had no button anywhere on the screen. They stand in the usual tray now, and so do those of any other side a mod adds.
+
+In Rise of the Reds, Russia and Europe have their own announcers again. Commando Insertion no longer triggers a Particle Cannon warning. Field Promotion reaches every eligible soldier in its circle, and Europe's Satellite Uplink reveals the whole map, even behind hills. You can deploy the Bulldog turret with superweapons off and upgrade all selected idle component towers in one click. Older mod replays may play out differently.
+
+A Sneak Attack may come up beside an enemy building under Pro Rules again. The rule that keeps foundations 300 away from an enemy's walls had caught the tunnel too; the tunnels your workers dig still keep their distance, and the red ghost now names Pro Rules as the reason. In Contra the Sneak Attack works again, on any ground you have scouted. Older replays with a Sneak Attack may play out differently.
 
 `speed` in the console works during a match again. In a skirmish or a mission `speed 300` runs the game at three times the original's pace and `speed reset` gives it back, so you can hurry through the quiet minutes. A rated match against the computer keeps its speed.
 
@@ -450,9 +490,19 @@ Bridges, walls and the towers that topple onto what stands beside them fall the 
 
 Options > Graphics > Buildings Break turns all of it off, faction buildings included. They swap to their damaged model and then to rubble as in EA's game, and the second of loading is yours again. The box stands where Collapsing Buildings stood and is on by default, under Classic Graphics and on Direct3D 9 too.
 
+## Grass lies down under a tank
+
+Drive a tank across a meadow and the grass goes down under its treads, pressed the way the tank went, in a lane that catches the light and leads back to where it came from. A few seconds later the blades are up again. Behind a Humvee they are up soonest, behind an Overlord last, and a parked vehicle keeps down what it stands on until it leaves.
+
+This is drawn and never counted: no unit is slower for it, and an enemy you cannot see bends no grass you can see. It needs Foliage Quality at Medium or higher and Direct3D 11.
+
+A column on the move used to hide itself behind its own dust. Wheels and treads now raise a third of it, a thin haze in place of the brown clouds, so you can see and click the second tank in the line. On a winter map that dust was desert sand, brown over a white field. It is powder snow there now, and turns brown again where the vehicle comes off the snow. Explosions throw up as much dirt as ever.
+
 ## Snow that remembers who drove through it
 
 A winter map had a white floor. Now snow lies on it in drifts the wind has laid, a long climb to the crest and a short drop behind it, thin enough in the hollows for last year's grass to show. A tank presses two furrows through it with the snow thrown up along their edges, a truck leaves its wheels, a soldier a shallow trail, and where an army went through the furrows cross and run into each other. A road is no exception: the tracks go over it and on into the field behind. Falling snow fills them again in about a minute and a half. On a clear day the wind takes three.
+
+Vehicles stood on that ground as clean as in the desert. On a winter map snow now lies on their roofs and decks, and it stays where it is on the machine when it drives off or swings its turret. A fresh wreck is still too hot for more than a dusting and whitens over as it cools, in under half a minute.
 
 It is a picture and nothing else. Nobody is slower in snow, and a tank you cannot see leaves no track you can see. A green meadow with a few patches of snow on it stays a meadow: grey smears used to lie over the grass on Alpine Assault. Options > World > Snow Cover turns it off. It needs Direct3D 11 and is off under Classic Graphics.
 
@@ -571,6 +621,8 @@ Rangers, Red Guards, Rebels and Black Lotus all take buildings this way, an oil 
 A tank that died burned away a few seconds later, and a building's ruin lay for twelve seconds before the ground was clean again. Both now lie where they fell for the rest of the match, so the pass where two armies met still looks like it an hour later. Drive a vehicle through a wreck and it burns away; put a building on top of one and it is gone. The pieces an explosion throws off still disappear as they did.
 
 A wreck is a picture and nothing else. Units walk and shoot through it as if the ground were empty, it cannot be clicked, and it tells you nothing about ground you cannot see: a wreck in the fog stands there until you look again, even if somebody has driven through it since. The oldest goes once 150 vehicles or 40 buildings are lying about. Options > World > Wrecks Stay turns it off, each player for himself, and Classic Graphics never has it. It needs Direct3D 11.
+
+What lies there is now the very machine you lost. EA made a second, plainer model of each vehicle for its wreck, so an Overlord turned into something else the moment it died. Now it keeps its own shape, its paint greyed with ash and burnt black in patches. How hard the last blow was decides about the turret: a Tomahawk nearly always tears it off, while a tank worn down by machine guns mostly keeps it, knocked askew on its ring. 33 ground vehicles die this way, with Wrecks Stay on or off. The Battle Bus keeps its old wreck, because soldiers go on fighting from it.
 
 ## Aircraft fall like aircraft
 
@@ -754,7 +806,7 @@ Everything the match had to say used to land in the same six lines at the top le
 
 Enter opens a chat box over the money tab, in your side's steel. It keeps the last two hundred lines: the wheel, Page Up and Page Down or the three keys beside it go back through them, and the bottom key brings you to the newest and counts what came in while you were reading. Every line carries the general's face and the name in its colour, and one sent to allies alone says so. Two keys pick who hears you, and Tab swaps them while you type. Close the box and the fresh lines stay on the same rows for a few seconds. When somebody signals on a unit, its picture and name are in the line, and a click on the line takes the camera there.
 
-The top left is for the match's news, one plate for each thing that happened: who, a picture of what, and a word. A superweapon built, charged or fired, a general's power used, a promotion, a hero lost, a building captured, bounty, money given, a last dozer gone, a player beaten or gone. The same thing from the same player inside three seconds adds to the plate that is there. Soldiers who walk into an empty house are no capture, so they put nothing there. You read of an enemy only what the game already told you about him, and an observer reads everything.
+The top left is for the match's news, one plate for each thing that happened: who, a picture of what, and a word. A superweapon built, charged or fired, a promotion, a hero lost, a building captured, bounty, money given, a last dozer gone, a player beaten or gone. A general's power used is there only for whoever watches the match or its replay. The same thing from the same player inside three seconds adds to the plate that is there. Soldiers who walk into an empty house are no capture, so they put nothing there. You read of an enemy only what the game already told you about him, and an observer reads everything.
 
 An order the game refuses says why in one red line above the command bar and is gone in two seconds.
 
@@ -960,7 +1012,8 @@ Human teammates on the same team still share one country under One Flag, while c
 
 - **Top-center broadcast match header**: Observer mode now displays a centred esports-style top scoreboard on 1v1 and 2-team matches with team colours, cash, income per minute, army value, kills, match clock, vision/camera status and a live army balance tug-of-war bar (or a compact match ticker on FFA / 3+ team games).
 - **Observer unit tag & upgrades tracking the selected unit**: Selecting a single unit or building shows its gold-framed active upgrade icons right above its health bar, and in observer mode attaches a compact name + exact `HP/MaxHP` plate directly above the unit so it moves smoothly with it.
-- **World-space unit ability callouts**: When any visible unit or building activates a skill or special power (Laser Lock, Flashbang, Capture, EMP, Hack, superweapons, etc.), a brief pill with the ability icon and name floats above it in the owner's colour.
+- **World-space unit ability callouts**: Watching a match or a replay, when any visible unit or building activates a skill or special power (Laser Lock, Flashbang, Capture, EMP, Hack, superweapons, etc.), a brief pill with the ability icon and name floats above it in the owner's colour. While you play, no pill comes up, over your units or anybody else's.
+- The picture of what is being made stands over buildings alone. An Overlord fitting its Gattling Cannon or a Humvee waiting for its drone no longer wears one.
 
 ## Superweapon countdowns over buildings are bold and legible
 
@@ -1971,6 +2024,7 @@ Now every player gets the growing pay, and holding the middle adds a quarter to 
 - Leaves, fences, shrubs and the ground foliage now count for Ray Traced's ambient occlusion and for the shadows of explosions and fires, leaf by leaf: a line that passes through a gap in the leaves goes on, one that meets a leaf stops, the same cut the sun's shadow already makes. When a nuke lands beside Dark Night's square, a third of the ground its flash reaches is shaded, where a ninth was before, and every tree throws a long dark streak away from the blast. On Alpine Assault's mound thirteen times as many of the occlusion's short lines hit something (11 829 against 889), so the ground under the trees and the trees' own crowns darken where they used to stay flat. Grass under an explosion's flash is lit by it now: it went down after the flash's light and stayed dark, at 63% of the brightness of the ground round it under a nuke, 71% now. With Ambient Occlusion, Firelight and Ground Foliage on at 1280x720 the graphics card's frame went from 4.35 to 4.18 ms on Alpine Assault, the occlusion getting cheaper in the same change, and from 4.85 to 5.47 ms on Heartland Shield.
 - Pine trees at Ray Traced are as bright as at High again. The ray traced sun darkens what is already on screen, and the pines were drawn before it, so each took the shade of its own needles and came out 21 to 30% darker than the same pine at High; they go down after the sun's shade now. With MSAA on, the thin bright or dark line along a tank's or a building's edge wherever it crossed a shadow is gone: each smoothing sample on the edge takes the shade of its own surface, for about 0.1 ms.
 - Ray Traced's ambient occlusion no longer looks grainy. Each spot sent two lines a frame and the result was smudged over its neighbours, which left cloudy dark blotches on open ground, roofs and tree crowns and a grain that crawled when you scrolled. Now every frame sends its two lines in new directions and adds them to what the frames before found at the same spot of ground, up to sixteen frames, so a base's yard comes out smooth and the dark stays where buildings and tanks really close off the sky. A tank that drives off takes most of its shade with it at once and the last of it within about half a second. On Twilight Flame at 1920x1080 with the camera still, the share of the picture that flickers from one frame to the next fell from 1.5% to 1.0%, for about 0.07 ms more of the graphics card's frame.
+- Buildings, tanks and infantry keep their Ray Traced shadows with everything turned up. Under Ultra foliage or Fractal Trees the leaves of a whole map took up all the room the rays have, and not one building or tank on the screen cast a shadow. Leaves too far away to shade anything you can see are left out now, and should a scene still be too much, the solid shadows come from High's picture instead of vanishing.
 - It is new and still experimental, and it costs: on Twilight Flame at 1280x720 the graphics card's frame went from 1.18 ms to 2.35 ms, on Heartland Shield from 1.36 ms to 2.94 ms. Water, smoke and anything see-through keep High's shadows.
 - It needs Direct3D 11 on Windows. Under Direct3D 9 and in the Mac and Linux builds the choice is not in the list, and a saved Ray Traced draws High there. The Performance / Quality slider never picks it. Looks only: replays and network games play the same with it on or off.
 
@@ -1988,7 +2042,7 @@ Now every player gets the growing pay, and holding the middle adds a quarter to 
 
 - Options > Display > Picture has Sun Shafts, Off, Soft or Strong. A low sun now lights the dust in the air as well as the ground: in a town or a forest the air in front of a wall the sun is behind stays dark, and the sunlit ground in a narrow gap between two shadows takes soft warm streaks running the way the shadows do. Open ground in full sun stays as it was, and nothing standing in shadow is ever brightened. The air also glows a little toward the sun along the top of the screen, and turning the camera round moves the glow to the other side. It is meant to be quiet, strongest on morning and evening maps and gone at night; with Day and Night ticked it fades out at nightfall, comes back at dawn and runs warmer through the dusk. Air over the black shroud never lights up, so it gives nothing away.
 - It follows the sun's own shadows, so a unit hidden from you casts no band. It needs Direct3D 11 and the shadows on, and stays off under Classic Graphics.
-- Ground Relief, under Options > World and off by default, lets the stones, cracks and ridges of the ground catch the map's sun, so a rocky slope shows its relief where it used to lie as a flat painted sheet. It needs Direct3D 11. The bumps used to be guessed from the painting's colours alone. Sand, dirt, grass, rock and snow now take them from scans of real ground, so the desert looks walked on. Stones have depth as you move the camera and hide the ground behind them, two kinds of ground meet along the shape of the stones and the grass, and rock and snow gleam where the sun strikes while sand stays dull. The land itself does not move, so your tanks stand, drive and shoot exactly where they did.
+- Ground Relief, under Options > World, now on from the start in the Reforged picture at High detail and above, off at Low and Medium and never drawn under Classic Graphics, lets the stones, cracks and ridges of the ground catch the map's sun, so a rocky slope shows its relief where it used to lie as a flat painted sheet. It needs Direct3D 11. The bumps used to be guessed from the painting's colours alone. Sand, dirt, grass, rock and snow now take them from scans of real ground, so the desert looks walked on. Stones have depth as you move the camera and hide the ground behind them, two kinds of ground meet along the shape of the stones and the grass, and rock and snow gleam where the sun strikes while sand stays dull. The land itself does not move, so your tanks stand, drive and shoot exactly where they did. Zoom in and the ground no longer smears: sand turns to grains and pebbles, grass to blades, a street to grit, and dirt roads, sidewalks and concrete sharpen with them. Zoom back out and it fades into the ground you know, in the same colors. If you switched Ground Relief off yourself, it stays off.
 
 ## Buildings stay whole at full zoom-out, bridges lie flat
 

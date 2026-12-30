@@ -75,8 +75,11 @@ public:
 	Bool isShortOfNextEdge(Real x, Real y) const;	///< addEdgeToTrack would do nothing; asked from jobs
 	void setAirborne(void) {m_airborne = true; }	///< Starts a new section of track, generally after going airborne.
 	void setOwnerDrawable(const Drawable *owner) {m_ownerDrawable = owner;}
+	void holdGrassDown(void) const;	///< keep the grass under a parked vehicle from rising
 
 protected:
+	void layGrassDown(const Vector3 &from, const Vector3 &to) const;	///< both treads through the 3D grass, on to the hull's front
+
 	TextureClass *m_stageZeroTexture;	///<primary texture
 	SphereClass	m_boundingSphere;		///<bounding sphere of TerrainTracks
 	AABoxClass	m_boundingBox;			///<bounding box of TerrainTracks
@@ -93,6 +96,7 @@ protected:
 
 	edgeInfo	m_edges[MAX_TRACK_EDGE_COUNT];	///<edges at each segment break
 	Vector3		m_lastAnchor;						///<location of last edge center
+	Vector3		m_way;									///<from the edge before to the last one: a unit direction in X and Y and its climb in Z; zero until there are two
 	Int			m_bottomIndex;						///<points at oldest edge on track
 	Int			m_topIndex;						///<points to newest edge on track
 	Bool		m_haveAnchor;					///<set to false until first edge is added
@@ -128,6 +132,7 @@ public:
 
 	void flush (void);	///<draw all tracks that were requested for rendering.
 	void update(void);	///<update the state of all edges (fade alpha, remove old, etc.)
+	void holdGrassDown(void);	///<the grass under every parked vehicle, from where logic may be read
 
 	void init( SceneClass *TerrainTracksScene);	///< pre-allocate track objects
 	void shutdown( void );		///< release all pre-allocated track objects, called by destructor

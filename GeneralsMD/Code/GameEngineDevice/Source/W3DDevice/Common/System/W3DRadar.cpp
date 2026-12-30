@@ -2452,6 +2452,12 @@ void W3DRadar::draw( Int pixelX, Int pixelY, Int width, Int height )
 	// radar while its panes are up, so there is one view to box
 	drawViewBox( ul.x, ul.y, scaledWidth, scaledHeight );
 
+	if( TankSkin_wearsScreen( TankSkin_localShown(), SKIN_SCREEN_SCAN_LINES ) )
+	{
+		const IRegion2D shown = { ul, lr };
+		SkinScreen_drawScanLines( shown, SkinScreen_clock() );
+	}
+
 	TheDisplay->endBatch2D();
 
 }  // end draw

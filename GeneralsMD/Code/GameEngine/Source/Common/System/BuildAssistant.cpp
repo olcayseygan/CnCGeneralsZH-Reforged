@@ -554,6 +554,10 @@ static void checkSampleBuildLocation( const Coord3D *samplePoint, void *userData
 		}
 	}
 
+	// the shallows of a map with the wadeDepth key are clear cells: units cross them, nothing is built there
+	if( TheTerrainLogic->getWadeDepth() > 0.0f && TheTerrainLogic->isUnderwater( samplePoint->x, samplePoint->y ) )
+		sampleData->terrainRestricted = TRUE;
+
 	//
 	// record the highest and lowest Z points from all the samples and do not allow
 	// building when the difference between them is too great
@@ -1239,7 +1243,8 @@ LegalBuildCode BuildAssistant::isLocationLegalToBuild( const Coord3D *worldPos,
 	// spots a frame and only the ones every other check passed should pay for a range query.
 	//
 	const Player *owner = builderObject ? builderObject->getControllingPlayer() : player;
-	if( TheGameLogic->isProRules() && owner && build->isKindOf( KINDOF_STRUCTURE ) )
+	if( TheGameLogic->isProRules() && owner && build->isKindOf( KINDOF_STRUCTURE )
+			&& !ProRulesIsSneakAttackTunnel( build->getName() ) )
 	{
 		PartitionFilterAcceptByKindOf structures( MAKE_KINDOF_MASK( KINDOF_STRUCTURE ), KINDOFMASK_NONE );
 		PartitionFilter *filters[] = { &structures, NULL };

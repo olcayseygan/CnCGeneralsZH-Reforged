@@ -8689,6 +8689,10 @@ TOOLTIP:RoomProRules
 "Turnuvalarda yasaklı silah ve birlik listesi."
 END
 
+TOOLTIP:RoomCheatPanelTitle
+"Herkes hile yapabilir: Tab'ın üstündeki tuşla konsolu aç, trainer yaz. Bu maç XP vermez, kaplama da düşürmez."
+END
+
 TOOLTIP:RoomLimitArmies
 "Yalnızca özgün ABD, Çin ve GLA orduları."
 END
@@ -19243,58 +19247,6 @@ GUI:SkirmishPreset4x4
 "4'er kişilik 4 takım, Orta YZ"
 END
 
-GUI:SkirmishPreset23v1
-"23'e 1: sen, 23 Zor YZ'ye karşı"
-END
-
-GUI:SkirmishPreset12v12
-"12'ye 12, Zor YZ"
-END
-
-GUI:SkirmishPresetFFA24
-"24 kişilik herkes herkese karşı, karışık YZ"
-END
-
-GUI:SkirmishPreset3x8
-"8'er kişilik 3 takım, Orta YZ"
-END
-
-GUI:SkirmishPreset31v1
-"31'e 1: sen, 31 Zor YZ'ye karşı"
-END
-
-GUI:SkirmishPreset16v16
-"16'ya 16: sen ve 15 Zor müttefik, 16 Zor YZ'ye karşı"
-END
-
-GUI:SkirmishPresetFFA32
-"32 kişilik herkes herkese karşı, karışık YZ"
-END
-
-GUI:SkirmishPreset4Teams
-"8'er kişilik 4 takım, Orta YZ"
-END
-
-GUI:SkirmishPreset8Teams
-"4'er kişilik 8 takım, karışık YZ"
-END
-
-GUI:SkirmishPreset16v16Brutal
-"16'ya 16, hepsi Acımasız"
-END
-
-GUI:SkirmishPreset4v28
-"4'e 28: sen ve 3 Orta müttefik, 28 Kolay YZ'ye karşı"
-END
-
-GUI:SkirmishPresetLastStand
-"Son direniş: sen ve 1 müttefik, 30 Zor YZ'ye karşı"
-END
-
-GUI:SkirmishPreset3Way
-"Üç cephe: 11'e 11'e 10, Orta YZ"
-END
-
 GUI:SkirmishPresetFFA12
 "12 kişilik herkes herkese karşı, karışık YZ"
 END
@@ -22206,7 +22158,7 @@ GUI:GameModeHint
 END
 
 GUI:GameModeClassicSeats
-"EN ÇOK 32 OYUNCU"
+"EN ÇOK 16 OYUNCU"
 END
 
 GUI:GameModeDirectStrikeSeats
@@ -22218,7 +22170,7 @@ GUI:GameModeApocalypseSeats
 END
 
 GUI:GameModeClassicSolo
-"SEN VE EN ÇOK 31 YZ"
+"SEN VE EN ÇOK 15 YZ"
 END
 
 GUI:GameModeDirectStrikeSolo
@@ -22837,8 +22789,8 @@ OPTIONNEWS:DepthOfField
 "Ara sahnelerde merceğin yumuşak odağı."
 END
 
-OPTIONNEWS:FoliageQuality
-"Artık tek liste, Ultra da var."
+OPTIONNEWS:ShownSkins
+"Kimin skinlerini göreceğini seç."
 END
 
 GUI:MonthDay1
@@ -23789,6 +23741,30 @@ OPTIONTIP:PlayerColors
 "Siz/Dost/Düşman sizi maviye, dostları yeşile, düşmanları kırmızıya boyar. Yalnızca sizin ekranınız değişir."
 END
 
+GUI:ShownSkins
+"Skinler"
+END
+
+GUI:ShownSkins0
+"Herkes"
+END
+
+GUI:ShownSkins1
+"Takımım"
+END
+
+GUI:ShownSkins2
+"Sadece Ben"
+END
+
+GUI:ShownSkins3
+"Kapalı"
+END
+
+OPTIONTIP:ShownSkins
+"Kimin skinlerini göreceğiniz; Takımım sizinkileri de kapsar. Yalnızca sizin ekranınız değişir."
+END
+
 OPTIONTIP:TargetMarkers
 "Bir gücün nişan aldığı ve düştüğü yerdeki halka. Klasik, orijinal oyunun dairelerini geri getirir."
 END
@@ -23862,7 +23838,7 @@ OPTIONTIP:FeedFired
 END
 
 OPTIONTIP:FeedPower
-"Bir müttefik general gücü kullanınca sol üstteki akışta yazar."
+"Maç izlerken bir oyuncu general gücü kullanınca sol üstteki akışta yazar."
 END
 
 OPTIONTIP:FeedRank
@@ -24986,6 +24962,42 @@ GUI:RoomNoMaps
 "Harita yok"
 END
 
+GUI:MapsHere
+"İndirilenler"
+END
+
+GUI:MapsToDownload
+"İndirilebilir"
+END
+
+GUI:MapsDownloadAll
+"TÜMÜNÜ İNDİR · %ls"
+END
+
+GUI:MapMegabytes
+"%ls MB"
+END
+
+GUI:MapNewVersion
+"YENİ SÜRÜM"
+END
+
+GUI:MapsOffline
+"İnternet yok, bağlanınca indirilir"
+END
+
+GUI:MapDownloading
+"İndiriliyor"
+END
+
+GUI:RoomMapDownloading
+"Harita indiriliyor · %ls"
+END
+
+GUI:RoomPlayerDownloading
+"%ls haritayı indiriyor · %ls"
+END
+
 GUI:RoomHowMany
 "Kaç kişi"
 END
@@ -25818,6 +25830,206 @@ SKIN:EffectSunLance
 "Güneş Oku"
 END
 
+SKIN:LakePatrol
+"Göl Devriyesi"
+END
+
+SKIN:NightPatrol
+"Gece Devriyesi"
+END
+
+SKIN:WhiteMuzzle
+"Beyaz Namlu"
+END
+
+SKIN:Comet
+"Kuyruklu Yıldız"
+END
+
+SKIN:Rainforest
+"Yağmur Ormanı"
+END
+
+SKIN:SilverBullet
+"Gümüş Kurşun"
+END
+
+SKIN:ConcreteRoad
+"Beton Yol"
+END
+
+SKIN:IronLeaf
+"Demir Yaprak"
+END
+
+SKIN:Foundry
+"Dökümhane"
+END
+
+SKIN:ShootingEmber
+"Kayan Kor"
+END
+
+SKIN:SkyStorm
+"Gök Fırtınası"
+END
+
+SKIN:Swallow
+"Kırlangıç"
+END
+
+SKIN:NightBeetle
+"Gece Böceği"
+END
+
+SKIN:SandSwimmer
+"Kum Yüzücüsü"
+END
+
+SKIN:RedRust
+"Kızıl Pas"
+END
+
+SKIN:Scorched
+"Kavrulmuş"
+END
+
+SKIN:RacingStripe
+"Yarış Şeridi"
+END
+
+SKIN:LineOfFire
+"Ateş Çizgisi"
+END
+
+SKIN:Meltdown
+"Çekirdek Eriyor"
+END
+
+SKIN:RainOfArrows
+"Yağan Oklar"
+END
+
+SKIN:SecondSunrise
+"İkinci Şafak"
+END
+
+SKIN:LittleSuns
+"Küçük Güneşler"
+END
+
+SKIN:LightLeak
+"Işık Sızması"
+END
+
+SKIN:RingedPlanet
+"Halkalı Gezegen"
+END
+
+SKIN:MeteorShower
+"Göktaşı Yağmuru"
+END
+
+SKIN:Burnout
+"Patinaj"
+END
+
+SKIN:Backblast
+"Geri Alev"
+END
+
+SKIN:PatchedArmor
+"Yamalı Zırh"
+END
+
+SKIN:SunBleached
+"Solmuş Başlık"
+END
+
+SKIN:PressureFlame
+"Basınçlı Alev"
+END
+
+SKIN:RedTracers
+"Kırmızı İzler"
+END
+
+SKIN:ArcWelder
+"Ark Kaynağı"
+END
+
+SKIN:SandGeysers
+"Kum Fışkırması"
+END
+
+SKIN:WhiteArmor
+"Beyaz Zırh"
+END
+
+SKIN:FlowingRainbow
+"Akan Gökkuşağı"
+END
+
+SKIN:RedSalvo
+"Kızıl Salvo"
+END
+
+SKIN:PressureSpray
+"Basınçlı Sprey"
+END
+
+SKIN:BurningCraters
+"Yanan Kraterler"
+END
+
+SKIN:FuelMist
+"Yakıt Sisi"
+END
+
+SKIN:RunwayLights
+"Pist Işıkları"
+END
+
+SKIN:ArmorShards
+"Zırh Parçaları"
+END
+
+SKIN:HeavyShell
+"Ağır Mermi"
+END
+
+SKIN:AmmoFire
+"Cephane Yangını"
+END
+
+SKIN:ScorchedEarth
+"Yanık Toprak"
+END
+
+SKIN:BlackTail
+"Siyah Kuyruk"
+END
+
+SKIN:TunnelLamps
+"Tünel Lambaları"
+END
+
+SKIN:MineMonster
+"Maden Canavarı"
+END
+
+SKIN:SandbagArmor
+"Çuval Zırhı"
+END
+
+SKIN:MineRoller
+"Mayın Silindiri"
+END
+
+SKIN:ReserveFuel
+"Yedek Yakıt"
+END
+
 SKIN:EarnedDrop
 "MAÇ ÖDÜLÜ"
 END
@@ -25854,6 +26066,10 @@ GUI:UnitEquipped
 "TAKILI"
 END
 
+GUI:UnitSkinsShared
+"%s ile ortak"
+END
+
 GUI:UnitSlotLook
 "GÖRÜNÜM"
 END
@@ -25868,6 +26084,10 @@ END
 
 GUI:UnitSlotFire
 "ATEŞ"
+END
+
+GUI:UnitSlotEffect
+"EFEKT"
 END
 
 GUI:UnitBuildings

@@ -1051,6 +1051,13 @@ void turnTurrets(const PreviewModel &model, Int seed, Real seconds, float rest, 
 	}
 }
 
+/// the bones the worn skin's model turns by itself, where they are at seconds
+void turnSkinBones(const PreviewModel &model, Real seconds)
+{
+	for (size_t p = 0; p < model.parts.size(); ++p)
+		W3DAssetManager::moveSkinBones(model.parts[p], model.skin, (UnsignedInt)(seconds * MSEC_PER_SECOND));
+}
+
 /// a model's looping animations where a match's pace has them at seconds: WW3D's own clock stands still while a map
 /// loads.  Each seed is elsewhere in the loop, or two of a kind side by side would move as one
 void runLoops(const PreviewModel &model, Int seed, Real seconds)
@@ -1144,21 +1151,42 @@ void closeSet(ShowcaseSet &set)
 	DEBUG_LOG(("SHOWCASE: closed, %d prototypes let go (none left means the map's purge took them)\n", (Int)names.size()));
 }
 
-const UnsignedInt64 EVERY_SKIN = ~(UnsignedInt64)0;
+const SkinLoadout EVERY_SKIN = ~SkinLoadout();
 
-/// the skin a loadout puts in that slot of the template's default model, 0 for none
-Int skinWorn(const AsciiString &templateName, UnsignedInt64 skins, TankSkinSlot slot = TANK_SKIN_LOOK)
+/// the models the template stands in while nothing happens to it, one a draw module
+std::vector<AsciiString> defaultModels(const AsciiString &templateName)
 {
-	const ThingTemplate *tmpl = skins ? findBuilt(templateName) : NULL;
-	Int skin = 0;
-	for (Int i = 0; tmpl && skin == 0 && i < tmpl->getDrawModuleInfo().getCount(); ++i)
+	const ThingTemplate *tmpl = findBuilt(templateName);
+	std::vector<AsciiString> models;
+	for (Int i = 0; tmpl && i < tmpl->getDrawModuleInfo().getCount(); ++i)
 	{
 		const ModuleData *data = tmpl->getDrawModuleInfo().getNthData(i);
 		const W3DModelDrawModuleData *draw = data ? data->getAsW3DModelDrawModuleData() : NULL;
 		const ModelConditionInfo *state = draw ? draw->findBestInfo(ModelConditionFlags()) : NULL;
 		if (state)
-			skin = TankSkin_forModel(skins, state->m_modelName.str(), slot);
+			models.push_back(state->m_modelName);
 	}
+	return models;
+}
+
+/// the conditions it is built with: which man sits on a Combat Cycle
+ModelConditionFlags conditionsAsBuilt(const AsciiString &templateName)
+{
+	ModelConditionFlags flags;
+	if (const ThingTemplate *tmpl = findBuilt(templateName))
+		drawsAsBuilt(*tmpl, &flags);
+	return flags;
+}
+
+/// the skin a loadout puts in that slot of the template's default model, 0 for none
+Int skinWorn(const AsciiString &templateName, const SkinLoadout &skins, TankSkinSlot slot = TANK_SKIN_LOOK)
+{
+	if (skins.none())
+		return 0;
+	const std::vector<AsciiString> models = defaultModels(templateName);
+	Int skin = 0;
+	for (size_t i = 0; skin == 0 && i < models.size(); ++i)
+		skin = TankSkin_forModel(skins, models[i].str(), slot);
 	return skin;
 }
 
@@ -1479,6 +1507,7 @@ Bool W3DDisplay::drawShowcase( Int stage, std::vector< ShowcaseUnit > &units, co
 		const Int seed = stage * LOAD_SHOWCASE_MOST + (Int)i;
 		turnTurrets( s.units[i].model, seed * MAX_TURRETS, seconds, 0.0f, 1.0f );
 		runLoops( s.units[i].model, seed, seconds );
+		turnSkinBones( s.units[i].model, seconds );
 	}
 
 	s_show.scene->casters.push_back( s_show.ground );
@@ -1546,8 +1575,9 @@ void W3DDisplay::closeShowcase( void )
 	 goes round (UnitStageLayout.h), out of the buildings, houses, trees and wrecks the game ships, each joined
 	 into a few meshes as it is loaded.  The unit is alone, no other stands or drives anywhere.  The camera keeps
 	 the approved picture's aim at every unit (Blender, 2026-12-22) and only dollies, and the way is laid out
-	 from the eye, so a Ranger and an Overlord fill the same part of the screen before the same land.  Wall clock
-	 and dice of its own, no GameLogic. */
+	 from the eye, so a Ranger and an Overlord fill the same part of the screen before the same land.  A building
+	 stands on a clearing in that land and the eye goes round it: drawn, it is the land, the sun and the sky that
+	 turn before an eye that keeps its place.  Wall clock and dice of its own, no GameLogic. */
 namespace {
 
 const float STAGE_PITCH = 2.907f;							// degrees down, which puts the horizon at y 398 of the board's 1080
@@ -1590,10 +1620,31 @@ const float LAND_ASKEW = 0.45f;								// radians its rows lie off the picture's
 const float LAND_NEAREST = 2.5f;							// of the eye's height: from there on the land is in the picture
 const float LAND_SPARE = 5.0f;								// past the picture's edge, for the eye's sway
 const Int LAND_ROWS = 48, LAND_COLUMNS = 25;
+
+const float ROUND_SECONDS = 70.0f;						// the eye takes round a building
+const float ROUND_PITCH = 7.0f;								// degrees down: over the yard, the horizon still in the picture
+const float ROUND_TAN_HALF_X = 0.6f;					// wide, or the land behind it would lie too far off to be seen
+const float ROUND_CLEAR = 0.15f;							// of the eye distance: leave a row of level ground past the walls
+const float ROUND_DISTANCE = 170.0f;					// the eye's from its middle that the land's and the haze's depths are true for
+const float ROUND_NEAREST = 1.4f;							// LAND_NEAREST for that camera
+const float ROUND_SUN = -50.0f * WWMATH_PI / 180.0f;	// the sun stands to its front right as the page opens
+const Int ROUND_SKIES = 4;										// the sides of the game's sky, which close into a ring
+const float ROUND_RIDGES = 2.0f;							// strips of LSSkyRidges in that ring
+const float ROUND_SKY_SUN = 1.05f;						// where the dawn's sun and the night's moon stand in it, in sides
+const char *const ROUND_SKY_SHEETS[][ROUND_SKIES] =
+{
+	{ "tsdusky_n.tga", "tsdusky_e.tga", "tsdusky_s.tga", "tsdusky_w.tga" },
+	{ "tsmoon_n.tga", "tsmoon_e.tga", "tsmoon_s.tga", "tsmoon_w.tga" },
+	{ "tsmorningn.tga", "tsmorninge.tga", "tsmornings.tga", "tsmorningw.tga" },
+	{ "tsmidday_n.tga", "tsmidday_e.tga", "tsmidday_s.tga", "tsmidday_w.tga" },
+	{ "tsrain_n.tga", "tsrain_e.tga", "tsrain_s.tga", "tsrain_w.tga" },
+	{ "tsavalanch_n.tga", "tsavalanch_e.tga", "tsavalanch_s.tga", "tsavalanch_w.tga" },
+};
 const char *const LAND_SHEETS[STAGE_CLIMATES] = { "LSGroundDesert.tga", "LSGroundGrass.tga", "LSGroundSnow.tga" };
 const Int RIDGE_STRIPS = 4;										// in LSSkyRidges, one under the other: desert, dunes, grass, snow
 const float RIDGE_WIDE_FOR_HIGH = 8.0f;				// a strip's shape
 const float RIDGE_ACROSS = 0.42f;							// of a strip, over the picture's width
+const float SKY_ACROSS = 0.687f;							// of a sky's sheet, the same
 const float RIDGE_SLIDES = 0.0001f;						// of a strip a unit travelled: some 8 pixels a second behind a tank
 const float RIDGE_LIT = 1.25f;								// the strips are painted that much darker than their look's tint
 const float DUST_HALF_WIDE = 14.0f;						// the hull its sizes were drawn for, an Overlord's
@@ -1770,6 +1821,8 @@ struct StageLie
 	float level;													// the land's height that lies at nought, under the unit
 	float high;														// the eye over the land
 	StageSight sight;
+	float farther;												// how many times as deep the land lies before the eye as before a tank's
+	float nearest;												// of the eye's height: from there on the land is in the picture
 
 	/// from the world to the way: along it and across it
 	void toWay(float x, float y, double *along, float *across) const
@@ -1782,7 +1835,7 @@ struct StageLie
 	/// the land's height at that depth from the eye, on the stage
 	float onStage(float height, float depth) const
 	{
-		const float over = WWMath::Max(depth / STAGE_GONE - STAGE_CREST, 0.0f) / (1.0f - STAGE_CREST);
+		const float over = WWMath::Max(depth / (farther * STAGE_GONE) - STAGE_CREST, 0.0f) / (1.0f - STAGE_CREST);
 		return height - level - STAGE_FALLS * over * over;
 	}
 };
@@ -1873,6 +1926,10 @@ struct StageUnit
 	Int riderBone;
 	std::vector<StringClass> prototypes;	// what the asset manager loaded for the unit, given back with it
 	Bool flies;													// in the sky's set
+	Bool stands;												// a building, which the eye goes round
+	Bool isLaid;												// and the land round it is
+	float round;												// how far round, radians
+	float sunTurned;										// what the hour's sun is turned by for it to stand at ROUND_SUN at first
 	float turn;														// which way it flies there
 	IRegion2D room;												// its page's on the screen
 	Int engineSkin, abilitySkin;
@@ -1895,9 +1952,9 @@ struct StageUnit
 	float speed;													// units a second
 	float noseUp;													// radians, a plane's while it climbs
 	Bool drawnWhole;											// once, with every program it needs
-	StageUnit() : riderPart(0), riderBone(0), flies(FALSE), turn(SKY_TURN), room(), engineSkin(0), abilitySkin(0), shown(TANK_SKIN_LOOK), jet(NULL), muzzlePart(0), muzzleBone(0), spot(0, 0, 0), ahead(0), belts(0), beltSlides(0), stride(0), halfLong(0), halfWide(0), headlights(FALSE), focus(0), sharp(0), speed(0), noseUp(0), drawnWhole(FALSE) {}
+	StageUnit() : riderPart(0), riderBone(0), flies(FALSE), stands(FALSE), isLaid(FALSE), round(0), sunTurned(0), turn(SKY_TURN), room(), engineSkin(0), abilitySkin(0), shown(TANK_SKIN_LOOK), jet(NULL), muzzlePart(0), muzzleBone(0), spot(0, 0, 0), ahead(0), belts(0), beltSlides(0), stride(0), halfLong(0), halfWide(0), headlights(FALSE), focus(0), sharp(0), speed(0), noseUp(0), drawnWhole(FALSE) {}
 	/// nosed up as far as it goes up; a helicopter rises as it is
-	void climb(float climbs) { noseUp = unit.rotors.empty() ? atan2f(climbs, speed) : 0.0f; }
+	void climb(float climbs) { noseUp = !stands && unit.rotors.empty() ? atan2f(climbs, speed) : 0.0f; }
 	Bool rolls() const { return belts > 0 || !wheels.empty(); }
 	/// where the air an aircraft flies through goes
 	Vector3 wind() const { return Vector3(-cosf(turn), -sinf(turn), 0.0f); }
@@ -1958,11 +2015,11 @@ StageRoom homeRoom(Bool flies)
 
 /// the picture's camera dollied until the points fill that room, what stands with its feet on its line and what
 /// flies with its middle there
-LoadShowcaseCamera fitStage(const std::vector<Vector3> &points, Bool flies, const StageRoom &room)
+LoadShowcaseCamera fitStage(const std::vector<Vector3> &points, Bool flies, const StageRoom &room, float pitch = STAGE_PITCH, float tanHalfX = STAGE_TAN_HALF_X)
 {
-	LoadShowcaseCamera camera = LoadShowcase_camera(STAGE_PITCH);
-	camera.tanHalfX = STAGE_TAN_HALF_X;
-	camera.tanHalfY = STAGE_TAN_HALF_X * LOAD_SHOWCASE_ASPECT;
+	LoadShowcaseCamera camera = LoadShowcase_camera(pitch);
+	camera.tanHalfX = tanHalfX;
+	camera.tanHalfY = tanHalfX * LOAD_SHOWCASE_ASPECT;
 	camera.centreY = 0.0f;
 	// from far off, where the size on the screen goes as the distance, so each round lands closer
 	camera.eye[1] = -10.0f * STAGE_DISTANCE;
@@ -2038,6 +2095,34 @@ void addPoints(std::vector<Vector3> &points, const PreviewModel &model, float gr
 	}
 }
 
+/// what those points sweep while the eye goes round them: a ring as wide as they are at each of some heights
+std::vector<Vector3> sweptRound(const std::vector<Vector3> &points)
+{
+	enum { LEVELS = 24, BEARINGS = 16 };
+	Vector3 lo, hi;
+	boxOf(points, &lo, &hi);
+	const float step = WWMath::Max((hi.Z - lo.Z) / LEVELS, 0.01f);
+	Vector2 widest[LEVELS];
+	for (Int level = 0; level < LEVELS; ++level)
+		widest[level].Set(0.0f, 0.0f);
+	for (size_t i = 0; i < points.size(); ++i)
+	{
+		Vector2 &level = widest[WWMath::Clamp_Int((Int)((points[i].Z - lo.Z) / step), 0, LEVELS - 1)];
+		const float wide = hypotf(points[i].X, points[i].Y);
+		level.Set(WWMath::Max(level.X, wide), WWMath::Max(level.Y, points[i].Z));
+	}
+	std::vector<Vector3> ring;
+	for (Int level = 0; level < LEVELS; ++level)
+	{
+		for (Int b = 0; b < BEARINGS; ++b)
+		{
+			const float bearing = 2.0f * WWMATH_PI * b / BEARINGS;
+			ring.push_back(Vector3(widest[level].X * cosf(bearing), widest[level].X * sinf(bearing), widest[level].Y));
+		}
+	}
+	return ring;
+}
+
 /// an aircraft on its way, its nose and its roll that much off its rest, each a share of the most it sways
 Matrix3D flightSwayed(const StageUnit &s, float nose, float roll)
 {
@@ -2063,7 +2148,7 @@ Matrix3D flightPlace(const StageUnit &s, float seconds)
 Matrix3D drivePlace(const UnitStage &s, const StageLie &lie, float seconds)
 {
 	if (!s.rolls())
-		return stagePlace(0.0f, 0.0f, 0.0f, STAGE_TURN);
+		return stagePlace(0.0f, 0.0f, 0.0f, STAGE_TURN + s.round);
 	double along;
 	float across;
 	lie.toWay(0.0f, 0.0f, &along, &across);
@@ -2258,6 +2343,7 @@ void poseStageUnit(UnitStage &s, const Matrix3D &place, double travelled, float 
 	runGear(s, travelled);
 	placeModel(s.unit, place);
 	turnTurrets(s.unit, 0, seconds, STAGE_TURRET_REST + aside, reach);
+	turnSkinBones(s.unit, seconds);
 	if (s.riderBone > 0)
 	{
 		placeModel(s.rider, s.unit.parts[s.riderPart]->Get_Bone_Transform(s.riderBone));
@@ -2356,7 +2442,7 @@ struct StageView
 /// what a camera of fitStage's sees, on a board that many pixels a unit of its 1920
 StageView stageView(const CameraClass &camera, const LoadShowcaseCamera &fit, float width, float height, float boardScale)
 {
-	const StageView view = { &camera, Vector3(fit.eye[0], fit.eye[1], fit.eye[2]), width, height, boardScale * 960.0f / STAGE_TAN_HALF_X };
+	const StageView view = { &camera, Vector3(fit.eye[0], fit.eye[1], fit.eye[2]), width, height, boardScale * 960.0f / fit.tanHalfX };
 	return view;
 }
 
@@ -2616,8 +2702,8 @@ void StageGround::cover(const StageLand &land, const StageLie &lie, const StageL
 	// the sheet's own start in double: hours on the way leave a float too coarse for it
 	const float startU = (float)fmod(turnedX * lie.travelled, (double)LAND_TILE);
 	const float startV = (float)fmod(-turnedY * lie.travelled, (double)LAND_TILE);
-	const float nearest = LAND_NEAREST * lie.high;
-	const float farther = powf(STAGE_GONE / nearest, 1.0f / (LAND_ROWS - 1));
+	const float nearest = land.clearing > 0.0f ? WWMath::Max(lie.nearest * lie.high, 0.01f) : lie.nearest * lie.high;
+	const float farther = powf(lie.farther * STAGE_GONE / nearest, 1.0f / (LAND_ROWS - 1));
 	std::vector<float> patches(VertCount);
 	float depth = nearest;
 	for (Int row = 0, v = 0; row < LAND_ROWS; ++row, depth *= farther)
@@ -2721,12 +2807,18 @@ void holdLeaves(StageModel &model)
 	}
 }
 
+/// the conditions a building stands in there
+const char *weatheredStates(const StageRoad &road, Bool lit)
+{
+	const Bool snow = road.climate == STAGE_SNOW;
+	return lit ? (snow ? "NIGHT SNOW" : "NIGHT") : snow ? "SNOW" : "";
+}
+
 /// one of the visit's kinds, loaded but for its sheets
 StageModel loadKind(const StageRoad &road, size_t kind, Bool lit)
 {
 	const StageKind &loaded = STAGE_KINDS[road.kinds[kind]];
-	const Bool snow = road.climate == STAGE_SNOW;
-	StageModel model = loadStageModel(loaded.name, lit ? (snow ? "NIGHT SNOW" : "NIGHT") : snow ? "SNOW" : "", road.house);
+	StageModel model = loadStageModel(loaded.name, weatheredStates(road, lit), road.house);
 	if (lit && model.shapes.empty())
 		return loadKind(road, kind, FALSE);		// Chalet2's night in the snow was never made: the house went at dusk
 	if (loaded.pool >= STAGE_TREE && loaded.pool <= STAGE_TUFT)
@@ -2898,6 +2990,12 @@ void closeRoad(UnitStage &s)
 	s.road = NULL;
 }
 
+/// a large building pushes the eye back, and the land's depths with it
+float landFarther(const StageUnit &s)
+{
+	return s.stands ? WWMath::Max(-s.camera.eye[1] / ROUND_DISTANCE, 1.0f) : 1.0f;
+}
+
 /// how the way lies under the unit now, for a picture that wide: sideways the tangent of half its view, height an
 /// aircraft's over it
 StageLie lieOf(const UnitStage &s, float sideways, float height)
@@ -2905,9 +3003,9 @@ StageLie lieOf(const UnitStage &s, float sideways, float height)
 	const StageRoad &road = *s.road;
 	const Vector3 eye(s.camera.eye[0], s.camera.eye[1], s.camera.eye[2]);
 	// a small unit is seen from close by and the way comes with the eye; a large one only pushes the eye back
-	const Vector3 back(eye.X, WWMath::Max(eye.Y + STAGE_DISTANCE, 0.0f), 0.0f);
-	StageLie lie = { road.travelled, road.foregroundTravelled, eye, back, WWMath::Min(-eye.Y / STAGE_DISTANCE, 1.0f), height, eye.Z + height,
-		StageSight(s.flies ? s.turn : STAGE_TURN, 0.0f, eye.Y - back.Y, sideways) };
+	const Vector3 back = s.stands ? Vector3(0.0f, 0.0f, 0.0f) : Vector3(eye.X, WWMath::Max(eye.Y + STAGE_DISTANCE, 0.0f), 0.0f);
+	StageLie lie = { road.travelled, road.foregroundTravelled, eye, back, s.stands ? 1.0f : WWMath::Min(-eye.Y / STAGE_DISTANCE, 1.0f), height, eye.Z + height,
+		StageSight(s.flies ? s.turn : STAGE_TURN + s.round, 0.0f, eye.Y - back.Y, sideways), landFarther(s), s.stands ? ROUND_NEAREST : LAND_NEAREST };
 	if (s.flies)
 		return lie;
 	double along;
@@ -3293,8 +3391,15 @@ void rollRoad(UnitStage &s, const StageLie &lie, const StageLook &look)
 {
 	StageRoad &road = *s.road;
 	// behind a unit seen from there the way comes at the eye, and is past the picture's edge long before this far back
-	const float behind = lie.sight.back[1] > 0.0f ? (STAGE_GONE + lie.sight.eye[1]) / lie.sight.back[1] : STAGE_GONE;
-	const std::vector<StageThing> laid = road.way.lay(lie.travelled, lie.foregroundTravelled, lie.sight, behind);
+	std::vector<StageThing> laid;
+	if (!s.stands)
+	{
+		const float behind = lie.sight.back[1] > 0.0f ? (STAGE_GONE + lie.sight.eye[1]) / lie.sight.back[1] : STAGE_GONE;
+		laid = road.way.lay(lie.travelled, lie.foregroundTravelled, lie.sight, behind);
+	}
+	else if (!s.isLaid)
+		laid = road.way.layRound(road.land.clearing, hypotf(lie.eye.X, lie.eye.Y));
+	s.isLaid = s.stands;
 	for (size_t i = 0; i < laid.size(); ++i)
 	{
 		StageStanding standing;
@@ -3322,7 +3427,7 @@ void rollRoad(UnitStage &s, const StageLie &lie, const StageLook &look)
 		const float y = lie.sight.back[1] * passed + lie.sight.right[1] * thing.across;
 		Vector3 at(lie.back.X + closer * x, (thing.foreground ? 0.0f : lie.back.Y) + closer * y, 0.0f);
 		const float depth = at.Y - lie.eye.Y;
-		if (depth > STAGE_GONE || lie.sight.isPastRight(x, y, thing.reach))
+		if (!s.stands && (depth > STAGE_GONE || lie.sight.isPastRight(x, y, thing.reach)))
 		{
 			undressStanding(s, standing);
 			continue;
@@ -3346,6 +3451,8 @@ void rollRoad(UnitStage &s, const StageLie &lie, const StageLook &look)
 		if (standing.meshes.empty())
 			dressStanding(s, standing);
 		Matrix3D placed = standing.lies;
+		if (s.stands)
+			placed.Pre_Rotate_Z(s.round);
 		placed.Scale(scale);
 		placed.Set_Translation(at);
 		for (size_t m = 0; m < standing.meshes.size(); ++m)
@@ -3356,8 +3463,9 @@ void rollRoad(UnitStage &s, const StageLie &lie, const StageLook &look)
 			if (thing.foreground && !s.flies)
 				scene.casters.push_back(standing.meshes[m]);
 		}
-		if (night)
-			lightUp(s, look, thing.stock, lit, placed, scale, depth);
+		const float LIT_PAST = 60.0f;		// the picture's edge: farther out a light round a building would take the place of one that is seen
+		if (night && (!s.stands || (depth > 0.0f && fabsf(at.X - lie.eye.X) < lie.sight.edge * depth + LIT_PAST)))
+			lightUp(s, look, thing.stock, lit, placed, scale, depth / lie.farther);
 		if (kept != i)
 			std::swap(road.standing[kept], road.standing[i]);
 		++kept;
@@ -3410,6 +3518,14 @@ void lightsOf(const StageLook &look, PreviewLight lights[3])
 	}
 }
 
+/// the sun goes round with the land it lights; the two softer lights keep to the eye, so no side of a building is dark
+void turnSun(StageLook &look, float turn)
+{
+	const float x = look.sunFrom[0], y = look.sunFrom[1];
+	look.sunFrom[0] = x * cosf(turn) - y * sinf(turn);
+	look.sunFrom[1] = x * sinf(turn) + y * cosf(turn);
+}
+
 /// the scene under that look
 void lightSet(ShowcaseSet &set, const StageLook &look)
 {
@@ -3454,14 +3570,8 @@ StageBoard skyBoard(const StageView &view, float scale)
 	return board;
 }
 
-/// the game's own sky with its horizon at the foot of ours, that much of it over what is there
-void paintSkySheet(UnitStage &s, const StagePaint &paint, const StageBoard &board, const StageSky &sky, const Real tint[3], float cover)
+void paintSkyQuad(const StagePaint &paint, TextureClass *sheet, const RectClass &screen, const RectClass &uv, const Real tint[3], float cover)
 {
-	const float across = 0.687f / (1920.0f * board.scale);
-	const float up = sky.band / board.wall;
-	const RectClass screen(0.0f, 0.0f, board.width, board.foot);
-	const RectClass uv(sky.middle - board.middle * across, sky.horizon - board.foot * up, sky.middle + (board.width - board.middle) * across, sky.horizon);
-	TextureClass *sheet = stageSheet(s, sky.sheet);
 	paint(sheet, FALSE, [&](Render2DClass &draw) { draw.Add_Quad(screen, uv, stageColor(tint, cover)); });
 	// a night sheet is held up to more than itself: the rest of it over it once more
 	const Real rest[3] = { cover * (tint[0] - 1.0f), cover * (tint[1] - 1.0f), cover * (tint[2] - 1.0f) };
@@ -3469,14 +3579,42 @@ void paintSkySheet(UnitStage &s, const StagePaint &paint, const StageBoard &boar
 		paint(sheet, TRUE, [&](Render2DClass &draw) { draw.Add_Quad(screen, uv, stageColor(rest, 1.0f)); });
 }
 
+/// the game's own sky with its horizon at the foot of ours, that much of it over what is there.  Round a building it is
+/// a ring of all four of its sides, turned until its sun stands where the light comes from
+void paintSkySheet(UnitStage &s, const StagePaint &paint, const StageBoard &board, const StageSky &sky, const StageLook &look, float cover)
+{
+	const float side = 1920.0f * board.scale / SKY_ACROSS;		// a sheet's width, in pixels
+	const float top = sky.horizon - board.foot * sky.band / board.wall;
+	if (!s.stands)
+	{
+		const RectClass uv(sky.middle - board.middle / side, top, sky.middle + (board.width - board.middle) / side, sky.horizon);
+		paintSkyQuad(paint, stageSheet(s, sky.sheet), RectClass(0.0f, 0.0f, board.width, board.foot), uv, look.sky, cover);
+		return;
+	}
+	size_t ring = 0;
+	const size_t skies = sizeof(ROUND_SKY_SHEETS) / sizeof(ROUND_SKY_SHEETS[0]);
+	while (ring < skies && strcmp(ROUND_SKY_SHEETS[ring][0], sky.sheet) != 0)
+		++ring;
+	if (ring == skies)
+		ring = 0;
+	const float TEXEL = 1.0f / 512.0f;
+	const float middle = ROUND_SKY_SUN - 1.0f + atan2f(look.sunFrom[1], look.sunFrom[0]) / (0.5f * WWMATH_PI);
+	for (Int each = (Int)floorf(middle - board.middle / side); board.middle + (each - middle) * side < board.width; ++each)
+	{
+		const float left = board.middle + (each - middle) * side;
+		TextureClass *sheet = stageSheet(s, ROUND_SKY_SHEETS[ring][(each % ROUND_SKIES + ROUND_SKIES) % ROUND_SKIES]);
+		paintSkyQuad(paint, sheet, RectClass(left, 0.0f, left + side, board.foot), RectClass(TEXEL, top, 1.0f - TEXEL, sky.horizon), look.sky, cover);
+	}
+}
+
 /// the sky of a moment, the light along its horizon and the ridge that stands there, its foot in mist of that colour
 void paintSky(UnitStage &s, const StagePaint &paint, const StageBoard &board, const StageMoment &moment, const Real mist[3])
 {
 	const StageLook &look = moment.look;
 	const Bool sameSky = strcmp(moment.sky.sheet, moment.nextSky.sheet) == 0;
-	paintSkySheet(s, paint, board, moment.sky, look.sky, 1.0f);
+	paintSkySheet(s, paint, board, moment.sky, look, 1.0f);
 	if (moment.share > 0.0f && !sameSky)
-		paintSkySheet(s, paint, board, moment.nextSky, look.sky, moment.share);
+		paintSkySheet(s, paint, board, moment.nextSky, look, moment.share);
 
 	const Int GLOW_BANDS = 8;
 	const float glow = look.glowHeight * board.wall;
@@ -3498,8 +3636,8 @@ void paintSky(UnitStage &s, const StagePaint &paint, const StageBoard &board, co
 	const float RIDGE_DOWN = 6.0f, RIDGE_MIST = 0.030f, TEXEL = 1.0f / 1024.0f;
 	const float ridgeFoot = board.foot + RIDGE_DOWN * board.scale;
 	const float high = look.ridgeHeight * board.wall;
-	const float across = RIDGE_ACROSS / (1920.0f * board.scale);
-	const float slid = -(float)fmod(s.road->travelled * RIDGE_SLIDES, 1.0);
+	const float across = (s.stands ? SKY_ACROSS * ROUND_RIDGES / ROUND_SKIES : RIDGE_ACROSS) / (1920.0f * board.scale);
+	const float slid = s.stands ? ROUND_RIDGES * s.round / (2.0f * WWMATH_PI) : -(float)fmod(s.road->travelled * RIDGE_SLIDES, 1.0);
 	const Real lit[3] = { RIDGE_LIT * look.ridge[0], RIDGE_LIT * look.ridge[1], RIDGE_LIT * look.ridge[2] };
 	paint(stageSheet(s, RIDGE_SHEET), FALSE, [&](Render2DClass &draw)
 	{
@@ -3584,7 +3722,7 @@ Int textureCount()
 
 // W3DDisplay::openUnitStage ===================================================
 //=============================================================================
-Bool W3DDisplay::openUnitStage( const AsciiString &templateName, UnsignedInt64 skins, TankSkinSlot shown )
+Bool W3DDisplay::openUnitStage( const AsciiString &templateName, SkinLoadout skins, TankSkinSlot shown )
 {
 	const Int skin = skinWorn( templateName, skins ), engineSkin = skinWorn( templateName, skins, TANK_SKIN_ENGINE );
 	const Int abilitySkin = skinWorn( templateName, skins, TANK_SKIN_ABILITY );
@@ -3595,15 +3733,14 @@ Bool W3DDisplay::openUnitStage( const AsciiString &templateName, UnsignedInt64 s
 		&& s_unitStage->room.lo.x == room.lo.x && s_unitStage->room.hi.x == room.hi.x && s_unitStage->room.hi.y == room.hi.y )
 		return TRUE;
 	const ThingTemplate *tmpl = TheThingFactory ? TheThingFactory->findTemplate( templateName, FALSE ) : NULL;
-	if( tmpl == NULL || m_assetManager == NULL )
+	const ThingTemplate *made = tmpl ? findBuilt( templateName ) : NULL;		// a mod's build variation may not be there
+	if( made == NULL || m_assetManager == NULL )
 	{
 		closeUnitStage();
 		return FALSE;
 	}
 
 	const SheetsLater later;
-	const size_t prototypesBefore = prototypeNames().size();
-	const Int texturesBefore = textureCount();
 	const UnsignedInt began = Clock_Milliseconds();
 	Int base = 0;
 	while( !tmpl->getDefaultOwningSide().startsWith( STAGE_SIDES[base].side ) )
@@ -3611,22 +3748,37 @@ Bool W3DDisplay::openUnitStage( const AsciiString &templateName, UnsignedInt64 s
 	const Color house = STAGE_SIDES[base].house;
 	const Bool opens = s_unitStage == NULL;
 	if( opens )
+	{
 		s_unitStage = new UnitStage;
+		openRoad( *s_unitStage, base );
+		const StageLook look = stageMoment( *s_unitStage->road ).look;
+		PreviewLight lights[3];
+		lightsOf( look, lights );
+		const ShowcaseLook set = { NULL, look.ambient, lights, 3, look.haze, look.hazeNear, look.hazeFar };
+		openSet( s_unitStage->set, set );
+		for( size_t i = 0; i < s_unitStage->road->hung.size(); ++i )
+			s_unitStage->set.scene->Add_Render_Object( s_unitStage->road->hung[i] );
+	}
 	UnitStage &s = *s_unitStage;
+	const size_t prototypesBefore = prototypeNames().size();
+	const Int texturesBefore = textureCount();
 	takeFromStage( s, s.unit );
 	takeFromStage( s, s.rider );
 	std::vector<StringClass> prototypesOfLast = s.prototypes;
+	const Bool stoodBefore = s.stands;
 	(StageUnit &)s = StageUnit();
 	s.templateName = templateName;
 	s.turn = isFromBehind ? SKY_TURN_BEHIND : SKY_TURN;
 	s.shown = shown;
 	s.room = room;
-	s.flies = tmpl->isKindOf( KINDOF_AIRCRAFT );
-	const ThingTemplate *made = findBuilt( templateName );
+	s.stands = tmpl->isKindOf( KINDOF_STRUCTURE );
+	s.flies = !s.stands && tmpl->isKindOf( KINDOF_AIRCRAFT );
 	const float fastest = topSpeed( *made );
-	s.unit = makeModel( templateName, s.flies ? "JETAFTERBURNER" : "MOVING", skin, house );
+	// A building keeps the windows of the hour it opened in.
+	const StageMoment opened = stageMoment( *s.road );
+	s.unit = makeModel( templateName, s.flies ? "JETAFTERBURNER" : s.stands ? weatheredStates( *s.road, isNightNear( opened ) ) : "MOVING", skin, house );
 	const float pace = fastest * LOGICFRAMES_PER_SECOND;
-	s.speed = !s.flies ? WWMath::Clamp( pace, STAGE_SLOWEST, STAGE_FASTEST ) : s.unit.rotors.empty() ? SKY_SPEED : WWMath::Clamp( SKY_ROTOR_FASTER * pace, STAGE_FASTEST, SKY_SPEED );
+	s.speed = s.stands ? 0.0f : !s.flies ? WWMath::Clamp( pace, STAGE_SLOWEST, STAGE_FASTEST ) : s.unit.rotors.empty() ? SKY_SPEED : WWMath::Clamp( SKY_ROTOR_FASTER * pace, STAGE_FASTEST, SKY_SPEED );
 	const Bool stands = !s.unit.parts.empty() && !s.unit.corners.empty();
 	if( stands && !s.flies )
 	{
@@ -3651,17 +3803,6 @@ Bool W3DDisplay::openUnitStage( const AsciiString &templateName, UnsignedInt64 s
 		closeUnitStage();
 		return FALSE;
 	}
-	if( opens )
-	{
-		openRoad( s, base );
-		const StageLook look = stageMoment( *s.road ).look;
-		PreviewLight lights[3];
-		lightsOf( look, lights );
-		const ShowcaseLook set = { NULL, look.ambient, lights, 3, look.haze, look.hazeNear, look.hazeFar };
-		openSet( s.set, set );
-		for( size_t i = 0; i < s.road->hung.size(); ++i )
-			s.set.scene->Add_Render_Object( s.road->hung[i] );
-	}
 	if( !s.flies )
 		s.road->flownSeconds = 0.0;		// an aircraft that takes its place starts out low over the same land
 
@@ -3675,9 +3816,9 @@ Bool W3DDisplay::openUnitStage( const AsciiString &templateName, UnsignedInt64 s
 		s.halfLong = WWMath::Max( s.halfLong, -s.unit.corners[i].X );		// to its tail: a gun reaches far past its nose
 		s.halfWide = WWMath::Max( s.halfWide, fabsf( s.unit.corners[i].Y ) );
 	}
-	if( made->isKindOf( KINDOF_INFANTRY ) )
+	if( !s.stands && made->isKindOf( KINDOF_INFANTRY ) )
 		s.stride = strideOf( *s.unit.parts[0] );
-	else if( !s.flies && fastest > 0.0f )
+	else if( !s.flies && !s.stands && fastest > 0.0f )
 		addRunningGear( s, fastest );
 	if( s.flies )
 		fitEngines( s, engineSkin );
@@ -3685,7 +3826,13 @@ Bool W3DDisplay::openUnitStage( const AsciiString &templateName, UnsignedInt64 s
 	if( shown == TANK_SKIN_ABILITY )
 		findMuzzle( s );
 	if( s.muzzleBone > 0 )
-		s.jet = TheParticleSystemManager->findTemplate( TankSkin_abilityParticles( skinWorn( templateName, EVERY_SKIN, TANK_SKIN_ABILITY ) ) );
+	{
+		// a skin's own flame where it has one, the unit's plain one for the others to color
+		const Int burning = abilitySkin != 0 ? abilitySkin : skinWorn( templateName, EVERY_SKIN, TANK_SKIN_ABILITY );
+		const AsciiString flame = TankSkin_abilityParticles( burning );
+		const char *inItsPlace = TankSkin_replacementParticles( abilitySkin, flame );
+		s.jet = TheParticleSystemManager->findTemplate( inItsPlace ? AsciiString( inItsPlace ) : flame );
+	}
 	if( s.stride > 0.0f )
 	{
 		HAnimClass *steps = s.unit.parts[0]->Peek_Animation();
@@ -3716,10 +3863,30 @@ Bool W3DDisplay::openUnitStage( const AsciiString &templateName, UnsignedInt64 s
 	}
 	if( !s.flies || points.empty() )
 		points.push_back( Vector3( 0.0f, 0.0f, 0.0f ) );
+	if( s.stands )
+		points = sweptRound( points );
 	Vector3 lo, hi;
 	boxOf( points, &lo, &hi );
 	s.climb( 0.0f );
-	s.camera = fitStage( points, s.flies, homeRoom( s.flies ) );
+	if( s.stands && hi.X <= 0.0f )
+	{
+		closeUnitStage();
+		return FALSE;
+	}
+	s.camera = s.stands ? fitStage( points, FALSE, homeRoom( FALSE ), ROUND_PITCH, ROUND_TAN_HALF_X ) : fitStage( points, s.flies, homeRoom( s.flies ) );
+	if( s.stands && !(s.camera.eye[1] < 0.0f) )
+	{
+		closeUnitStage();
+		return FALSE;
+	}
+	s.road->land.clearing = s.stands ? hi.X - ROUND_CLEAR * s.camera.eye[1] : 0.0f;
+	if( s.stands )
+	{
+		s.road->travelled = s.road->foregroundTravelled = 0.0;		// it stands where the way begins
+		s.sunTurned = ROUND_SUN - atan2f( opened.look.sunFrom[1], opened.look.sunFrom[0] );
+	}
+	if( s.stands || stoodBefore )
+		leaveLand( s );
 	s.focus = 0.5f * ( lo.Y + hi.Y ) - s.camera.eye[1];
 	s.sharp = 0.5f * ( hi.Y - lo.Y );
 	addToStage( s, s.unit );
@@ -3727,6 +3894,14 @@ Bool W3DDisplay::openUnitStage( const AsciiString &templateName, UnsignedInt64 s
 	// the sun's map: the unit, the long shadow it throws to the lower left, and the foreground on its way past
 	s.set.scene->shadowLo = lo - Vector3( 80.0f, 80.0f, 10.0f );
 	s.set.scene->shadowHi = hi + Vector3( 60.0f, 110.0f, 30.0f );
+	if( s.stands )
+	{
+		// round a building the sun goes all the way
+		const float reach = WWMath::Max( 110.0f, 3.5f * hi.Z );		// the long shadow at dawn
+		const Vector3 shadow( reach, reach, 10.0f );
+		s.set.scene->shadowLo = lo - shadow;
+		s.set.scene->shadowHi = hi + shadow;
+	}
 	if( s.flies )
 	{
 		// all it shades up there is itself, as far as it sways
@@ -3743,15 +3918,21 @@ Bool W3DDisplay::openUnitStage( const AsciiString &templateName, UnsignedInt64 s
 	return TRUE;
 }
 
-// W3DDisplay::getSkinUnit =====================================================
+// W3DDisplay::getSkinUnits ====================================================
 //=============================================================================
-AsciiString W3DDisplay::getSkinUnit( const AsciiString &templateName )
+void W3DDisplay::getSkinUnits( const AsciiString &templateName, std::vector<AsciiString> &units )
 {
-	AsciiString unit, unitLabel, label;
-	for( Int slot = 0; slot < TANK_SKIN_SLOTS; ++slot )
-		if( TankSkin_describe( skinWorn( templateName, EVERY_SKIN, (TankSkinSlot)slot ), unit, unitLabel, label ) )
-			break;
-	return unit;
+	TankSkin_unitsOnPageOf( templateName, defaultModels( templateName ), units );
+}
+
+// W3DDisplay::isDrawnAlike ====================================================
+//=============================================================================
+Bool W3DDisplay::isDrawnAlike( const AsciiString &one, const AsciiString &other )
+{
+	const std::vector<AsciiString> models = defaultModels( one ), otherModels = defaultModels( other );
+	return conditionsAsBuilt( one ) == conditionsAsBuilt( other )
+		&& std::equal( models.begin(), models.end(), otherModels.begin(), otherModels.end(),
+			[]( const AsciiString &a, const AsciiString &b ) { return a.compareNoCase( b ) == 0; } );
 }
 
 // W3DDisplay::closeUnitStage ==================================================
@@ -3798,6 +3979,13 @@ void W3DDisplay::drawUnitStage( void )
 	{
 		moment.look.hazeFar = WWMath::Min( moment.look.hazeFar, STAGE_CREST * STAGE_GONE );		// from up there the land is seen to its edge
 		moment.look.ridgeHeight = 0.0f;		// and the ridge is a line ruled across the horizon
+	}
+	if( s.stands )
+	{
+		s.round = fmodf( s.round + (float)step * 2.0f * WWMATH_PI / ROUND_SECONDS, 2.0f * WWMATH_PI );
+		turnSun( moment.look, s.sunTurned + s.round );
+		moment.look.hazeNear *= landFarther( s );
+		moment.look.hazeFar *= landFarther( s );
 	}
 	s.climb( flight.climbs );
 	if( s.shownAt != 0 )

@@ -467,6 +467,7 @@ public:
 	Bool leftButtonOrders() const { return !alternateMouse(); }
 	Bool rightButtonOrders() const { return !leftButtonOrders(); }
 	Int m_playerColorScheme;			///< PlayerColorSchemeType: whose colour the client draws (client only)
+	Int m_shownSkins;							///< "ShownSkins": whose skins the client draws (TankSkin.h, client only)
 	Int m_textLanguage;						///< TextLanguageType: the translation GameText lays over the CSF, read once at startup (client only)
 	Bool m_showOrderLines;				///< draw a line from each selected unit to where it is going, and its queue (client only)
 	Bool m_builderLines;					///< "BuilderLines": the dashes from each dozer and worker to the building it goes to put up (client only)
@@ -685,6 +686,8 @@ public:
 	AsciiString m_onlineHost;					///< -online <host:port>: the online service to log in to (empty = none; GameNetwork/Online)
 	UnsignedShort m_onlinePort;				///< the port of it, 0 when -online named none
 	AsciiString m_onlineCAFile;				///< -onlineca <file>: PEM CA the service's certificate is checked against (empty = the Let's Encrypt roots)
+	AsciiString m_mapSite;						///< -mapsite <address>: the site's signed list of maps, https (empty = none; MapDownloads.h)
+	AsciiString m_mapSiteKey;					///< -mapkey <base64>: the ed25519 key that list is signed with
 	AsciiString m_onlineUser;					///< -onlineuser <email>: log in with this account instead of the login screen's fields
 	AsciiString m_onlinePass;					///< -onlinepass <password>: its password (a test switch: it shows in the process list)
 	AsciiString m_onlineHostGame;			///< -onlinehost <name>: host a custom game of this name once in the lobby

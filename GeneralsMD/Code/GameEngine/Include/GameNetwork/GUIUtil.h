@@ -150,7 +150,7 @@ enum RoomRule
 {
 	ROOM_RULE_CASH, ROOM_RULE_INCOME, ROOM_RULE_PILE, ROOM_RULE_TECH, ROOM_RULE_REGROW, ROOM_RULE_LATE_INCOME, ROOM_RULE_DAY_NIGHT,
 	ROOM_RULE_SPEED, ROOM_RULE_SUPERWEAPONS, ROOM_RULE_PEACE, ROOM_RULE_UNITS, ROOM_RULE_TUNNELING, ROOM_RULE_REPEAT, ROOM_RULE_PRO,
-	ROOM_RULE_ORIGINAL_ARMIES, ROOM_RULE_STATS,
+	ROOM_RULE_CHEATS, ROOM_RULE_ORIGINAL_ARMIES, ROOM_RULE_STATS,
 	ROOM_RULE_EXTREME_AI, ROOM_RULE_SURRENDER, ROOM_RULE_FEARLESS,
 	ROOM_RULE_TEAM_SIZE, ROOM_RULE_MIXED, ROOM_RULE_AOD_LEVEL, ROOM_RULE_POINTS, ROOM_RULE_MINUTES,
 	ROOM_RULES
@@ -524,7 +524,7 @@ std::vector<LobbyPreset> RoomShapes( Int seats );
 /// the seats to play in, and the players in them: whoever watches counts in neither, nor does a seat kept for him
 Int RoomSeatCount( const GameInfo *game );
 Int RoomHumanCount( const GameInfo *game );
-/// the room at that many seats, or at its players where they are more; nobody in it moves or changes.  A new seat takes
+/// the room at that many seats, MAX_MATCH_PLAYERS at most, or at its players where they are more; nobody in it moves or changes.  A new seat takes
 /// the pick (SlotApplyPick, or LOBBY_PRESET_MIXED) in the smallest team, in none where there are no teams.  What closes
 /// is an empty seat before a computer's, from the largest team
 void RoomSetSeats( GameInfo *game, Int count, Int filling );
@@ -676,6 +676,7 @@ private:
 	Bool m_autoTunneling;
 	Bool m_unitRepeat;
 	Bool m_lateIncomeCap;
+	Bool m_cheats;
 	Bool m_captain;
 	Bool m_smallMap;
 	Bool m_directStrikeMixed;

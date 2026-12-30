@@ -35,6 +35,7 @@
 #include "GameLogic/Module/SupplyCenterDockUpdate.h"
 #include "GameLogic/Module/SupplyTruckAIUpdate.h"
 #include "GameClient/Color.h"
+#include "GameClient/FXList.h"
 #include "GameClient/InGameUI.h"
 #include "GameClient/GameText.h"
 #include "GameClient/Drawable.h"
@@ -152,6 +153,7 @@ Bool SupplyCenterDockUpdate::action( Object* docker, Object *drone )
 		pos.y = dockerPos->y;
 		pos.z = TheTerrainLogic->getGroundHeight(pos.x, pos.y);//dockerPos->z + docker->getGeometryInfo().getHeight();
 		TheInGameUI->addMoneyText( (Int)value, &pos, ownerPlayer );
+		FXList::doMoment( SkinMoment::EARNED, getObject() );
 	}
 
 		

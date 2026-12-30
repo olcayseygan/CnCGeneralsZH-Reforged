@@ -189,7 +189,15 @@ bool Direct3D11_Holds_Terrain_Heights();
 // The Ground Relief option (TERRAIN_RELIEF_SAMPLING in ffshader.h): between an on and an off, the
 // draws that add the sun also take the atlas's relief, an RGBA8 image of the atlas's size
 // (TerrainRelief.h).  Holds is false until a map went up, and again after the device was made anew.
-void Direct3D11_Set_Terrain_Relief(bool on);
+// `road` says the draw's texture is a road's own and no atlas.
+void Direct3D11_Set_Terrain_Relief(bool on, bool road = false);
+// The drawn grounds from close up (terrainclose.h): the two sheets' DXT5 bytes, dropped with the device;
+// the calm atlas, RGBA8, sent with each relief (NULL drops it); and which ground the next road takes.
+bool Direct3D11_Set_Terrain_Close_Sheets(const unsigned char * colour, const unsigned char * surface,
+	unsigned side, unsigned levels, unsigned grounds);
+bool Direct3D11_Holds_Terrain_Close_Sheets();
+bool Direct3D11_Set_Terrain_Calm_Map(const unsigned char * rgba, unsigned width, unsigned height);
+void Direct3D11_Set_Terrain_Road_Ground(unsigned ground);
 bool Direct3D11_Set_Terrain_Relief_Map(const unsigned char * rgba, unsigned width, unsigned height);
 bool Direct3D11_Holds_Terrain_Relief();
 // The cliffs' ledges the same draws take beside the relief (TerrainLedges in TerrainRelief.h): four
@@ -206,6 +214,13 @@ bool Direct3D11_Set_Terrain_Snow_Maps(const unsigned char * drifts, unsigned dri
 void Direct3D11_Update_Terrain_Tracks(const unsigned char * texels, unsigned pitch, unsigned x, unsigned y,
 	unsigned width, unsigned height);
 bool Direct3D11_Holds_Terrain_Snow();
+// The grass under treads: two bytes a texel over the whole height map, the way the blades lie
+// (TerrainSnow::LEAN_CHANNELS), which the grass program bends them by.  Update and Holds are the snow
+// tracks' alike; no texels gives the map back.
+bool Direct3D11_Set_Trodden_Grass_Map(const unsigned char * texels, unsigned width, unsigned height);
+void Direct3D11_Update_Trodden_Grass(const unsigned char * texels, unsigned pitch, unsigned x, unsigned y,
+	unsigned width, unsigned height);
+bool Direct3D11_Holds_Trodden_Grass();
 
 // The draws that follow are sorted particle billboards, which fade where they meet the scene's
 // depth.  The sorting pool sets it around the billboards' runs.

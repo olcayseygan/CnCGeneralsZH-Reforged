@@ -247,7 +247,7 @@ UpdateSleepTime NeutronMissileSlowDeathBehavior::update( void )
 		// record the frame
 		m_activationFrame = currFrame;
 
-		FXList::doFXPos( modData->m_fxList, &pos );
+		FXList::doFXPosFor( modData->m_fxList, getObject(), &pos );
 	}  // end if
 
 	// see if it's time for any explosions
@@ -426,6 +426,7 @@ void NeutronMissileSlowDeathBehavior::doBlast( const BlastInfo *blastInfo, Real 
 				{
 
 					TheGameClient->addScorch( missilePos, modData->m_scorchSize, SCORCH_1 );
+					TheGameClient->addCrater( missilePos, modData->m_scorchSize );
 					m_scorchPlaced = TRUE;
 
 				}  // end if

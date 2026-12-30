@@ -58,6 +58,7 @@
 //#include "Common/GameFileSystem.h"
 #include "Common/FileSystem.h" // for LOAD_TEST_ASSETS
 #include "GameClient/TerrainRoads.h"
+#include "W3DDevice/GameClient/TerrainClose.h"
 #include "W3DDevice/GameClient/TerrainTex.h"
 #include "W3DDevice/GameClient/HeightMap.h"
 #include "W3DDevice/GameClient/W3DAssetManager.h"
@@ -66,6 +67,7 @@
 #include "W3DDevice/GameClient/W3DShaderManager.h"
 #include "WW3D2/camera.h"
 #include "WW3D2/dx8wrapper.h"
+#include "WW3D2/dx11runtime.h"
 #include "WW3D2/dx8renderer.h"
 #include "WW3D2/mesh.h"
 #include "WW3D2/meshmdl.h"
@@ -140,6 +142,7 @@ static Bool s_dynamic = false;
 //=============================================================================
 RoadType::RoadType(void):
 m_roadTexture(NULL),
+m_closeGround(TerrainClose::CLOSE_ASPHALT),
 m_vertexRoad(NULL),
 m_indexRoad(NULL),
 m_stackingOrder(0),
@@ -167,6 +170,7 @@ RoadType::~RoadType(void)
 void RoadType::applyTexture(void)
 {
  	W3DShaderManager::setTexture(0,m_roadTexture);
+	Direct3D11_Set_Terrain_Road_Ground((unsigned)m_closeGround);
 	DX8Wrapper::Set_Index_Buffer(m_indexRoad,0);
 	DX8Wrapper::Set_Vertex_Buffer(m_vertexRoad);
 }
@@ -183,6 +187,7 @@ void RoadType::loadTexture(AsciiString path, Int ID)
 	WW3DAssetManager *pMgr = W3DAssetManager::Get_Instance();
 
 	m_roadTexture = pMgr->Get_Texture(path.str(), MIP_LEVELS_3);
+	m_closeGround = TerrainClose::roadGroundOf(path.str());
 	//Hack to disable texture reduction
 	//m_roadTexture = pMgr->Get_Texture(path.str(), MIP_LEVELS_3, WW3D_FORMAT_UNKNOWN,true,TextureBaseClass::TEX_REGULAR, false);
 

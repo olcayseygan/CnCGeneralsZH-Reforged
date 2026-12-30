@@ -809,10 +809,33 @@ bool Direct3D11_Holds_Terrain_Heights()
 	return Active && Backend.Holds_Terrain_Heights();
 }
 
-void Direct3D11_Set_Terrain_Relief(bool on)
+void Direct3D11_Set_Terrain_Relief(bool on, bool road)
 {
 	if (Active) {
-		Backend.Set_Terrain_Relief(on);
+		Backend.Set_Terrain_Relief(on, road);
+	}
+}
+
+bool Direct3D11_Set_Terrain_Close_Sheets(const unsigned char * colour, const unsigned char * surface,
+	unsigned side, unsigned levels, unsigned grounds)
+{
+	return Active && Backend.Set_Terrain_Close_Sheets(colour, surface, side, levels, grounds);
+}
+
+bool Direct3D11_Holds_Terrain_Close_Sheets()
+{
+	return Active && Backend.Holds_Terrain_Close_Sheets();
+}
+
+bool Direct3D11_Set_Terrain_Calm_Map(const unsigned char * rgba, unsigned width, unsigned height)
+{
+	return Active && Backend.Set_Terrain_Calm_Map(rgba, width, height);
+}
+
+void Direct3D11_Set_Terrain_Road_Ground(unsigned ground)
+{
+	if (Active) {
+		Backend.Set_Terrain_Road_Ground(ground);
 	}
 }
 
@@ -856,6 +879,24 @@ void Direct3D11_Update_Terrain_Tracks(const unsigned char * texels, unsigned pit
 bool Direct3D11_Holds_Terrain_Snow()
 {
 	return Active && Backend.Holds_Terrain_Snow();
+}
+
+bool Direct3D11_Set_Trodden_Grass_Map(const unsigned char * texels, unsigned width, unsigned height)
+{
+	return Active && Backend.Set_Trodden_Grass_Map(texels, width, height);
+}
+
+void Direct3D11_Update_Trodden_Grass(const unsigned char * texels, unsigned pitch, unsigned x, unsigned y,
+	unsigned width, unsigned height)
+{
+	if (Active) {
+		Backend.Update_Trodden_Grass(texels, pitch, x, y, width, height);
+	}
+}
+
+bool Direct3D11_Holds_Trodden_Grass()
+{
+	return Active && Backend.Holds_Trodden_Grass();
 }
 
 void Direct3D11_Set_Soft_Particles(bool soft)

@@ -139,9 +139,18 @@ public:
 	// The Ground Relief option (TERRAIN_RELIEF_SAMPLING): the draws between an on and an off that add
 	// the sun also take the atlas's relief, an RGBA8 texture of the atlas's size given here with its
 	// three mip levels made on the GPU, as the atlas has three.
-	void Set_Terrain_Relief(bool on);
+	// A road's draw, whose texture is no atlas, takes the drawn ground's grain alone.
+	void Set_Terrain_Relief(bool on, bool road);
 	bool Set_Terrain_Relief_Map(const unsigned char * rgba, unsigned width, unsigned height);
 	bool Holds_Terrain_Relief() const { return TerrainReliefView != NULL; }
+	// The drawn grounds the same draws take from close up (terrainclose.h): the two sheets' DXT5 levels,
+	// `grounds` squares of `side` texels a level, once a device; and the calm atlas beside the relief,
+	// RGBA8, once an atlas.  A road says which ground it takes.
+	bool Set_Terrain_Close_Sheets(const unsigned char * colour, const unsigned char * surface,
+		unsigned side, unsigned levels, unsigned grounds);
+	bool Holds_Terrain_Close_Sheets() const { return TerrainCloseViews[1] != NULL; }
+	bool Set_Terrain_Calm_Map(const unsigned char * rgba, unsigned width, unsigned height);
+	void Set_Terrain_Road_Ground(unsigned ground);
 	// And the cliffs' ledges beside it at t11, four 32 bit words a height sample (TerrainLedges in
 	// TerrainRelief.h), read with Load.  Made again whole each time.
 	bool Set_Terrain_Ledges_Map(const unsigned int * texels, unsigned width, unsigned height);
@@ -155,6 +164,12 @@ public:
 	void Update_Terrain_Tracks(const unsigned char * texels, unsigned pitch, unsigned x, unsigned y,
 		unsigned width, unsigned height);
 	bool Holds_Terrain_Snow() const { return TerrainTracksView != NULL; }
+	// The grass under treads: two bytes a texel, the way it lies (TerrainSnow::LEAN_CHANNELS), read by the
+	// grass program's vertices at TRODDEN_GRASS_SLOT.  No texels releases it.
+	bool Set_Trodden_Grass_Map(const unsigned char * texels, unsigned width, unsigned height);
+	void Update_Trodden_Grass(const unsigned char * texels, unsigned pitch, unsigned x, unsigned y,
+		unsigned width, unsigned height);
+	bool Holds_Trodden_Grass() const { return TroddenGrassView != NULL; }
 	// The heights for a post pass that wants the ground (the sun shafts tell casters from terrain by it),
 	// and how a world point finds its texel: cells a world unit, the border in cells, world units a byte.
 	ID3D11ShaderResourceView * Terrain_Heights_View() const { return TerrainHeightsView; }
@@ -422,7 +437,7 @@ public:
 	// four numbers: wall clock seconds, strength, a per-object seed and the object's opacity.  The
 	// mesh renderer sets it around one object's draws and puts DRAW_EFFECT_NONE back after them.
 	// A draw it does not suit takes none (Draw_Effect).
-	void Set_Draw_Effect(unsigned effect, const float parameters[4]);
+	void Set_Draw_Effect(unsigned tag, const float parameters[4]);
 
 	// The look Set_Draw_Effect last asked for and its numbers (zeros with none), for the sorting
 	// pool: a sorted mesh is drawn after its object's draws have put the look back to none.
@@ -909,7 +924,14 @@ private:
 	unsigned RayCutTextureCount;
 	unsigned RayCutCopies;			///< the last caster pass's second draws of cut casters
 	unsigned RayCutTexturesLeftOut;	///< and of those refused a slice
-	float RayCaptureStamp[4];		///< what RayCaptureConstants holds
+	struct RayCaptureBlock
+	{
+		float Stamp[4];		///< the pass's stamp, then a cut draw's slice and alpha reference
+		float KeepLow[4];	///< the 3D grid's box, outside which a cut caster's triangle takes no slot
+		float KeepHigh[4];
+	};
+	RayCaptureBlock RayCaptureHeld;	///< what RayCaptureConstants holds
+	void Ray_Grid_Box(const float sun_from_world[16], float low[3], float high[3]) const;
 	ID3D11Buffer * RayCutCoordinates;
 	ID3D11ShaderResourceView * RayCutCoordinatesView;
 	ID3D11Texture2D * RayCutAlpha;
@@ -1042,11 +1064,15 @@ private:
 	unsigned SelfLitKindBound;
 	float SelfLitGain;
 	bool Self_Lit() const;
+	bool Takes_Unit_Paint() const;
 	bool Unit_Contrast() const;
+	unsigned Paint() const;
+	bool Paint_Space() const;
 	// Set_Hemi_Ambient.
 	bool HemiAmbient;
 	// Set_Draw_Effect's look and numbers, and the look the current draw takes after the checks.
 	unsigned DrawEffect;
+	unsigned DrawPaint;			// the tag's DRAW_PAINT_* bits
 	float DrawEffectNumbers[4];
 	bool DrawEffectHeldBack;	// only inside Resolve_Without_Effect
 	unsigned Draw_Effect() const;
@@ -1148,6 +1174,14 @@ private:
 	// Set_Terrain_Relief and Set_Terrain_Relief_Map's texture; a draw takes the relief only while it
 	// adds the sun as well.
 	bool TerrainReliefOn;
+	bool TerrainReliefRoad;
+	ID3D11Texture2D * TerrainCalmTexture;
+	ID3D11ShaderResourceView * TerrainCalmView;
+	ID3D11Texture2D * TerrainCloseTextures[2];
+	ID3D11ShaderResourceView * TerrainCloseViews[2];
+	ID3D11SamplerState * TerrainCloseSampler;
+	void Release_Terrain_Calm();
+	void Release_Terrain_Close();
 	ID3D11Texture2D * TerrainReliefTexture;
 	ID3D11ShaderResourceView * TerrainReliefView;
 	ID3D11Texture2D * TerrainLedgesTexture;
@@ -1164,6 +1198,10 @@ private:
 	ID3D11ShaderResourceView * TerrainTracksView;
 	bool Terrain_Snow() const;
 	void Release_Terrain_Snow();
+	ID3D11Texture2D * TroddenGrassTexture;
+	ID3D11ShaderResourceView * TroddenGrassView;
+	ID3D11SamplerState * TroddenGrassSampler;
+	void Release_Trodden_Grass();
 	// Set_Soft_Particles, and which fade the current draw takes (a SOFT_PARTICLE_* value).
 	bool SoftParticles;
 	bool SoftParticlesAllowed;
@@ -1504,9 +1542,15 @@ private:
 		// The atlas's relief at t10 and the cliffs' ledges at t11, for the Ground Relief option.
 		ID3D11ShaderResourceView * TerrainRelief;
 		ID3D11ShaderResourceView * TerrainLedges;
+		// The calm atlas at t9, the drawn grounds at t14 and t15 and their sampler at s7, with the relief.
+		ID3D11ShaderResourceView * TerrainCalm;
+		ID3D11ShaderResourceView * TerrainClose[2];
+		ID3D11SamplerState * TerrainCloseSampler;
 		// The lying snow at t12 and the tracks through it at t13, for the Snow Cover option.
 		ID3D11ShaderResourceView * TerrainDrifts;
 		ID3D11ShaderResourceView * TerrainTracks;
+		// The trodden grass in the vertex stage, with its sampler.
+		ID3D11ShaderResourceView * TroddenGrass;
 		ID3D11InputLayout * Layout;
 		ID3D11Buffer * VertexBuffer;
 		UINT VertexStride;

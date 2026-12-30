@@ -36,6 +36,7 @@
 #include "GameClient/GadgetListBox.h"
 #include "GameNetwork/LANGameInfo.h"
 #include "GameNetwork/LANAPICallbacks.h"
+#include "GameNetwork/RoomPicks.h"
 #include "GameNetwork/GUIUtil.h"
 #include "GameNetwork/GameSpy/LobbyUtils.h"
 #include "GameClient/UIStyle.h"
@@ -299,6 +300,7 @@ Bool ParseGameOptionsString(LANGameInfo *game, AsciiString options)
 			if ( (oldMapCRC ^ newMapCRC)/*(hasMap ^ hadMap)*/ || (!wasInGame && isInGame) )
 			{
 				// it changed.  send it
+				RoomFetchMap(game);
 				TheLAN->RequestHasMap();
 				lanUpdateSlotList();
 				updateGameOptions();

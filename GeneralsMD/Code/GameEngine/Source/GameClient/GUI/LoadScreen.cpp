@@ -404,7 +404,7 @@ struct BoardCard
 	Bool zebra;
 	AsciiString vehicle;			///< his general's signature vehicle, for a player without a unit of his own
 	AsciiString unit;					///< his own unit on the showcase, empty without one
-	UnsignedInt64 skins;			///< the SkinLoadout it wears there
+	SkinLoadout skins;				///< what it wears there
 };
 
 /// a name plate under a unit's feet on the showcase, on the 1080 board from its feet
@@ -917,6 +917,17 @@ GameWindow *LoadScreenBoard::create( GameInfo *game, const char *modeLabel, Bool
 		teams[ teamOf[ a ] ].members.push_back( a );
 		m_cards[ a ].team = teamOf[ a ];
 	}
+
+	// the armies stand here in the skins the match will show: a replay is seen from its recorder's seat
+	const auto viewer = std::find_if( m_cards.begin(), m_cards.end(), [ game ]( const BoardCard &card ) { return card.slot == game->getLocalSlotNum(); } );
+	for( BoardCard &card : m_cards )
+	{
+		const Bool isTeammate = viewer == m_cards.end() || isAgainstTheGame || card.team == viewer->team;
+		const SkinWearer wearer = viewer != m_cards.end() && card.slot == viewer->slot ? SKIN_WEARER_SELF : isTeammate ? SKIN_WEARER_TEAMMATE : SKIN_WEARER_OTHER;
+		if( !TankSkin_isShown( wearer ) )
+			card.skins = 0;
+	}
+
 	Bool freeForAll = FALSE;
 	const std::string format = teams.empty() ? std::string() : ScoreScreen_format( teams, &freeForAll );
 	const Bool versus = teams.size() == 2;
@@ -985,6 +996,8 @@ GameWindow *LoadScreenBoard::create( GameInfo *game, const char *modeLabel, Bool
 	addFact( m_facts, TheGameText->fetch( "GUI:GameSpeed" ), boardSpeed() );
 	if( IsAodMap( game->getMap() ) )
 		addFact( m_facts, TheGameText->fetch( "GUI:AodLevelLabel" ), TheGameText->fetch( AodLevelNameKey( game->getAodLevel() ) ) );
+	if( game->getCheats() )
+		addFact( m_facts, TheGameText->fetch( "GUI:CheatPanelTitle" ), TheGameText->fetch( "GUI:LoadRuleOn" ) );
 	if( directStrike )
 	{
 		addFact( m_facts, TheGameText->fetch( "GUI:LoadWaveEvery" ), boardClock( boardDirectStrikeSeconds( DIRECTSTRIKE_TICK_FRAMES ) ) );

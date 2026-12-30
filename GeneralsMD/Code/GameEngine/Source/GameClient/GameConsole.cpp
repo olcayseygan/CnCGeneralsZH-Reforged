@@ -134,13 +134,16 @@ static Bool isInMatch( void )
 }
 
 //-------------------------------------------------------------------------------------------------
-/** Cheats exist only in a campaign or skirmish match being played; anywhere else the console does
-	* not mention them at all.  A Play vs AI match is rated online, so it has none either. */
+/** Cheats exist only in a campaign or skirmish match being played, and in a network match whose room
+	* had the Cheats box on, for a player still in it; anywhere else the console does not mention them at
+	* all.  A Play vs AI match is rated online, so it has none either. */
 //-------------------------------------------------------------------------------------------------
 static Bool areCheatsAvailable( void )
 {
-	return isInMatch() && !TheGameLogic->isInMultiplayerGame() && !OnlineIsAIMatchLive()
-		&& TheRecorder->getMode() != RECORDERMODETYPE_PLAYBACK;
+	if( !isInMatch() || OnlineIsAIMatchLive() || TheRecorder->getMode() == RECORDERMODETYPE_PLAYBACK )
+		return FALSE;
+	return !TheGameLogic->isInMultiplayerGame()
+		|| ( TheGameLogic->areCheatsAllowed() && ThePlayerList->getLocalPlayer()->isPlayerActive() );
 }
 
 /// what 'help' prints, a command's continuation lines carrying its flag
@@ -762,7 +765,7 @@ void GameConsole::runCommand( AsciiString commandLine )
 				printLine( AsciiString( CONSOLE_HELP[ i ].text ) );
 		if( areCheatsAvailable() )
 		{
-			printLine( AsciiString( "cheats        single-player cheats" ) );
+			printLine( AsciiString( "cheats        the cheats this match allows" ) );
 			printLine( AsciiString( "trainer       the cheats on a panel, one click each" ) );
 		}
 		return;

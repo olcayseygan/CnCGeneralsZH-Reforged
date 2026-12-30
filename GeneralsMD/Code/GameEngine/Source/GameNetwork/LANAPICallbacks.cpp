@@ -46,6 +46,7 @@
 #include "GameClient/GameText.h"
 #include "GameNetwork/GUIUtil.h"
 #include "GameClient/LanguageFilter.h"
+#include "GameClient/MapDownloads.h"
 #include "GameClient/MapUtil.h"
 #include "GameClient/MessageBox.h"
 #include "GameClient/OnlineChat.h"
@@ -179,7 +180,7 @@ void LANAPI::OnHasMap( UnsignedInt playerIP, Bool status )
 				mapDisplayName.format(u"%hs", m_currentGame->getMap().str());
 				willTransfer = WouldMapTransfer(m_currentGame->getMap());
 			}
-			if (!status)
+			if (!status && MapDownloadOf(m_currentGame->getMap()) == NULL)		// one the site has he gets there
 			{
 				UnicodeString text;
 				// a generated map is built on every seat from its name and never sent
@@ -316,6 +317,7 @@ Bool LANAPI::StartAutomatedGame( AsciiString mapName, Int seed, const UnsignedIn
 	game->setAutoTunneling( findEarlyCommandLineOption( L"-noautotunnel" ) == NULL );	// AT=0 the same
 	game->setUnitRepeat( findEarlyCommandLineOption( L"-nounitrepeat" ) == NULL );	// UR=0 the same
 	game->setLateIncomeCap( findEarlyCommandLineOption( L"-lateincomecap" ) != NULL );	// LI=1 the same
+	game->setCheats( findEarlyCommandLineOption( L"-cheats" ) != NULL );	// CH=1 the same
 	Int speed = theAutomatedGameSpeed;
 	if (speed <= 0)
 		speed = findEarlyCommandLineOption( L"-gamespeed" ) != NULL ? TheGlobalData->m_autoSkirmishGameSpeedPercent : RETAIL_GAME_SPEED_PERCENT;

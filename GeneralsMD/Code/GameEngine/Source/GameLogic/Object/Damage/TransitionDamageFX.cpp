@@ -366,7 +366,7 @@ void TransitionDamageFX::onBodyDamageStateChange( const DamageInfo* damageInfo,
 					// how many draws the bone pick takes depends on the model art this install loaded.
 					pos = getLocalEffectPos( &modData->m_fxList[ newState ][ i ].locInfo, draw, TRUE );
 					getObject()->convertBonePosToWorldPos( &pos, NULL, &pos, NULL );
-					FXList::doFXPos( modData->m_fxList[ newState ][ i ].fx, &pos );
+					FXList::doFXPosFor( modData->m_fxList[ newState ][ i ].fx, getObject(), &pos );
 
 				}  // end if
 
@@ -399,7 +399,7 @@ void TransitionDamageFX::onBodyDamageStateChange( const DamageInfo* damageInfo,
 				{
 
 					// create a new particle system based on the template provided
-					ParticleSystem* pSystem = TheParticleSystemManager->createParticleSystem( pSystemT );
+					ParticleSystem* pSystem = TheParticleSystemManager->createParticleSystemOf( pSystemT, getObject() );
 					if( pSystem )
 					{
 			

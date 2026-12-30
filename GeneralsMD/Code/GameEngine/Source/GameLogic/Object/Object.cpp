@@ -60,6 +60,7 @@
 #include "GameClient/ControlBar.h"
 #include "GameClient/Drawable.h"
 #include "GameClient/Eva.h"
+#include "GameClient/FXList.h"
 #include "GameClient/GameClient.h"
 #include "GameClient/InGameUI.h"
 #include "GameClient/MatchMessages.h"
@@ -2538,6 +2539,8 @@ void Object::setDisabledUntil( DisabledType type, UnsignedInt frame )
 				sound = TheAudio->getMiscAudio()->m_buildingDisabled;
 				sound.setPosition( getPosition() );
 				TheAudio->addAudioEvent( &sound );
+				if( type == DISABLED_UNDERPOWERED )
+					FXList::doMoment( SkinMoment::POWER_LOST, this );
 			}
 			else if( isKindOf( KINDOF_VEHICLE ) )
 			{
@@ -3912,6 +3915,7 @@ void Object::onVeterancyLevelChanged( VeterancyLevel oldLevel, VeterancyLevel ne
 		AudioEventRTS soundToPlay = TheAudio->getMiscAudio()->m_unitPromoted;	
 		soundToPlay.setObjectID( getID() );
 		TheAudio->addAudioEvent( &soundToPlay );
+		FXList::doMoment( SkinMoment::PROMOTED, this );
 	}
 
 }
@@ -5475,8 +5479,11 @@ void Object::onCapture( Player *oldOwner, Player *newOwner )
 	const Bool isGarrisonMovingIn = m_contain && m_contain->isGarrisonable() && m_contain->getContainCount() > 0;
 	if( isKindOf( KINDOF_STRUCTURE ) && oldOwner != newOwner && newOwner->isPlayableSide() && !isGarrisonMovingIn
 			&& oldOwner->getRelationship( newOwner->getDefaultTeam() ) != ALLIES )
+	{
 		MatchMessages_note( NOTE_CAPTURED, newOwner, MatchMessages_picture( getTemplate() ), 0,
 			oldOwner->isPlayableSide() ? oldOwner : NULL, getPosition() );
+		FXList::doMoment( SkinMoment::CAPTURED, this );
+	}
 
 	// rip through the behavior modules and call the onCapture for any modules that care
 	for( BehaviorModule **module = m_behaviors; *module; ++module )
@@ -5523,6 +5530,18 @@ void Object::onDie( DamageInfo *damageInfo )
 	Bool selfInflicted = (damageInfo->in.m_sourceID == getID());
 
 	FogOrder_structureGone( this );
+
+	// for the wreck's look alone: the drawing reads it, logic never does.  Here and not in the slow death,
+	// which a crushed machine has none of.  A hulk dies too, of its own lifetime, and keeps the blow its
+	// machine took
+	if( getDrawable() && !isKindOf( KINDOF_HULK ) )
+	{
+		Drawable::KillingBlow blow;
+		blow.machine = getID();
+		blow.share = damageInfo->out.m_actualDamageDealt / max( m_body->getMaxHealth(), 1.0f );
+		blow.frame = TheGameLogic->getFrame();
+		getDrawable()->setKillingBlow( blow );
+	}
 
 	//
 	// FIRST, call our die modules - unless nothing has been built here yet, in which case they are
@@ -5965,8 +5984,9 @@ void Object::look()
 			Real shroudClearingRange = getShroudClearingRange();
 			if( !isKindOf( KINDOF_STRUCTURE ) && !isKindOf( KINDOF_DOZER ) )
 				shroudClearingRange = Object_armedShroudClearingRange( shroudClearingRange, getLargestWeaponRange() );
-			// night clears the fog less far (DayNightCycle.h); a reveal ability (INERT) opens its whole circle
-			if( !isKindOf( KINDOF_INERT ) )
+			// night clears the fog less far (DayNightCycle.h); a reveal ability opens its whole circle
+			const Bool revealMarker = Object_isRevealMarker( getTemplate() );
+			if( !revealMarker )
 				shroudClearingRange *= DayNight_sightScaleFor( getID(), TheGameLogic->getFrame() );
 
 			if( shroudClearingRange > 0.0f )
@@ -6016,9 +6036,9 @@ void Object::look()
 				m_partitionLastLook->m_where = eye;
 				m_partitionLastLook->m_forWhom = lookingMask;
 
-				// the spy satellite, the radar van scan, the spy drone and the superweapon pings are INERT:
+				// the spy satellite, the radar van scan, the spy drone and the superweapon pings:
 				// a reveal ability opens its whole circle, behind hills and buildings too
-				if( isKindOf( KINDOF_INERT ) )
+				if( revealMarker )
 				{
 					m_partitionLastLook->m_howFar = shroudClearingRange;
 					ThePartitionManager->doShroudReveal( eye.x, eye.y, shroudClearingRange, lookingMask );
@@ -6228,6 +6248,17 @@ Real Object_armedShroudClearingRange( Real clearingRange, Real largestWeaponRang
 		return clearingRange;
 
 	return min( clearingRange, largestWeaponRange * SIGHT_PER_WEAPON_RANGE );
+}
+
+//-------------------------------------------------------------------------------------------------
+/** EA marks its reveal abilities INERT.  A mod marks its own as a thing that stands still, touches
+	* nothing and cannot be hit: Rise of the Reds' Satellite Uplink, with a sight of 99999. */
+//-------------------------------------------------------------------------------------------------
+Bool Object_isRevealMarker( const ThingTemplate *tmpl )
+{
+	return tmpl->isKindOf( KINDOF_INERT )
+		|| ( tmpl->isKindOf( KINDOF_IMMOBILE ) && tmpl->isKindOf( KINDOF_NO_COLLIDE ) && tmpl->isKindOf( KINDOF_UNATTACKABLE )
+				&& !tmpl->isKindOf( KINDOF_STRUCTURE ) );
 }
 
 //-------------------------------------------------------------------------------------------------

@@ -1179,6 +1179,8 @@ static const RoomRuleRow theRoomRules[ ROOM_RULES ] =
 		[]( GameInfo *game, Int on ) { game->setUnitRepeat( on ); } },
 	{ "GUI:ProRules", TRUE, []( const GameInfo *game ) { return (Int)game->getProRules(); },
 		[]( GameInfo *game, Int on ) { game->setProRules( on ); } },
+	{ "GUI:CheatPanelTitle", TRUE, []( const GameInfo *game ) { return (Int)game->getCheats(); },
+		[]( GameInfo *game, Int on ) { game->setCheats( on ); } },
 	{ "GUI:LimitArmies", TRUE, []( const GameInfo *game ) { return (Int)game->oldFactionsOnly(); }, NULL },
 	{ "GUI:UseStats", TRUE, []( const GameInfo *game ) { return game->getUseStats(); }, NULL },
 	{ "GUI:ExtremeAI", TRUE, []( const GameInfo *game ) { return (Int)game->getExtremeAI(); },
@@ -1352,26 +1354,27 @@ std::vector<Int> RoomRuleChoices( const GameInfo *game, RoomRule rule )
 	return choices;
 }
 
+/// the cheats among them: a skirmish has the trainer without asking anybody
 static Bool isRuleForPeople( RoomRule rule )
 {
-	return rule == ROOM_RULE_PEACE || rule == ROOM_RULE_PRO || rule == ROOM_RULE_ORIGINAL_ARMIES || rule == ROOM_RULE_STATS;
+	return rule == ROOM_RULE_PEACE || rule == ROOM_RULE_PRO || rule == ROOM_RULE_CHEATS || rule == ROOM_RULE_ORIGINAL_ARMIES || rule == ROOM_RULE_STATS;
 }
 
 static std::vector<RoomRule> networkRulesOfMode( const GameInfo *game )
 {
 	if (IsDirectStrikeMap( game->getMap() ))
-		return { ROOM_RULE_SPEED, ROOM_RULE_TEAM_SIZE, ROOM_RULE_MIXED };
+		return { ROOM_RULE_SPEED, ROOM_RULE_TEAM_SIZE, ROOM_RULE_MIXED, ROOM_RULE_CHEATS };
 	if (IsAodMap( game->getMap() ))
-		return { ROOM_RULE_SPEED, ROOM_RULE_AOD_LEVEL, ROOM_RULE_STATS, ROOM_RULE_ORIGINAL_ARMIES };
+		return { ROOM_RULE_SPEED, ROOM_RULE_AOD_LEVEL, ROOM_RULE_CHEATS, ROOM_RULE_STATS, ROOM_RULE_ORIGINAL_ARMIES };
 	if (IsApocalypseMap( game->getMap() ))
-		return { ROOM_RULE_SPEED, ROOM_RULE_CASH, ROOM_RULE_SUPERWEAPONS, ROOM_RULE_INCOME, ROOM_RULE_STATS, ROOM_RULE_ORIGINAL_ARMIES };
+		return { ROOM_RULE_SPEED, ROOM_RULE_CASH, ROOM_RULE_SUPERWEAPONS, ROOM_RULE_INCOME, ROOM_RULE_CHEATS, ROOM_RULE_STATS, ROOM_RULE_ORIGINAL_ARMIES };
 	// a Deathmatch pins the rules the hill pins (FitDeathmatchRoom), so it shows the same ones
 	if (IsKothMap( game->getMap() ) || game->getDeathmatchTarget() > 0)
 		return { ROOM_RULE_SPEED, ROOM_RULE_CASH, ROOM_RULE_POINTS, ROOM_RULE_MINUTES, ROOM_RULE_SUPERWEAPONS, ROOM_RULE_INCOME,
-			ROOM_RULE_UNITS, ROOM_RULE_TUNNELING, ROOM_RULE_REPEAT, ROOM_RULE_EXTREME_AI };
+			ROOM_RULE_UNITS, ROOM_RULE_TUNNELING, ROOM_RULE_REPEAT, ROOM_RULE_CHEATS, ROOM_RULE_EXTREME_AI };
 	return { ROOM_RULE_CASH, ROOM_RULE_INCOME, ROOM_RULE_PILE, ROOM_RULE_TECH, ROOM_RULE_REGROW, ROOM_RULE_LATE_INCOME, ROOM_RULE_DAY_NIGHT, ROOM_RULE_SPEED,
 		ROOM_RULE_SUPERWEAPONS, ROOM_RULE_PEACE, ROOM_RULE_UNITS, ROOM_RULE_TUNNELING, ROOM_RULE_REPEAT, ROOM_RULE_PRO,
-		ROOM_RULE_ORIGINAL_ARMIES, ROOM_RULE_STATS,
+		ROOM_RULE_CHEATS, ROOM_RULE_ORIGINAL_ARMIES, ROOM_RULE_STATS,
 		ROOM_RULE_EXTREME_AI, ROOM_RULE_SURRENDER, ROOM_RULE_FEARLESS };
 }
 
@@ -1407,7 +1410,7 @@ static std::vector< std::pair<RoomRule, Int> > roomPresetValues( const GameInfo 
 	std::vector< std::pair<RoomRule, Int> > values = { { ROOM_RULE_SPEED, RETAIL_GAME_SPEED_PERCENT }, { ROOM_RULE_CASH, row.cash }, { ROOM_RULE_SUPERWEAPONS, row.superweapons },
 		{ ROOM_RULE_PEACE, row.peace }, { ROOM_RULE_PRO, row.pro }, { ROOM_RULE_DAY_NIGHT, row.dayNight }, { ROOM_RULE_PILE, 0 },
 		{ ROOM_RULE_TECH, 0 }, { ROOM_RULE_INCOME, INCOME_SHARING_OFF }, { ROOM_RULE_UNITS, UNIT_LIMIT_OFF }, { ROOM_RULE_REGROW, TRUE },
-		{ ROOM_RULE_LATE_INCOME, FALSE }, { ROOM_RULE_TUNNELING, TRUE }, { ROOM_RULE_REPEAT, TRUE },
+		{ ROOM_RULE_LATE_INCOME, FALSE }, { ROOM_RULE_CHEATS, FALSE }, { ROOM_RULE_TUNNELING, TRUE }, { ROOM_RULE_REPEAT, TRUE },
 		{ ROOM_RULE_EXTREME_AI, FALSE }, { ROOM_RULE_SURRENDER, TRUE }, { ROOM_RULE_FEARLESS, FALSE } };
 	if (isSkirmishRoom( game ))
 		values.erase( std::remove_if( values.begin(), values.end(),
@@ -6928,21 +6931,6 @@ static const LobbyPreset theLobbyPresets[] =
 	{ "GUI:SkirmishPreset8v8",         { 8, 8 },                    FALSE, PRESET_HARD,   PRESET_HARD },
 	{ "GUI:SkirmishPresetFFA16",       { 16 },                      TRUE,  LOBBY_PRESET_MIXED, LOBBY_PRESET_MIXED },
 	{ "GUI:SkirmishPreset4x4",         { 4, 4, 4, 4 },              FALSE, SLOT_MED_AI,   SLOT_MED_AI },
-
-	{ "GUI:SkirmishPreset23v1",        { 1, 23 },                   FALSE, PRESET_HARD,   PRESET_HARD },
-	{ "GUI:SkirmishPreset12v12",       { 12, 12 },                  FALSE, PRESET_HARD,   PRESET_HARD },
-	{ "GUI:SkirmishPresetFFA24",       { 24 },                      TRUE,  LOBBY_PRESET_MIXED, LOBBY_PRESET_MIXED },
-	{ "GUI:SkirmishPreset3x8",         { 8, 8, 8 },                 FALSE, SLOT_MED_AI,   SLOT_MED_AI },
-
-	{ "GUI:SkirmishPreset31v1",        { 1, 31 },                   FALSE, PRESET_HARD,   PRESET_HARD },
-	{ "GUI:SkirmishPreset16v16",       { 16, 16 },                  FALSE, PRESET_HARD,   PRESET_HARD },
-	{ "GUI:SkirmishPreset16v16Brutal", { 16, 16 },                  FALSE, PRESET_BRUTAL, PRESET_BRUTAL },
-	{ "GUI:SkirmishPresetFFA32",       { 32 },                      TRUE,  LOBBY_PRESET_MIXED, LOBBY_PRESET_MIXED },
-	{ "GUI:SkirmishPreset4Teams",      { 8, 8, 8, 8 },              FALSE, SLOT_MED_AI,   SLOT_MED_AI },
-	{ "GUI:SkirmishPreset8Teams",      { 4, 4, 4, 4, 4, 4, 4, 4 },  FALSE, LOBBY_PRESET_MIXED, LOBBY_PRESET_MIXED },
-	{ "GUI:SkirmishPresetLastStand",   { 2, 30 },                   FALSE, PRESET_HARD,   PRESET_HARD },
-	{ "GUI:SkirmishPreset4v28",        { 4, 28 },                   FALSE, SLOT_MED_AI,   SLOT_EASY_AI },
-	{ "GUI:SkirmishPreset3Way",        { 11, 11, 10 },              FALSE, SLOT_MED_AI,   SLOT_MED_AI },
 };
 
 Int LobbyPresetCount(void)
@@ -7107,6 +7095,7 @@ std::vector<LobbyPreset> RoomShapes(Int seats)
 void RoomSetSeats(GameInfo *game, Int count, Int filling)
 {
 	enum { ALONE = -1 };
+	const Int wanted = min(count, MAX_MATCH_PLAYERS);
 	std::map<Int, Int> sizes;		// of the teams, whoever is alone in none
 	for (Int seat = 0; seat < MAX_SLOTS; ++seat)
 	{
@@ -7116,7 +7105,7 @@ void RoomSetSeats(GameInfo *game, Int count, Int filling)
 	}
 	const auto isSmaller = []( const std::pair<const Int, Int> &a, const std::pair<const Int, Int> &b ) { return a.second < b.second; };
 	Int seats = RoomSeatCount(game);
-	for (Int seat = 0; seat < MAX_SLOTS && seats < count; ++seat)
+	for (Int seat = 0; seat < MAX_SLOTS && seats < wanted; ++seat)
 	{
 		const GameSlot *slot = game->getConstSlot(seat);
 		if (slot->getState() != SLOT_CLOSED && !(slot->isOpen() && slot->isWatching()))
@@ -7127,7 +7116,7 @@ void RoomSetSeats(GameInfo *game, Int count, Int filling)
 			++sizes[team];
 		++seats;
 	}
-	for (; seats > count; --seats)
+	for (; seats > wanted; --seats)
 	{
 		Int leaving = -1;
 		std::pair<Bool, Int> best;		// an empty seat before a computer's, then the largest team's, then the last
@@ -7765,6 +7754,7 @@ void LobbyChangeLog::diffAndUpdate( const GameInfo *game, std::vector<UnicodeStr
 	const Bool curAutoTunneling = game->getAutoTunneling();
 	const Bool curUnitRepeat = game->getUnitRepeat();
 	const Bool curLateIncomeCap = game->getLateIncomeCap();
+	const Bool curCheats = game->getCheats();
 	const Bool curCaptain = game->getCaptain();
 	const Bool curSmallMap = game->getSmallMap();
 	const Bool curDSMixed = game->getDirectStrikeMixed();
@@ -7875,6 +7865,11 @@ void LobbyChangeLog::diffAndUpdate( const GameInfo *game, std::vector<UnicodeStr
 		if (curLateIncomeCap != m_lateIncomeCap)
 		{
 			line.format( TheGameText->fetch( "GUI:LobbyChangeToggle" ), TheGameText->fetch( "GUI:LateIncomeCap" ).str(), (curLateIncomeCap ? onStr : offStr).str() );
+			outLines.push_back( line );
+		}
+		if (curCheats != m_cheats)
+		{
+			line.format( TheGameText->fetch( "GUI:LobbyChangeToggle" ), TheGameText->fetch( "GUI:CheatPanelTitle" ).str(), (curCheats ? onStr : offStr).str() );
 			outLines.push_back( line );
 		}
 		if (curCaptain != m_captain)
@@ -8012,6 +8007,7 @@ void LobbyChangeLog::diffAndUpdate( const GameInfo *game, std::vector<UnicodeStr
 	m_autoTunneling = curAutoTunneling;
 	m_unitRepeat = curUnitRepeat;
 	m_lateIncomeCap = curLateIncomeCap;
+	m_cheats = curCheats;
 	m_captain = curCaptain;
 	m_smallMap = curSmallMap;
 	m_directStrikeMixed = curDSMixed;

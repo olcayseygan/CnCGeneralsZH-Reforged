@@ -285,6 +285,9 @@ namespace UIStyle
 	/// 55 % in German, French, Russian and Ukrainian
 	UnicodeString percentTextIn( Int value, Int language );
 	UnicodeString percentText( Int value );
+	/// one digit past the point, never less than 0.1 for something there is: a download's megabytes
+	UnicodeString tenthsTextIn( Real value, Int language );
+	UnicodeString tenthsText( Real value );
 	/// how a rating's move reads: a rise GOLD, a fall MUTED (the score screen's winner and defeat),
 	/// no move INK
 	Color changeColor( Real change );

@@ -72,12 +72,22 @@ Bool RoomPickOccupant( GameInfo *game, Int seat, Int pick );
 /// the start a Direct Strike room's seat stands on, -1 for a seat off the lane
 Int RoomLaneOf( const GameInfo *game, Int seat );
 
+/// a room with more seats to play in than MAX_MATCH_PLAYERS, off a large map or an older version's room, at that many
+void RoomFitPlayers( GameInfo *game );
+
 /** The generated map made again for the seats taken, and those seats put under the mode's rules.  TRUE when that
 	* changed the room.  The host's alone. */
 Bool RoomFitMode( GameInfo *game );
 
 /// one who lacks the room's map gets it from the host as the match starts
 Bool RoomMapTravels( const GameInfo *game );
+/// the room's map from the site, for a guest whose disk has none or another version: call it once a pass.  TRUE when the
+/// map on this disk is another one since, which a guest's host, or a host's guests, have to hear
+Bool RoomFetchMap( GameInfo *game );
+/// how much of it is here in percent, -1 while none is on its way
+Int RoomMapPercent( const GameInfo *game );
+/// the site has the map this player lacks, and his download has not failed: his host need not send it
+Bool RoomMapIsOnSite( const GameInfo *game );
 
 /** The army was picked in a room that had that many seats to play in: one who watches now leaves his to somebody else,
 	* and one who plays again takes an empty one.  The host's alone.  Direct Strike seats its lane itself, and so does a

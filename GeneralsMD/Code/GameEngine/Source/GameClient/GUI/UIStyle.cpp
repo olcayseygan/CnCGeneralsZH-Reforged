@@ -990,6 +990,19 @@ UnicodeString percentText( Int value )
 	return percentTextIn( value, TheGlobalData->m_textLanguage );
 }
 
+UnicodeString tenthsTextIn( Real value, Int language )
+{
+	const Int tenths = value > 0.0f ? max( 1, (Int)floor( value * 10.0 + 0.5 ) ) : 0;
+	UnicodeString text;
+	text.format( decimalComma( language ) ? u"%d,%d" : u"%d.%d", tenths / 10, tenths % 10 );
+	return text;
+}
+
+UnicodeString tenthsText( Real value )
+{
+	return tenthsTextIn( value, TheGlobalData->m_textLanguage );
+}
+
 Color changeColor( Real change )
 {
 	if( change > 0.0f )

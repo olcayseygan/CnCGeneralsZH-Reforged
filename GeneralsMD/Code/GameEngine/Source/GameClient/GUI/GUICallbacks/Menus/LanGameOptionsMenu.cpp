@@ -2344,6 +2344,7 @@ static const LanRuleWord LAN_RULE_WORDS[] =
 	{ "speed", ROOM_RULE_SPEED }, { "cash", ROOM_RULE_CASH }, { "unitlimit", ROOM_RULE_UNITS }, { "prorules", ROOM_RULE_PRO },
 	{ "daynight", ROOM_RULE_DAY_NIGHT }, { "regrow", ROOM_RULE_REGROW }, { "extremeai", ROOM_RULE_EXTREME_AI }, { "fearlessai", ROOM_RULE_FEARLESS },
 	{ "autotunneling", ROOM_RULE_TUNNELING }, { "unitrepeat", ROOM_RULE_REPEAT }, { "lateincomecap", ROOM_RULE_LATE_INCOME },
+	{ "cheats", ROOM_RULE_CHEATS },
 };
 
 static Bool lanSetRule( const LanRuleWord &asked, Int value, AsciiString *why )
@@ -2507,6 +2508,7 @@ void LanControl_appendRoom( std::string &out, GameInfo *game )
 	lanMember( out, "autotunneling", game->getAutoTunneling(), TRUE );
 	lanMember( out, "unitrepeat", game->getUnitRepeat(), TRUE );
 	lanMember( out, "lateincomecap", game->getLateIncomeCap(), TRUE );
+	lanMember( out, "cheats", game->getCheats(), TRUE );
 	lanMember( out, "captain", game->getCaptain(), TRUE );
 	lanMember( out, "smallmap", game->getSmallMap(), TRUE );
 	out += ",\"options\":";
@@ -2860,7 +2862,7 @@ Bool LanControl_command( const char *args, std::string *out )
 
 	if (verb == "preset")
 	{
-		// the Presets list's pick: its label's tail (LastStand, 16v16, FFA32) or its place in the list
+		// the Presets list's pick: its label's tail (15v1, 8v8, FFA16) or its place in the list
 		Int preset = -1;
 		for (Int i = 0; i < LobbyPresetCount() && preset < 0 && !rest.isEmpty(); ++i)
 		{
@@ -2876,7 +2878,7 @@ Bool LanControl_command( const char *args, std::string *out )
 			preset = -1;
 		if (preset < 0 || preset >= LobbyPresetCount())
 		{
-			why.format( "lan preset knows a preset's name (LastStand, 16v16, FFA32) or its place 0 to %d, not '%s'",
+			why.format( "lan preset knows a preset's name (15v1, 8v8, FFA16) or its place 0 to %d, not '%s'",
 				LobbyPresetCount() - 1, rest.str() );
 			return lanRefuse( out, why );
 		}

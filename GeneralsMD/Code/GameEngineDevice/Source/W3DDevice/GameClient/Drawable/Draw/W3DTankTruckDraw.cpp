@@ -126,7 +126,7 @@ m_prevRenderObj(NULL)
 		sysTemplate = TheParticleSystemManager->findTemplate(getW3DTankTruckDrawModuleData()->m_treadDebrisNameLeft);
 		if (sysTemplate)
 		{
-			m_treadDebrisLeft = TheParticleSystemManager->createParticleSystem( sysTemplate );
+			m_treadDebrisLeft = TheParticleSystemManager->createWornParticleSystem( sysTemplate, particleSkin( sysTemplate ) );
 			m_treadDebrisLeft->attachToDrawable(getDrawable());
 DEBUG_CRASH(("test me, may not work (srj)"));
 			// important: mark it as do-not-save, since we'll just re-create it when we reload.
@@ -136,7 +136,7 @@ DEBUG_CRASH(("test me, may not work (srj)"));
 		sysTemplate = TheParticleSystemManager->findTemplate(getW3DTankTruckDrawModuleData()->m_treadDebrisNameRight);
 		if (sysTemplate)
 		{
-			m_treadDebrisRight = TheParticleSystemManager->createParticleSystem( sysTemplate );
+			m_treadDebrisRight = TheParticleSystemManager->createWornParticleSystem( sysTemplate, particleSkin( sysTemplate ) );
 			m_treadDebrisRight->attachToDrawable(getDrawable());
 DEBUG_CRASH(("test me, may not work (srj)"));
 			// important: mark it as do-not-save, since we'll just re-create it when we reload.
@@ -250,10 +250,8 @@ void W3DTankTruckDraw::createEmitters( void )
 			sysTemplate = TheParticleSystemManager->findTemplate(getW3DTankTruckDrawModuleData()->m_dustEffectName);
 			if (sysTemplate)
 			{
-				m_dustEffect = TheParticleSystemManager->createParticleSystem( sysTemplate );
+				m_dustEffect = createDust(sysTemplate);
 				m_dustEffect->attachToObject(getDrawable()->getObject());
-				// important: mark it as do-not-save, since we'll just re-create it when we reload.
-				m_dustEffect->setSaveable(FALSE);
 			}	else {
 				if (!getW3DTankTruckDrawModuleData()->m_dustEffectName.isEmpty()) {
 					DEBUG_LOG(("*** ERROR - Missing particle system '%s' in thing '%s'\n", 
@@ -266,10 +264,8 @@ void W3DTankTruckDraw::createEmitters( void )
 			sysTemplate = TheParticleSystemManager->findTemplate(getW3DTankTruckDrawModuleData()->m_dirtEffectName);
 			if (sysTemplate)
 			{
-				m_dirtEffect = TheParticleSystemManager->createParticleSystem( sysTemplate );
+				m_dirtEffect = createDust(sysTemplate);
 				m_dirtEffect->attachToObject(getDrawable()->getObject());
-				// important: mark it as do-not-save, since we'll just re-create it when we reload.
-				m_dirtEffect->setSaveable(FALSE);
 			}	else {
 				if (!getW3DTankTruckDrawModuleData()->m_dirtEffectName.isEmpty()) {
 					DEBUG_LOG(("*** ERROR - Missing particle system '%s' in thing '%s'\n", 
@@ -281,10 +277,8 @@ void W3DTankTruckDraw::createEmitters( void )
 			sysTemplate = TheParticleSystemManager->findTemplate(getW3DTankTruckDrawModuleData()->m_powerslideEffectName);
 			if (sysTemplate)
 			{
-				m_powerslideEffect = TheParticleSystemManager->createParticleSystem( sysTemplate );
+				m_powerslideEffect = createDust(sysTemplate);
 				m_powerslideEffect->attachToObject(getDrawable()->getObject());
-				// important: mark it as do-not-save, since we'll just re-create it when we reload.
-				m_powerslideEffect->setSaveable(FALSE);
 			}	else {
 				if (!getW3DTankTruckDrawModuleData()->m_powerslideEffectName.isEmpty()) {
 					DEBUG_LOG(("*** ERROR - Missing particle system '%s' in thing '%s'\n", 
@@ -608,7 +602,11 @@ void W3DTankTruckDraw::doDrawModule(const Matrix3D* transformMtx)
 
 	Bool wasPowersliding = m_isPowersliding;
 	m_isPowersliding = false;
-	if (physics->isMotive() && !obj->isSignificantlyAboveTerrain()) {
+	if (physics->isMotive() && !obj->isSignificantlyAboveTerrain() && !isWading()) {
+		if (isDustStale()) {
+			m_isDustSnow = !m_isDustSnow;
+			tossEmitters();
+		}
 		enableEmitters(true);
 		Coord3D accel = *physics->getAcceleration();
 		accel.z = 0; // ignore gravitational force.

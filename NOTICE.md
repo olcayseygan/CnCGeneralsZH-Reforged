@@ -53,6 +53,9 @@ right to use them (LICENSE.md, additional terms). They appear here only to say w
   [Ground037](https://ambientcg.com/a/Ground037), [Rock063](https://ambientcg.com/a/Rock063) and
   [Snow014](https://ambientcg.com/a/Snow014) from ambientCG.com, downloaded on 2026-12-25 under the
   [Creative Commons CC0 1.0 Universal License](https://docs.ambientcg.com/license/).
+- **The ground from close up** (`ReforgedGroundClose.dds` and `ReforgedGroundCloseSurface.dds` in the same
+  folder) is packed by `GeneralsMD/Code/Tools/ground_close.py` from pictures an image model drew for this
+  project; nothing of the game's own art is in it.
 
 ## Game data
 

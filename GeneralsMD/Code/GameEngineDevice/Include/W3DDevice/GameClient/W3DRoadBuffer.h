@@ -159,6 +159,7 @@ public:
 	~RoadType(void);
 protected:
 	TextureClass *m_roadTexture;	///<Roads texture
+	Int			m_closeGround;	///<the drawn ground it takes from close up (TerrainClose::roadGroundOf)
 	DX8VertexBufferClass	*m_vertexRoad;	///<Road vertex buffer.
 	DX8IndexBufferClass			*m_indexRoad;	///<indices defining a triangles for the road drawing.
 	Int			m_numRoadVertices; ///<Number of vertices used in m_vertexRoad.

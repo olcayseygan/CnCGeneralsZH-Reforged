@@ -4075,7 +4075,7 @@ static void observeCollectPowers( std::vector<ObservePower> &powers, Object *obj
 	{
 		SpecialPowerModuleInterface *power = (*module)->getSpecialPower();
 		const SpecialPowerTemplate *tmpl = power ? power->getSpecialPowerTemplate() : NULL;
-		if (tmpl == NULL || ProRulesRefuseSpecialPower( owner, tmpl->getSpecialPowerType() ))
+		if (tmpl == NULL || ProRulesRefuseSpecialPower( owner, tmpl ))
 			continue;
 		const ScienceType science = own ? power->getRequiredScience() : tmpl->getRequiredScience();
 		if (science != SCIENCE_INVALID && !owner->hasScience( science ))
@@ -4131,7 +4131,7 @@ static void observeAppendPublicTimers( std::string &out )
 		{
 			SpecialPowerModuleInterface *power = (*module)->getSpecialPower();
 			const SpecialPowerTemplate *tmpl = power ? power->getSpecialPowerTemplate() : NULL;
-			if (tmpl == NULL || !tmpl->hasPublicTimer() || ProRulesRefuseSpecialPower( owner, tmpl->getSpecialPowerType() ))
+			if (tmpl == NULL || !tmpl->hasPublicTimer() || ProRulesRefuseSpecialPower( owner, tmpl ))
 				continue;
 			if (tmpl->getRequiredScience() != SCIENCE_INVALID && !owner->hasScience( tmpl->getRequiredScience() ))
 				continue;
@@ -4728,14 +4728,18 @@ Bool ScenarioDrill_describeMap( std::string *members, ScenarioPackedReply *packe
 			if (ok)
 			{
 				const Bool restricted = TheTerrainLogic->isConstructionRestrictedAt( wx + 0.5f * PATHFIND_CELL_SIZE_F, wy + 0.5f * PATHFIND_CELL_SIZE_F );
+				const Bool hasShallows = TheTerrainLogic->getWadeDepth() > 0.0f;	// clear cells under water
+				Bool wet = FALSE;
 				Real lo = z, hi = z;
-				for (Int corner = 1; corner < 4; ++corner)
+				for (Int corner = 0; corner < 4; ++corner)
 				{
-					const Real cz = TheTerrainLogic->getGroundHeight( wx + (corner & 1) * PATHFIND_CELL_SIZE_F, wy + (corner >> 1) * PATHFIND_CELL_SIZE_F );
+					const Real cx = wx + (corner & 1) * PATHFIND_CELL_SIZE_F, cy = wy + (corner >> 1) * PATHFIND_CELL_SIZE_F;
+					const Real cz = TheTerrainLogic->getGroundHeight( cx, cy );
 					lo = min( lo, cz );
 					hi = max( hi, cz );
+					wet = wet || (hasShallows && TheTerrainLogic->isUnderwater( cx, cy ));
 				}
-				ok = !restricted && hi - lo <= TheGlobalData->m_allowedHeightVariationForBuilding;
+				ok = !restricted && !wet && hi - lo <= TheGlobalData->m_allowedHeightVariationForBuilding;
 			}
 			if (packed)
 				grid += (char)(type | (ok ? 8 : 0));
@@ -4918,15 +4922,16 @@ static Bool cmdParsePoint( const AsciiString &xToken, const AsciiString &yToken,
 	return TRUE;
 }
 
-/** The seat's own living object by id, one it could have selected; NULL with why set otherwise. */
-static Object *cmdOwnObject( const Player *player, ObjectID id, AsciiString *why )
+/** The seat's own living object by id, one it could have selected; NULL with why set otherwise.  The
+	  shortcut bar fires a power from an object no click reaches, so a power's order does not ask that. */
+static Object *cmdOwnObject( const Player *player, ObjectID id, AsciiString *why, Bool mustBeSelectable = TRUE )
 {
 	Object *obj = TheGameLogic->findObjectByID( id );
 	if (obj == NULL || obj->isEffectivelyDead())
 		why->format( "no living object %d", (Int)id );
 	else if (obj->getControllingPlayer() != player)
 		why->format( "%s %d is not the seat's", obj->getTemplate()->getName().str(), (Int)id );
-	else if (!obj->isSelectable())
+	else if (mustBeSelectable && !obj->isSelectable())
 		why->format( "%s %d cannot be selected", obj->getTemplate()->getName().str(), (Int)id );
 	else
 		return obj;
@@ -4993,8 +4998,9 @@ static const CommandButton *cmdPowerButton( const Object *obj, const SpecialPowe
 	}
 	for (const CommandButton *button = TheCommandStore->getCommandButtons(); button; button = button->getNext())
 	{
-		if (button->getSpecialPowerTemplate() == power && button->getCommandType() == GUI_COMMAND_SPECIAL_POWER_FROM_SHORTCUT
-				&& !BitTest( button->getOptions(), SCRIPT_ONLY ))
+		const Bool isShortcut = button->getCommandType() == GUI_COMMAND_SPECIAL_POWER_FROM_SHORTCUT
+			|| button->getCommandType() == GUI_COMMAND_SPECIAL_POWER_CONSTRUCT_FROM_SHORTCUT;
+		if (isShortcut && button->getSpecialPowerTemplate() == power && !BitTest( button->getOptions(), SCRIPT_ONLY ))
 			return button;
 	}
 	return NULL;
@@ -5215,7 +5221,7 @@ static Bool cmdBuild( const Player *constPlayer, const AsciiString *tokens, Int 
 		why->format( "%s wants one object id first", order.str() );
 		return FALSE;
 	}
-	Object *obj = cmdOwnObject( player, ids[ 0 ], why );
+	Object *obj = cmdOwnObject( player, ids[ 0 ], why, order != "power" );
 	if (obj == NULL)
 		return FALSE;
 	const char *objName = obj->getTemplate()->getName().str();

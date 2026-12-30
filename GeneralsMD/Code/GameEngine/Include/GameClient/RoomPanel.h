@@ -54,6 +54,7 @@ struct RoomPanelFacts
 	UnicodeString server;						///< the server's city, empty without one
 	Int serverPing;									///< -1 unknown
 	Int seatPing[ MAX_SLOTS ];			///< a seat's round trip, -1 without one
+	Int seatFetch[ MAX_SLOTS ];			///< how much of the room's map a seat has downloaded in percent, -1 while it downloads none
 	Bool locked;										///< a password
 	Bool hosting;
 	Bool mayWatch;									///< a player may sit as an observer
@@ -86,10 +87,14 @@ struct RoomPanelActions
 void roomPanelOpen( GameWindow *parent, const RoomPanelActions *actions );
 void roomPanelClose( void );
 Bool roomPanelIsOpen( void );
+Bool RoomOffersTakeover( Bool skirmish, Bool takesComputers, Bool directStrike );
+Bool RoomShowsPersona( const GameSlot &slot, Bool directStrike );
 /// once a pass while it is open, before anything is drawn
 void roomPanelTick( const RoomPanelFacts &facts );
 /// what stands open beside the bar closes: TRUE.  FALSE with nothing open, when the bar is the next to go
 Bool roomPanelEscape( void );
+/// the map its host picked that is still coming from the site, empty with none
+const AsciiString &roomPanelAwaited( void );
 
 /// what a list's picked game is and who sits in it, in the page's own standing bar; and the wheel over its seats
 void roomPanelListed( GameWindow *pane, const RoomPanelFacts &facts );

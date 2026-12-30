@@ -196,6 +196,11 @@ public:
 	virtual void drawImageTriangles( const Image *image, const std::vector< ImageCorner > &corners,
 																	 DrawImageMode mode = DRAW_IMAGE_ALPHA ) { }
 
+	/** make a texture of that name (without an ending) while the game runs, unless it is there: the text again and again
+		* round a ring, white on nothing.  The next map may drop it, so it is asked for at every use.  A display without it
+		* makes none. */
+	virtual void makeTextRing( const AsciiString &texture, const UnicodeString &text ) { }
+
 	/** The menu backdrop: what stands behind a menu's glass, blurred (UI-STYLE's radius 14 at 1080),
 		* drawn into the box from (startX, startY) to (endX, endY).  A display that can (Direct3D 11,
 		* while the interface goes to the screen over a finished world) draws it and returns TRUE; the
@@ -298,7 +303,7 @@ public:
 		AsciiString templateName;		///< his own unit, or his general's signature vehicle
 		AsciiString standIn;				///< takes its place where that one has no art (a mob's nexus)
 		Color house;
-		UnsignedInt64 skins;				///< the SkinLoadout he wears (TankSkin.h)
+		SkinLoadout skins;					///< what he wears (TankSkin.h)
 		Bool flies;									///< an aircraft: over the clouds, not on the hill
 		Bool shown;									///< out: drawn, its feet on the screen
 		Int row;										///< out: its row on the hill or in the formation, 0 the hero's
@@ -323,9 +328,11 @@ public:
 		* engine effect turns the aircraft's burners to the eye, an ability is used while the unit goes.
 		* Opening the unit that is open is free; another takes its place and the land, the weather and the hour go
 		* on.  FALSE, with nothing drawn, when the unit has no art.  Wall clock only, no GameLogic. */
-	virtual Bool openUnitStage( const AsciiString &templateName, UnsignedInt64 skins = 0, TankSkinSlot shown = TANK_SKIN_LOOK ) { return FALSE; }
-	/// the unit SkinsReforged.ini has for the model a template is drawn with, empty when no skin dresses that
-	virtual AsciiString getSkinUnit( const AsciiString &templateName ) { return AsciiString::TheEmptyString; }
+	virtual Bool openUnitStage( const AsciiString &templateName, SkinLoadout skins = 0, TankSkinSlot shown = TANK_SKIN_LOOK ) { return FALSE; }
+	/// the units of SkinsReforged.ini whose skins belong on that template's page (TankSkin_unitsOnPageOf), none for most
+	virtual void getSkinUnits( const AsciiString &templateName, std::vector<AsciiString> &units ) { units.clear(); }
+	/// TRUE where the two templates stand there in the same models, as they are built and with nothing happening to them
+	virtual Bool isDrawnAlike( const AsciiString &one, const AsciiString &other ) { return TRUE; }
 	virtual void closeUnitStage( void ) {}
 
 	virtual void setCinematicText( AsciiString string ) { m_cinematicText = string; }

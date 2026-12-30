@@ -96,7 +96,7 @@ static RoomPanelFacts readFacts( void )
 	RoomPanelFacts facts;
 	facts.game = TheSkirmishGameInfo;
 	facts.isSkirmish = TRUE;
-	facts.name = makesMap() ? modeName : homeMapName( TheSkirmishGameInfo->getMap() );
+	facts.name = makesMap() ? modeName : homeMapName( roomPanelAwaited().isEmpty() ? TheSkirmishGameInfo->getMap() : roomPanelAwaited() );
 	facts.mode = makesMap() ? TheGameText->fetch( "GUI:ApocalypseNewEveryMatch" ) : modeName;
 	facts.hostMode = mode;
 	facts.hosting = facts.seatOpen = facts.keyLive = TRUE;
@@ -253,7 +253,7 @@ static void drawMedals( const OnlineBoard &board )
 		GROUND = 150 };
 	static const char *const LABELS[] = { "GUI:MapMedalEasy", "GUI:MapMedalMedium", "GUI:MapMedalHard", "GUI:MapMedalHardMax" };
 	const MapMetaData *map = TheMapCache->findMap( TheSkirmishGameInfo->getMap() );
-	const Int full = map ? map->m_numPlayers - 1 : 0, hardest = s_medals.beaten[ ARRAY_SIZE( MEDAL_LEVELS ) - 1 ];
+	const Int full = map ? min( map->m_numPlayers, MAX_MATCH_PLAYERS ) - 1 : 0, hardest = s_medals.beaten[ ARRAY_SIZE( MEDAL_LEVELS ) - 1 ];
 	const Real right = MIDDLE_END - PAD, pitch = ( right - MEDALS_LEFT + CELL_GAP ) / ARRAY_SIZE( LABELS );
 	board.head( MEDALS_LEFT, MEDALS_HEAD, "GUI:SoloWonOnMap" );
 	board.chevron( right, MEDALS_HEAD );
@@ -520,6 +520,7 @@ void SoloSkirmishUpdate( WindowLayout *layout, void * )
 	// a ninth player on a map with too few start spots takes the room to a generated one, which then follows the seats
 	if (!GenerateMapForCrowdedRoom( TheSkirmishGameInfo ))
 		RoomFitMode( TheSkirmishGameInfo );
+	RoomFetchMap( TheSkirmishGameInfo );
 	readMedals();
 	roomPanelTick( readFacts() );
 }

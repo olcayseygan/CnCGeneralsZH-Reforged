@@ -53,9 +53,11 @@
 #include "Lib/Clock.h"
 #include "ffactory.h"
 #include "Common/Debug.h"
+#include "Common/JobSystem.h"
 #include "W3DDevice/GameClient/CloudShadowBake.h"
 #include "W3DDevice/GameClient/GroundMarks.h"
 #include "WW3D2/surfaceclass.h"
+#include "W3DDevice/GameClient/TerrainClose.h"
 #include "W3DDevice/GameClient/TerrainRelief.h"
 
 #include "W3DDevice/GameClient/TerrainTex.h"
@@ -436,7 +438,7 @@ static std::vector<UnsignedByte> loadGroundScans(void)
 class's square, wrapped, as TerrainRelief.h says.  Nothing is kept: the relief goes straight to the
 Direct3D 11 backend, and a new device or a new map asks again. */
 //=============================================================================
-Bool TerrainTextureClass::buildRelief(WorldHeightMap *htMap, std::vector<UnsignedByte> &relief, Int &width, Int &height)
+Bool TerrainTextureClass::buildRelief(WorldHeightMap *htMap, std::vector<UnsignedByte> &relief, std::vector<UnsignedByte> *calm, Int &width, Int &height)
 {
 	if (Peek_D3D_Texture() == NULL || htMap == NULL) {
 		return false;
@@ -455,6 +457,7 @@ Bool TerrainTextureClass::buildRelief(WorldHeightMap *htMap, std::vector<Unsigne
 		return false;
 	}
 	std::vector<TerrainRelief::Region> regions;
+	std::vector<TerrainClose::Look> closeLooks;
 	for (Int texClass = 0; texClass < htMap->m_numTextureClasses; texClass++) {
 		const ICoord2D origin = htMap->m_textureClasses[texClass].positionInTexture;
 		if (origin.x <= 0) continue;
@@ -464,6 +467,7 @@ Bool TerrainTextureClass::buildRelief(WorldHeightMap *htMap, std::vector<Unsigne
 		region.size = htMap->m_textureClasses[texClass].width * TILE_PIXEL_EXTENT;
 		region.ground = TerrainRelief::groundOf(htMap->m_textureClasses[texClass].name.str());
 		regions.push_back(region);
+		closeLooks.push_back(TerrainClose::lookOf(htMap->m_textureClasses[texClass].name.str()));
 	}
 	const std::vector<UnsignedByte> texels = loadGroundScans();
 	TerrainRelief::Scans scans;
@@ -471,6 +475,9 @@ Bool TerrainTextureClass::buildRelief(WorldHeightMap *htMap, std::vector<Unsigne
 	scans.texelsPerUnit = TILE_PIXEL_EXTENT / (2.0f * MAP_XY_FACTOR);		// a tile lies over two cells
 	TerrainRelief::build((const unsigned char *)locked_rect.pBits, (int)surface_desc.Width,
 		(int)surface_desc.Height, locked_rect.Pitch, fullColour != FALSE, regions, scans, relief);
+	if (calm != NULL)
+		TerrainClose::build((const unsigned char *)locked_rect.pBits, (int)surface_desc.Width,
+			(int)surface_desc.Height, locked_rect.Pitch, fullColour != FALSE, regions, closeLooks, *calm);
 	surface_level->UnlockRect();
 	surface_level->Release();
 	width = (Int)surface_desc.Width;
@@ -1475,45 +1482,62 @@ void ScorchTextureClass::Apply(unsigned int stage)
 						CraterTextureClass
 ******************************************************************************/
 CraterTextureClass::CraterTextureClass(void) :
-	TextureClass( GroundMarks::CRATER_TEXTURE_SIDE, GroundMarks::CRATER_TEXTURE_SIDE, WW3D_FORMAT_A8R8G8B8, MIP_LEVELS_1,
+	TextureClass( GroundMarks::CRATER_TEXTURE_SIDE, GroundMarks::CRATER_TEXTURE_SIDE, WW3D_FORMAT_A8R8G8B8, MIP_LEVELS_ALL,
 		POOL_MANAGED, false, false ),
 	m_sun(0.0f, 0.0f, 0.0f)
 {
 }
 
+static const Int CRATER_ROWS = GroundMarks::CRATER_VARIANTS * GroundMarks::CRATER_DISC_SIDE;
+static const Int CRATER_ROWS_A_JOB = 32;
+
+/// The earth of every shape's disc, one after the other, worked out once however often it is lit.
+static const std::vector<GroundMarks::CraterEarth> &craterShapes(void)
+{
+	static const std::vector<GroundMarks::CraterEarth> shapes = [] {
+		std::vector<GroundMarks::CraterEarth> earth(CRATER_ROWS * GroundMarks::CRATER_DISC_SIDE);
+		JobSystem::parallel_for(CRATER_ROWS, CRATER_ROWS_A_JOB, [](Int row, void *context) {
+			const Int disc = GroundMarks::CRATER_DISC_SIDE;
+			GroundMarks::CraterEarth *texels = (GroundMarks::CraterEarth *)context + row * disc;
+			for (Int x = 0; x < disc; ++x)
+				texels[x] = GroundMarks::craterEarth(2.0f * (x + 0.5f) / disc - 1.0f, 2.0f * (row % disc + 0.5f) / disc - 1.0f, row / disc);
+		}, &earth[0]);
+		return earth;
+	}();
+	return shapes;
+}
+
 void CraterTextureClass::bake(const Vector3 &sun)
 {
-	if (sun == m_sun)
+	const Real SUN_STOOD_STILL = 0.9976f;	// the cosine of four degrees: the day and night cycle turns it all the time
+	if (Vector3::Dot_Product(sun, m_sun) > SUN_STOOD_STILL)
 		return;
 	SurfaceClass *surface = Get_Surface_Level(0);
 	if (!surface)
 		return;
-	Int pitch;
-	void *bits = surface->Lock(&pitch);
-	if (bits) {
+	struct Lighting { const GroundMarks::CraterEarth *earth; char *bits; Int pitch; Vector3 sun; };
+	Lighting lighting = { &craterShapes()[0], NULL, 0, sun };
+	lighting.bits = (char *)surface->Lock(&lighting.pitch);
+	if (lighting.bits) {
 		const Int side = GroundMarks::CRATER_TEXTURE_SIDE;
-		const Int slot = GroundMarks::CRATER_SLOT_SIDE;
-		// ZHR_CRATER_LOOK picks one of the looks shot side by side, for a comparison on one exe
-		const char *lookName = getenv("ZHR_CRATER_LOOK");
-		const Int look = lookName ? atoi(lookName) : GroundMarks::CRATER_LOOK;
-		for (Int y = 0; y < side; ++y) {
-			UnsignedInt *row = (UnsignedInt *)((char *)bits + y * pitch);
-			for (Int x = 0; x < side; ++x) {
-				// each slot's disc is its middle half; past 0.97 of it every texel is the ground's own 128
-				const Real u = (2.0f * ((x % slot) + 0.5f) / slot - 1.0f) * slot / GroundMarks::CRATER_DISC_SIDE;
-				const Real v = (2.0f * ((y % slot) + 0.5f) / slot - 1.0f) * slot / GroundMarks::CRATER_DISC_SIDE;
-				const UnsignedInt shape = (UnsignedInt)((y / slot) * (side / slot) + x / slot);
-				const Int grey = GroundMarks::craterTexel(u, v, sun.X, sun.Y, sun.Z, shape, look);
-				// darkening goes warm, as soot and turned earth do: blue loses most, red least; 128 stays grey
-				const Int dark = grey < 128 ? 128 - grey : 0;
-				const UnsignedInt red = (UnsignedInt)grey;
-				const UnsignedInt green = (UnsignedInt)max(grey - dark / 10, 0);
-				const UnsignedInt blue = (UnsignedInt)max(grey - dark / 4, 0);
-				// alpha 128 too: the blend doubles the target's alpha by it, so it stays as it was
-				row[x] = 0x80000000 | (red << 16) | (green << 8) | blue;
-			}
-		}
+		for (Int row = 0; row < side; ++row)
+			memset(lighting.bits + row * lighting.pitch, 0, side * sizeof(UnsignedInt));
+		JobSystem::parallel_for(CRATER_ROWS, CRATER_ROWS_A_JOB, [](Int row, void *context) {
+			const Lighting &light = *(const Lighting *)context;
+			const Int slot = GroundMarks::CRATER_SLOT_SIDE;
+			const Int slotsPerRow = GroundMarks::CRATER_TEXTURE_SIDE / slot;
+			const Int disc = GroundMarks::CRATER_DISC_SIDE;
+			const Int margin = (slot - disc) / 2;
+			const Int shape = row / disc;
+			const Int top = (shape / slotsPerRow) * slot + margin + row % disc;
+			UnsignedInt *texels = (UnsignedInt *)(light.bits + top * light.pitch) + (shape % slotsPerRow) * slot + margin;
+			const GroundMarks::CraterEarth *earth = light.earth + row * disc;
+			for (Int x = 0; x < disc; ++x)
+				texels[x] = GroundMarks::craterTexel(earth[x], light.sun.X, light.sun.Y, light.sun.Z);
+		}, &lighting);
 		surface->Unlock();
+		// a small crater, or one seen from high up, is drawn at half the picture's size and its grit would crawl
+		DX8_ErrorCode(D3DXFilterTexture(Peek_D3D_Texture(), NULL, 0, D3DX_FILTER_BOX));
 		m_sun = sun;
 	}
 	REF_PTR_RELEASE(surface);
@@ -1524,19 +1548,22 @@ void CraterTextureClass::Apply(unsigned int stage)
 	TextureClass::Apply(stage);
 	DX8Wrapper::Set_DX8_Texture_Stage_State(stage, D3DSAMP_MINFILTER, D3DTEXF_LINEAR);
 	DX8Wrapper::Set_DX8_Texture_Stage_State(stage, D3DSAMP_MAGFILTER, D3DTEXF_LINEAR);
-	DX8Wrapper::Set_DX8_Texture_Stage_State(stage, D3DSAMP_MIPFILTER, D3DTEXF_POINT);
+	DX8Wrapper::Set_DX8_Texture_Stage_State(stage, D3DSAMP_MIPFILTER, D3DTEXF_LINEAR);
 	DX8Wrapper::Set_DX8_Texture_Stage_State( 0, D3DTSS_TEXTURETRANSFORMFLAGS, D3DTTFF_DISABLE);
 	DX8Wrapper::Set_DX8_Texture_Stage_State( 0, D3DSAMP_ADDRESSU, D3DTADDRESS_CLAMP);
 	DX8Wrapper::Set_DX8_Texture_Stage_State( 0, D3DSAMP_ADDRESSV, D3DTADDRESS_CLAMP);
+	// the earth under the hour's light, which drawCraters keeps in the texture factor; the vertex pales an old one
 	DX8Wrapper::Set_DX8_Texture_Stage_State( 0, D3DTSS_COLORARG1, D3DTA_TEXTURE );
-	DX8Wrapper::Set_DX8_Texture_Stage_State( 0, D3DTSS_COLOROP,   D3DTOP_SELECTARG1 );
+	DX8Wrapper::Set_DX8_Texture_Stage_State( 0, D3DTSS_COLORARG2, D3DTA_TFACTOR );
+	DX8Wrapper::Set_DX8_Texture_Stage_State( 0, D3DTSS_COLOROP,   D3DTOP_MODULATE );
 	DX8Wrapper::Set_DX8_Texture_Stage_State( 0, D3DTSS_ALPHAARG1, D3DTA_TEXTURE );
-	DX8Wrapper::Set_DX8_Texture_Stage_State( 0, D3DTSS_ALPHAOP,   D3DTOP_SELECTARG1 );
+	DX8Wrapper::Set_DX8_Texture_Stage_State( 0, D3DTSS_ALPHAARG2, D3DTA_DIFFUSE );
+	DX8Wrapper::Set_DX8_Texture_Stage_State( 0, D3DTSS_ALPHAOP,   D3DTOP_MODULATE );
 	DX8Wrapper::Set_DX8_Texture_Stage_State( 0, D3DTSS_TEXCOORDINDEX, 0 );
-	// twice texture times ground: 128 leaves it, darker digs, lighter lifts
+	// a plain blend, which is also what takes the sun's shadows (DX11BackendClass::Shadow_Receiving)
 	DX8Wrapper::Set_DX8_Render_State(D3DRS_ALPHABLENDENABLE,true);
-	DX8Wrapper::Set_DX8_Render_State(D3DRS_SRCBLEND,D3DBLEND_DESTCOLOR);
-	DX8Wrapper::Set_DX8_Render_State(D3DRS_DESTBLEND,D3DBLEND_SRCCOLOR);
+	DX8Wrapper::Set_DX8_Render_State(D3DRS_SRCBLEND,D3DBLEND_SRCALPHA);
+	DX8Wrapper::Set_DX8_Render_State(D3DRS_DESTBLEND,D3DBLEND_INVSRCALPHA);
 	DX8Wrapper::Set_DX8_Texture_Stage_State( 1, D3DTSS_COLOROP,   D3DTOP_DISABLE );
 	DX8Wrapper::Set_DX8_Texture_Stage_State( 1, D3DTSS_ALPHAOP,   D3DTOP_DISABLE );
 }

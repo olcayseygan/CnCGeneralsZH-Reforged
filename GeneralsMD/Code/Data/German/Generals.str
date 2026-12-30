@@ -19097,52 +19097,16 @@ GUI:SkirmishPreset11v1
 "11 gegen 1: du gegen 11 schwere KIs"
 END
 
-GUI:SkirmishPreset12v12
-"12 gegen 12, schwere KIs"
-END
-
 GUI:SkirmishPreset15v1
 "15 gegen 1: du gegen 15 schwere KIs"
-END
-
-GUI:SkirmishPreset16v16
-"16 gegen 16: du und 15 schwere Verbündete gegen 16 schwere KIs"
-END
-
-GUI:SkirmishPreset16v16Brutal
-"16 gegen 16, alle brutal"
-END
-
-GUI:SkirmishPreset23v1
-"23 gegen 1: du gegen 23 schwere KIs"
 END
 
 GUI:SkirmishPreset2x4
 "2 gegen 2 gegen 2 gegen 2, mittlere KIs"
 END
 
-GUI:SkirmishPreset31v1
-"31 gegen 1: du gegen 31 schwere KIs"
-END
-
-GUI:SkirmishPreset3Way
-"Dreifrontenkrieg: 11 gegen 11 gegen 10, mittlere KIs"
-END
-
 GUI:SkirmishPreset3x4
 "3 Teams zu 4, mittlere KIs"
-END
-
-GUI:SkirmishPreset3x8
-"3 Teams zu 8, mittlere KIs"
-END
-
-GUI:SkirmishPreset4Teams
-"4 Teams zu 8, mittlere KIs"
-END
-
-GUI:SkirmishPreset4v28
-"4 gegen 28: du und 3 mittlere Verbündete gegen 28 leichte KIs"
 END
 
 GUI:SkirmishPreset4v4
@@ -19159,10 +19123,6 @@ END
 
 GUI:SkirmishPreset7v1
 "7 gegen 1: du gegen 7 schwere KIs"
-END
-
-GUI:SkirmishPreset8Teams
-"8 Teams zu 4, gemischte KIs"
 END
 
 GUI:SkirmishPreset8v8
@@ -19197,24 +19157,12 @@ GUI:SkirmishPresetFFA16
 "Jeder gegen jeden mit 16 Spielern, gemischte KIs"
 END
 
-GUI:SkirmishPresetFFA24
-"Jeder gegen jeden mit 24 Spielern, gemischte KIs"
-END
-
-GUI:SkirmishPresetFFA32
-"Jeder gegen jeden mit 32 Spielern, gemischte KIs"
-END
-
 GUI:SkirmishPresetFFA8
 "Jeder gegen jeden mit 8 Spielern, gemischte KIs"
 END
 
 GUI:SkirmishPresetGroup
 "%d Spieler"
-END
-
-GUI:SkirmishPresetLastStand
-"Letztes Gefecht: du und 1 Verbündeter gegen 30 schwere KIs"
 END
 
 GUI:SkirmishPresetLoad
@@ -21218,7 +21166,7 @@ GUI:GameModeHint
 END
 
 GUI:GameModeClassicSeats
-"BIS 32 SPIELER"
+"BIS 16 SPIELER"
 END
 
 GUI:GameModeDirectStrikeSeats
@@ -21230,7 +21178,7 @@ GUI:GameModeApocalypseSeats
 END
 
 GUI:GameModeClassicSolo
-"DU UND BIS ZU 31 KI-SPIELER"
+"DU UND BIS ZU 15 KI-SPIELER"
 END
 
 GUI:GameModeDirectStrikeSolo
@@ -22637,6 +22585,30 @@ OPTIONTIP:PlayerColors
 "Du, Team, Feind malt dich blau, Freunde grün und Feinde rot. Nur dein Bildschirm ändert sich."
 END
 
+GUI:ShownSkins
+"Skins"
+END
+
+GUI:ShownSkins0
+"Alle"
+END
+
+GUI:ShownSkins1
+"Mein Team"
+END
+
+GUI:ShownSkins2
+"Nur meine"
+END
+
+GUI:ShownSkins3
+"Aus"
+END
+
+OPTIONTIP:ShownSkins
+"Wessen Skins du siehst; Mein Team schließt deine ein. Nur dein Bildschirm ändert sich."
+END
+
 OPTIONTIP:TargetMarkers
 "Der Ring dort, wo du mit einer Generalsfähigkeit zielst und wo sie einschlägt. Klassisch bringt die Kreise des Originalspiels zurück."
 END
@@ -23717,6 +23689,42 @@ GUI:RoomNoMaps
 "Keine Karten"
 END
 
+GUI:MapsHere
+"Heruntergeladen"
+END
+
+GUI:MapsToDownload
+"Verfügbar"
+END
+
+GUI:MapsDownloadAll
+"ALLE LADEN · %ls"
+END
+
+GUI:MapMegabytes
+"%ls MB"
+END
+
+GUI:MapNewVersion
+"NEUE VERSION"
+END
+
+GUI:MapsOffline
+"Kein Internet, Download bei Verbindung"
+END
+
+GUI:MapDownloading
+"Wird geladen"
+END
+
+GUI:RoomMapDownloading
+"Karte wird geladen · %ls"
+END
+
+GUI:RoomPlayerDownloading
+"%ls lädt die Karte · %ls"
+END
+
 GUI:RoomHowMany
 "Wie viele"
 END
@@ -24601,8 +24609,8 @@ OPTIONNEWS:DepthOfField
 "Die weiche Unschärfe eines Objektivs in Zwischensequenzen."
 END
 
-OPTIONNEWS:FoliageQuality
-"Jetzt eine einzige Liste, mit Ultra."
+OPTIONNEWS:ShownSkins
+"Wähle, wessen Skins du siehst."
 END
 
 GUI:MonthDay1
@@ -24730,7 +24738,7 @@ OPTIONTIP:FeedFired
 END
 
 OPTIONTIP:FeedPower
-"Der Verlauf oben links meldet, wenn ein Verbündeter eine Generalsfähigkeit einsetzt."
+"Beim Zuschauen meldet der Verlauf oben links, wenn ein Spieler eine Generalsfähigkeit einsetzt."
 END
 
 OPTIONTIP:FeedRank
@@ -25081,6 +25089,10 @@ GUI:UnitEquipped
 "AUSGERÜSTET"
 END
 
+GUI:UnitSkinsShared
+"Gemeinsam mit %s"
+END
+
 GUI:UnitSlotLook
 "AUSSEHEN"
 END
@@ -25095,6 +25107,10 @@ END
 
 GUI:UnitSlotFire
 "FEUER"
+END
+
+GUI:UnitSlotEffect
+"EFFEKT"
 END
 
 GUI:UnitBuildings
@@ -25119,6 +25135,206 @@ END
 
 SKIN:EffectSunLance
 "Sonnenlanze"
+END
+
+SKIN:LakePatrol
+"Seepatrouille"
+END
+
+SKIN:NightPatrol
+"Nachtpatrouille"
+END
+
+SKIN:WhiteMuzzle
+"Weiße Mündung"
+END
+
+SKIN:Comet
+"Komet"
+END
+
+SKIN:Rainforest
+"Regenwald"
+END
+
+SKIN:SilverBullet
+"Silberkugel"
+END
+
+SKIN:ConcreteRoad
+"Betonstraße"
+END
+
+SKIN:IronLeaf
+"Eisenblatt"
+END
+
+SKIN:Foundry
+"Gießerei"
+END
+
+SKIN:ShootingEmber
+"Glutschweif"
+END
+
+SKIN:SkyStorm
+"Himmelssturm"
+END
+
+SKIN:Swallow
+"Schwalbe"
+END
+
+SKIN:NightBeetle
+"Nachtkäfer"
+END
+
+SKIN:SandSwimmer
+"Sandschwimmer"
+END
+
+SKIN:RedRust
+"Roter Rost"
+END
+
+SKIN:Scorched
+"Versengt"
+END
+
+SKIN:RacingStripe
+"Rennstreifen"
+END
+
+SKIN:LineOfFire
+"Feuerlinie"
+END
+
+SKIN:Meltdown
+"Kernschmelze"
+END
+
+SKIN:RainOfArrows
+"Pfeilregen"
+END
+
+SKIN:SecondSunrise
+"Zweite Sonne"
+END
+
+SKIN:LittleSuns
+"Kleine Sonnen"
+END
+
+SKIN:LightLeak
+"Lichtleck"
+END
+
+SKIN:RingedPlanet
+"Ringplanet"
+END
+
+SKIN:MeteorShower
+"Meteorschauer"
+END
+
+SKIN:Burnout
+"Burnout"
+END
+
+SKIN:Backblast
+"Rückstrahl"
+END
+
+SKIN:PatchedArmor
+"Flickenpanzer"
+END
+
+SKIN:SunBleached
+"Sonnengebleicht"
+END
+
+SKIN:PressureFlame
+"Druckflamme"
+END
+
+SKIN:RedTracers
+"Rote Leuchtspur"
+END
+
+SKIN:ArcWelder
+"Lichtbogen"
+END
+
+SKIN:SandGeysers
+"Sandfontänen"
+END
+
+SKIN:WhiteArmor
+"Weißer Panzer"
+END
+
+SKIN:FlowingRainbow
+"Regenbogen"
+END
+
+SKIN:RedSalvo
+"Rote Salve"
+END
+
+SKIN:PressureSpray
+"Druckstrahl"
+END
+
+SKIN:BurningCraters
+"Glutkrater"
+END
+
+SKIN:FuelMist
+"Treibstoffnebel"
+END
+
+SKIN:RunwayLights
+"Pistenlichter"
+END
+
+SKIN:ArmorShards
+"Panzersplitter"
+END
+
+SKIN:HeavyShell
+"Schwere Granate"
+END
+
+SKIN:AmmoFire
+"Munitionsbrand"
+END
+
+SKIN:ScorchedEarth
+"Verbrannte Erde"
+END
+
+SKIN:BlackTail
+"Schwarzes Heck"
+END
+
+SKIN:TunnelLamps
+"Tunnellampen"
+END
+
+SKIN:MineMonster
+"Bergbaumonster"
+END
+
+SKIN:SandbagArmor
+"Sandsackpanzer"
+END
+
+SKIN:MineRoller
+"Minenroller"
+END
+
+SKIN:ReserveFuel
+"Reservekanister"
 END
 
 GUI:MvpUnits

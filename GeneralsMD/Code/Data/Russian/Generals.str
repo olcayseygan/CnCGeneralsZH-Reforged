@@ -21013,52 +21013,16 @@ GUI:SkirmishPreset11v1
 "11 на 1: вы против 11 сложных ИИ"
 END
 
-GUI:SkirmishPreset12v12
-"12 на 12, сложные ИИ"
-END
-
 GUI:SkirmishPreset15v1
 "15 на 1: вы против 15 сложных ИИ"
-END
-
-GUI:SkirmishPreset16v16
-"16 на 16: вы и 15 сложных союзников против 16 сложных ИИ"
-END
-
-GUI:SkirmishPreset16v16Brutal
-"16 на 16, все жестокие"
-END
-
-GUI:SkirmishPreset23v1
-"23 на 1: вы против 23 сложных ИИ"
 END
 
 GUI:SkirmishPreset2x4
 "2 на 2 на 2 на 2, средние ИИ"
 END
 
-GUI:SkirmishPreset31v1
-"31 на 1: вы против 31 сложного ИИ"
-END
-
-GUI:SkirmishPreset3Way
-"Война троих: 11 на 11 на 10, средние ИИ"
-END
-
 GUI:SkirmishPreset3x4
 "3 команды по 4, средние ИИ"
-END
-
-GUI:SkirmishPreset3x8
-"3 команды по 8, средние ИИ"
-END
-
-GUI:SkirmishPreset4Teams
-"4 команды по 8, средние ИИ"
-END
-
-GUI:SkirmishPreset4v28
-"4 на 28: вы и 3 средних союзника против 28 лёгких ИИ"
 END
 
 GUI:SkirmishPreset4v4
@@ -21075,10 +21039,6 @@ END
 
 GUI:SkirmishPreset7v1
 "7 на 1: вы против 7 сложных ИИ"
-END
-
-GUI:SkirmishPreset8Teams
-"8 команд по 4, разные ИИ"
 END
 
 GUI:SkirmishPreset8v8
@@ -21113,24 +21073,12 @@ GUI:SkirmishPresetFFA16
 "Каждый сам за себя на 16, разные ИИ"
 END
 
-GUI:SkirmishPresetFFA24
-"Каждый сам за себя на 24, разные ИИ"
-END
-
-GUI:SkirmishPresetFFA32
-"Каждый сам за себя на 32, разные ИИ"
-END
-
 GUI:SkirmishPresetFFA8
 "Каждый сам за себя на 8, разные ИИ"
 END
 
 GUI:SkirmishPresetGroup
 "Игроков: %d"
-END
-
-GUI:SkirmishPresetLastStand
-"Последний рубеж: вы и 1 союзник против 30 сложных ИИ"
 END
 
 GUI:SkirmishPresetLoad
@@ -22714,7 +22662,7 @@ GUI:GameModeHint
 END
 
 GUI:GameModeClassicSeats
-"ДО 32 ИГРОКОВ"
+"ДО 16 ИГРОКОВ"
 END
 
 GUI:GameModeDirectStrikeSeats
@@ -22726,7 +22674,7 @@ GUI:GameModeApocalypseSeats
 END
 
 GUI:GameModeClassicSolo
-"ВЫ И ДО 31 ИИ"
+"ВЫ И ДО 15 ИИ"
 END
 
 GUI:GameModeDirectStrikeSolo
@@ -24133,6 +24081,30 @@ OPTIONTIP:PlayerColors
 "«Вы/союзн./враги» красит вас в синий, своих в зелёный, а врагов в красный. Меняется только ваш экран."
 END
 
+GUI:ShownSkins
+"Скины"
+END
+
+GUI:ShownSkins0
+"Все"
+END
+
+GUI:ShownSkins1
+"Моя команда"
+END
+
+GUI:ShownSkins2
+"Только мои"
+END
+
+GUI:ShownSkins3
+"Выкл."
+END
+
+OPTIONTIP:ShownSkins
+"Чьи скины вы видите; «Моя команда» включает и ваши. Меняется только ваш экран."
+END
+
 OPTIONTIP:TargetMarkers
 "Кольцо там, куда нацелено умение и куда оно попадёт. «Классические» возвращают круги оригинальной игры."
 END
@@ -25213,6 +25185,42 @@ GUI:RoomNoMaps
 "Карт нет"
 END
 
+GUI:MapsHere
+"Скачанные"
+END
+
+GUI:MapsToDownload
+"Доступные"
+END
+
+GUI:MapsDownloadAll
+"СКАЧАТЬ ВСЕ · %ls"
+END
+
+GUI:MapMegabytes
+"%ls МБ"
+END
+
+GUI:MapNewVersion
+"НОВАЯ ВЕРСИЯ"
+END
+
+GUI:MapsOffline
+"Нет сети, загрузка после подключения"
+END
+
+GUI:MapDownloading
+"Загрузка"
+END
+
+GUI:RoomMapDownloading
+"Загрузка карты · %ls"
+END
+
+GUI:RoomPlayerDownloading
+"%ls загружает карту · %ls"
+END
+
 GUI:RoomHowMany
 "Сколько мест"
 END
@@ -26097,8 +26105,8 @@ OPTIONNEWS:DepthOfField
 "Мягкий фокус объектива в роликах."
 END
 
-OPTIONNEWS:FoliageQuality
-"Теперь один список, и в нём есть Ультра."
+OPTIONNEWS:ShownSkins
+"Выберите, чьи скины вы видите."
 END
 
 GUI:MonthDay1
@@ -26226,7 +26234,7 @@ OPTIONTIP:FeedFired
 END
 
 OPTIONTIP:FeedPower
-"Лента слева вверху сообщает, что союзник применил умение генерала."
+"Когда вы наблюдаете за матчем, лента слева вверху сообщает, что игрок применил умение генерала."
 END
 
 OPTIONTIP:FeedRank
@@ -26577,6 +26585,10 @@ GUI:UnitEquipped
 "НАДЕТО"
 END
 
+GUI:UnitSkinsShared
+"Общее с: %s"
+END
+
 GUI:UnitSlotLook
 "ВИД"
 END
@@ -26591,6 +26603,10 @@ END
 
 GUI:UnitSlotFire
 "ОГОНЬ"
+END
+
+GUI:UnitSlotEffect
+"ЭФФЕКТ"
 END
 
 GUI:UnitBuildings
@@ -26615,6 +26631,206 @@ END
 
 SKIN:EffectSunLance
 "Копьё солнца"
+END
+
+SKIN:LakePatrol
+"Озёрный дозор"
+END
+
+SKIN:NightPatrol
+"Ночной дозор"
+END
+
+SKIN:WhiteMuzzle
+"Белое дуло"
+END
+
+SKIN:Comet
+"Комета"
+END
+
+SKIN:Rainforest
+"Дождевой лес"
+END
+
+SKIN:SilverBullet
+"Серебряная пуля"
+END
+
+SKIN:ConcreteRoad
+"Бетонка"
+END
+
+SKIN:IronLeaf
+"Железный лист"
+END
+
+SKIN:Foundry
+"Литейный цех"
+END
+
+SKIN:ShootingEmber
+"Летящий уголь"
+END
+
+SKIN:SkyStorm
+"Небесная буря"
+END
+
+SKIN:Swallow
+"Ласточка"
+END
+
+SKIN:NightBeetle
+"Ночной жук"
+END
+
+SKIN:SandSwimmer
+"Песчаный пловец"
+END
+
+SKIN:RedRust
+"Красная ржа"
+END
+
+SKIN:Scorched
+"Опалённый"
+END
+
+SKIN:RacingStripe
+"Гоночная полоса"
+END
+
+SKIN:LineOfFire
+"Линия огня"
+END
+
+SKIN:Meltdown
+"Расплав ядра"
+END
+
+SKIN:RainOfArrows
+"Дождь стрел"
+END
+
+SKIN:SecondSunrise
+"Второй рассвет"
+END
+
+SKIN:LittleSuns
+"Малые солнца"
+END
+
+SKIN:LightLeak
+"Утечка света"
+END
+
+SKIN:RingedPlanet
+"Кольца планеты"
+END
+
+SKIN:MeteorShower
+"Метеорный дождь"
+END
+
+SKIN:Burnout
+"Пробуксовка"
+END
+
+SKIN:Backblast
+"Обратное пламя"
+END
+
+SKIN:PatchedArmor
+"Латаная броня"
+END
+
+SKIN:SunBleached
+"Выцветший заряд"
+END
+
+SKIN:PressureFlame
+"Струя пламени"
+END
+
+SKIN:RedTracers
+"Красные трассы"
+END
+
+SKIN:ArcWelder
+"Дуговая сварка"
+END
+
+SKIN:SandGeysers
+"Гейзеры песка"
+END
+
+SKIN:WhiteArmor
+"Белая броня"
+END
+
+SKIN:FlowingRainbow
+"Радуга"
+END
+
+SKIN:RedSalvo
+"Красный залп"
+END
+
+SKIN:PressureSpray
+"Тугая струя"
+END
+
+SKIN:BurningCraters
+"Горящие воронки"
+END
+
+SKIN:FuelMist
+"Топливный туман"
+END
+
+SKIN:RunwayLights
+"Огни полосы"
+END
+
+SKIN:ArmorShards
+"Осколки брони"
+END
+
+SKIN:HeavyShell
+"Тяжёлый снаряд"
+END
+
+SKIN:AmmoFire
+"Пожар боезапаса"
+END
+
+SKIN:ScorchedEarth
+"Выжженная земля"
+END
+
+SKIN:BlackTail
+"Чёрный хвост"
+END
+
+SKIN:TunnelLamps
+"Лампы туннеля"
+END
+
+SKIN:MineMonster
+"Шахтный монстр"
+END
+
+SKIN:SandbagArmor
+"Мешки с песком"
+END
+
+SKIN:MineRoller
+"Минный каток"
+END
+
+SKIN:ReserveFuel
+"Запас топлива"
 END
 
 GUI:MvpUnits

@@ -18433,58 +18433,6 @@ GUI:SkirmishPreset4x4
 "4 فرق من 4، كمبيوتر (متوسط)"
 END
 
-GUI:SkirmishPreset23v1
-"23 ضد 1: أنت ضد 23 من الكمبيوتر (صعب)"
-END
-
-GUI:SkirmishPreset12v12
-"12 ضد 12، كمبيوتر (صعب)"
-END
-
-GUI:SkirmishPresetFFA24
-"الكل ضد الكل، 24 لاعبا، كمبيوتر (منوّع)"
-END
-
-GUI:SkirmishPreset3x8
-"3 فرق من 8، كمبيوتر (متوسط)"
-END
-
-GUI:SkirmishPreset31v1
-"31 ضد 1: أنت ضد 31 من الكمبيوتر (صعب)"
-END
-
-GUI:SkirmishPreset16v16
-"16 ضد 16: أنت و 15 حليفا (صعب) ضد 16 من الكمبيوتر (صعب)"
-END
-
-GUI:SkirmishPresetFFA32
-"الكل ضد الكل، 32 لاعبا، كمبيوتر (منوّع)"
-END
-
-GUI:SkirmishPreset4Teams
-"4 فرق من 8، كمبيوتر (متوسط)"
-END
-
-GUI:SkirmishPreset8Teams
-"8 فرق من 4، كمبيوتر (منوّع)"
-END
-
-GUI:SkirmishPreset16v16Brutal
-"16 ضد 16، الكل (وحشي)"
-END
-
-GUI:SkirmishPreset4v28
-"4 ضد 28: أنت و 3 حلفاء (متوسط) ضد 28 من الكمبيوتر (سهل)"
-END
-
-GUI:SkirmishPresetLastStand
-"الصمود الأخير: أنت وحليف واحد ضد 30 من الكمبيوتر (صعب)"
-END
-
-GUI:SkirmishPreset3Way
-"حرب ثلاثية: 11 ضد 11 ضد 10، كمبيوتر (متوسط)"
-END
-
 GUI:SkirmishPresetFFA12
 "الكل ضد الكل، 12 لاعبا، كمبيوتر (منوّع)"
 END
@@ -21614,7 +21562,7 @@ GUI:GameModeHint
 END
 
 GUI:GameModeClassicSeats
-"حتى 32 لاعبًا"
+"حتى 16 لاعبًا"
 END
 
 GUI:GameModeDirectStrikeSeats
@@ -21626,7 +21574,7 @@ GUI:GameModeApocalypseSeats
 END
 
 GUI:GameModeClassicSolo
-"أنت وحتى 31 لاعب كمبيوتر"
+"أنت وحتى 15 لاعب كمبيوتر"
 END
 
 GUI:GameModeDirectStrikeSolo
@@ -23033,6 +22981,30 @@ OPTIONTIP:PlayerColors
 "خيار أنت/حليف/عدو يلوّنك بالأزرق وأصدقاءك بالأخضر وأعداءك بالأحمر. تتغير شاشتك فقط."
 END
 
+GUI:ShownSkins
+"المظاهر"
+END
+
+GUI:ShownSkins0
+"الجميع"
+END
+
+GUI:ShownSkins1
+"فريقي"
+END
+
+GUI:ShownSkins2
+"مظاهري فقط"
+END
+
+GUI:ShownSkins3
+"إيقاف"
+END
+
+OPTIONTIP:ShownSkins
+"المظاهر التي تراها؛ ويشمل خيار فريقي مظاهرك أيضًا. تتغير شاشتك فقط."
+END
+
 OPTIONTIP:TargetMarkers
 "الحلقة تحت موضع تصويب القدرة وحيث تسقط. كلاسيكية تعيد دوائر اللعبة الأصلية."
 END
@@ -24117,6 +24089,42 @@ GUI:RoomNoMaps
 "لا توجد خرائط"
 END
 
+GUI:MapsHere
+"تم تنزيلها"
+END
+
+GUI:MapsToDownload
+"متاحة"
+END
+
+GUI:MapsDownloadAll
+"تنزيل الكل · %ls"
+END
+
+GUI:MapMegabytes
+"%ls م.ب"
+END
+
+GUI:MapNewVersion
+"إصدار جديد"
+END
+
+GUI:MapsOffline
+"لا يوجد إنترنت، يبدأ التنزيل عند الاتصال"
+END
+
+GUI:MapDownloading
+"جارٍ التنزيل"
+END
+
+GUI:RoomMapDownloading
+"جارٍ تنزيل الخريطة · %ls"
+END
+
+GUI:RoomPlayerDownloading
+"%ls ينزّل الخريطة · %ls"
+END
+
 GUI:RoomHowMany
 "كم لاعبًا"
 END
@@ -25077,8 +25085,8 @@ OPTIONNEWS:DepthOfField
 "تركيز ناعم للعدسة في المشاهد السينمائية."
 END
 
-OPTIONNEWS:FoliageQuality
-"قائمة واحدة الآن، وفيها فائق."
+OPTIONNEWS:ShownSkins
+"اختر المظاهر التي تراها."
 END
 
 GUI:MonthDay1
@@ -25206,7 +25214,7 @@ OPTIONTIP:FeedFired
 END
 
 OPTIONTIP:FeedPower
-"يخبرك السجل أعلى اليسار حين يستخدم حليف قدرة جنرال."
+"عند مشاهدة مباراة، يخبرك السجل أعلى اليسار حين يستخدم لاعب قدرة جنرال."
 END
 
 OPTIONTIP:FeedRank
@@ -25557,6 +25565,10 @@ GUI:UnitEquipped
 "مجهّز"
 END
 
+GUI:UnitSkinsShared
+"مشترك مع %s"
+END
+
 GUI:UnitSlotLook
 "المظهر"
 END
@@ -25571,6 +25583,10 @@ END
 
 GUI:UnitSlotFire
 "النار"
+END
+
+GUI:UnitSlotEffect
+"المؤثرات"
 END
 
 GUI:UnitBuildings
@@ -25595,6 +25611,206 @@ END
 
 SKIN:EffectSunLance
 "رمح الشمس"
+END
+
+SKIN:LakePatrol
+"دورية البحيرة"
+END
+
+SKIN:NightPatrol
+"دورية ليلية"
+END
+
+SKIN:WhiteMuzzle
+"فوهة بيضاء"
+END
+
+SKIN:Comet
+"مذنب"
+END
+
+SKIN:Rainforest
+"غابة مطيرة"
+END
+
+SKIN:SilverBullet
+"رصاصة فضية"
+END
+
+SKIN:ConcreteRoad
+"طريق خرساني"
+END
+
+SKIN:IronLeaf
+"ورقة حديدية"
+END
+
+SKIN:Foundry
+"مسبك"
+END
+
+SKIN:ShootingEmber
+"جمرة طائرة"
+END
+
+SKIN:SkyStorm
+"عاصفة السماء"
+END
+
+SKIN:Swallow
+"سنونو"
+END
+
+SKIN:NightBeetle
+"خنفساء الليل"
+END
+
+SKIN:SandSwimmer
+"سباح الرمال"
+END
+
+SKIN:RedRust
+"صدأ أحمر"
+END
+
+SKIN:Scorched
+"محترق"
+END
+
+SKIN:RacingStripe
+"خط السباق"
+END
+
+SKIN:LineOfFire
+"خط النار"
+END
+
+SKIN:Meltdown
+"انصهار النواة"
+END
+
+SKIN:RainOfArrows
+"مطر السهام"
+END
+
+SKIN:SecondSunrise
+"شروق ثان"
+END
+
+SKIN:LittleSuns
+"شموس صغيرة"
+END
+
+SKIN:LightLeak
+"تسرب الضوء"
+END
+
+SKIN:RingedPlanet
+"كوكب الحلقات"
+END
+
+SKIN:MeteorShower
+"زخة شهب"
+END
+
+SKIN:Burnout
+"تفحيط"
+END
+
+SKIN:Backblast
+"لهب خلفي"
+END
+
+SKIN:PatchedArmor
+"درع مرقع"
+END
+
+SKIN:SunBleached
+"رأس باهت"
+END
+
+SKIN:PressureFlame
+"لهب مضغوط"
+END
+
+SKIN:RedTracers
+"خطوط حمراء"
+END
+
+SKIN:ArcWelder
+"لحام القوس"
+END
+
+SKIN:SandGeysers
+"نوافير الرمل"
+END
+
+SKIN:WhiteArmor
+"درع أبيض"
+END
+
+SKIN:FlowingRainbow
+"قوس قزح"
+END
+
+SKIN:RedSalvo
+"وابل أحمر"
+END
+
+SKIN:PressureSpray
+"رش مضغوط"
+END
+
+SKIN:BurningCraters
+"حفر مشتعلة"
+END
+
+SKIN:FuelMist
+"ضباب الوقود"
+END
+
+SKIN:RunwayLights
+"أضواء المدرج"
+END
+
+SKIN:ArmorShards
+"شظايا الدرع"
+END
+
+SKIN:HeavyShell
+"قذيفة ثقيلة"
+END
+
+SKIN:AmmoFire
+"حريق الذخيرة"
+END
+
+SKIN:ScorchedEarth
+"أرض محروقة"
+END
+
+SKIN:BlackTail
+"ذيل أسود"
+END
+
+SKIN:TunnelLamps
+"مصابيح النفق"
+END
+
+SKIN:MineMonster
+"وحش المنجم"
+END
+
+SKIN:SandbagArmor
+"درع الأكياس"
+END
+
+SKIN:MineRoller
+"كاسحة ألغام"
+END
+
+SKIN:ReserveFuel
+"وقود احتياطي"
 END
 
 GUI:MvpUnits

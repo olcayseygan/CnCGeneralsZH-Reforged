@@ -30,7 +30,3 @@ GeneralsMD/Code/Data/dx11shaders.shipped -text
 # LF checkout computes another CRC and cannot join a Windows player's game. Tools/stage-overlay.sh makes
 # them CRLF as well, for a checkout made before this line, whose files git does not rewrite.
 GeneralsMD/Code/Data/INI/** text eol=crlf
-
-# The fork's own maps, their map.str and map.ini with them: the bytes that were committed on every platform. A
-# map's CRC covers its rules, and the online sign-in holds every shipped file to one sha256.
-GeneralsMD/Code/Data/Maps/** -text

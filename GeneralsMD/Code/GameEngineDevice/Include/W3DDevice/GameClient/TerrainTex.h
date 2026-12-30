@@ -75,8 +75,9 @@ public:
 	/// Lays each key's block of tiles at its origin (WorldHeightMap::getSkirtFlatTexture).
 	Bool updateSkirt(WorldHeightMap *htMap, const std::vector<Int> &keys, const std::vector<ICoord2D> &origins, Int tilePixels);
 	void setLOD(Int LOD);
-	/// The Ground Relief option's relief of this atlas (TerrainRelief.h), RGBA8 at the atlas's size.
-	Bool buildRelief(WorldHeightMap *htMap, std::vector<UnsignedByte> &relief, Int &width, Int &height);
+	/// The Ground Relief option's relief of this atlas (TerrainRelief.h), RGBA8 at the atlas's size,
+	/// and, when calm is asked for, the calm atlas the close-up grounds lie on (TerrainClose.h).
+	Bool buildRelief(WorldHeightMap *htMap, std::vector<UnsignedByte> &relief, std::vector<UnsignedByte> *calm, Int &width, Int &height);
 };
 
 
@@ -139,8 +140,8 @@ public:
 		// just use default destructor. ~ScorchTextureClass(void);
 };
 
-/// Battle Marks' crater: a bowl lit from the map's sun, made in code (GroundMarks::craterTexel) and drawn
-/// as twice its grey times the ground, so 128 changes nothing.
+/// Battle Marks' crater: a bowl of dug earth lit from the map's sun, made in code (GroundMarks::craterEarth)
+/// and painted over the ground by its alpha.
 class CraterTextureClass : public TextureClass
 {
 	W3DMPO_GLUE(CraterTextureClass)
@@ -149,7 +150,7 @@ protected:
 
 public:
 		CraterTextureClass(void);
-		/// Draws the bowl again if the sun moved since; sun is the unit vector toward it.
+		/// Lights the bowl again if the sun has moved enough to see; sun is the unit vector toward it.
 		void bake(const Vector3 &sun);
 
 private:

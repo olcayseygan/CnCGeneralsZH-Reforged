@@ -44,6 +44,7 @@
 #include "GameClient/ChromaKeyboard.h"
 #include "GameClient/GameConsole.h" // for -freecam
 #include "GameClient/SkirmishRoom.h" // for -skirmishlobby
+#include "GameClient/TankSkin.h" // for -wearskins
 #include "GameNetwork/GameInfo.h" // for the SlotState -autoskirmish hands the AI slots
 #include "GameNetwork/GUIUtil.h" // for HostGameMode
 #include "GameLogic/AI.h" // for aiPersonalityFromName, which -aipersona reads its names with
@@ -2437,6 +2438,16 @@ Int parseSeatName(char *args[], int num)
 	return 1;
 }
 
+/* -wearskins <ids> dresses seat 0 of an -autoskirmish run, "49,50", as a signed-in player's loadout does.  The site is
+	 the only other place a loadout comes from, so a skin could be looked at in the real interface no other way.  The slot
+	 carries it like a room's does, so the replay wears it too. */
+Int parseWearSkins(char *args[], int num)
+{
+	if (num > 1)
+		TankSkin_setLocalLoadout(args[1]);
+	return 2;
+}
+
 /* -aipersona <slot> <name> gives one -autoskirmish (or -netai) AI seat a personality by its name in
 	 AIPersonality (Normal, Attacker, Turtle, ... Random); -aipersona2 <name> gives every odd seat one,
 	 the way -aidiff2 gives them a rung, and -aipersonaall <name> every seat.  An unknown name is Normal.
@@ -2807,6 +2818,10 @@ static Int parseOnlineText( char *args[], int num, AsciiString GlobalData::*fiel
 }
 
 Int parseOnlineCA(char *args[], int num)				{ return parseOnlineText( args, num, &GlobalData::m_onlineCAFile ); }
+/* -mapsite <address> and -mapkey <base64>: where the list of maps to download is and the key it is signed with, as
+	 the launcher knows them (MapDownloads.h).  Without both the game offers none.  -onlineca holds for it too. */
+Int parseMapSite(char *args[], int num)				{ return parseOnlineText( args, num, &GlobalData::m_mapSite ); }
+Int parseMapKey(char *args[], int num)				{ return parseOnlineText( args, num, &GlobalData::m_mapSiteKey ); }
 /* -onlineuser also opens the online screens at startup (Shell::showShell), on top of a main menu, so it
 	 turns the shell map off the way -lanlobby does */
 Int parseOnlineUser(char *args[], int num)
@@ -3552,6 +3567,7 @@ static CommandLineParam params[] =
 	{ "-handicap", parseHandicap },
 	{ "-seatname", parseSeatName },
 	{ "-takeover", parseTakeover },
+	{ "-wearskins", parseWearSkins },
 	{ "-replay", parseReplay },
 	{ "-loadsave", parseLoadSave },
 	// EA kept -file to Debug and Internal, so a Release run had no way into a campaign mission
@@ -3571,6 +3587,8 @@ static CommandLineParam params[] =
 	{ "-relay", parseRelay },
 	{ "-online", parseOnline },
 	{ "-onlineca", parseOnlineCA },
+	{ "-mapsite", parseMapSite },
+	{ "-mapkey", parseMapKey },
 	{ "-onlineuser", parseOnlineUser },
 	{ "-onlinepass", parseOnlinePass },
 	{ "-onlinehost", parseOnlineHostGame },

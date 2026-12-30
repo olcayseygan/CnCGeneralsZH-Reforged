@@ -285,7 +285,7 @@ void HelicopterSlowDeathBehavior::beginSlowDeath( const DamageInfo *damageInfo )
 	// attach particle system to bone if present
 	if( modData->m_attachParticleSystem )
 	{
-		ParticleSystem *pSys = TheParticleSystemManager->createParticleSystem( modData->m_attachParticleSystem );
+		ParticleSystem *pSys = TheParticleSystemManager->createParticleSystemOf( modData->m_attachParticleSystem, getObject() );
 		if( pSys )
 		{
 			

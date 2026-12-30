@@ -41,6 +41,7 @@
 #include "GameClient/Drawable.h"
 #include "GameClient/GameClient.h"
 #include "GameClient/ParticleSys.h"
+#include "GameClient/TankSkin.h"
 #include "GameLogic/Object.h" 
 #include "GameLogic/GameLogic.h" // For frame number
 #include "GameLogic/Module/LaserUpdate.h"
@@ -358,7 +359,7 @@ void LaserUpdate::initLaser( const Object *parent, const Object *target, const C
 				const ParticleSystemTemplate *tmp = TheParticleSystemManager->findTemplate( data->m_particleSystemName );
 				if( tmp )
 				{
-					system = TheParticleSystemManager->createParticleSystem( tmp );
+					system = TheParticleSystemManager->createWornParticleSystem( tmp, m_skin );
 					if( system )
 					{
 						m_particleSystemID = system->getSystemID();
@@ -367,12 +368,15 @@ void LaserUpdate::initLaser( const Object *parent, const Object *target, const C
 			}
 
 			//If we don't have a particle system for the target effect, create it.
-			if( m_targetParticleSystemID == INVALID_PARTICLE_SYSTEM_ID && data->m_targetParticleSystemName.isNotEmpty() )
+			const TankSkinBeam *skinBeam = TankSkin_beam( m_skin );
+			const Bool hasSkinEnd = skinBeam && skinBeam->end.isNotEmpty();
+			const AsciiString &targetSystemName = hasSkinEnd ? skinBeam->end : data->m_targetParticleSystemName;
+			if( m_targetParticleSystemID == INVALID_PARTICLE_SYSTEM_ID && targetSystemName.isNotEmpty() )
 			{
-				const ParticleSystemTemplate *tmp = TheParticleSystemManager->findTemplate( data->m_targetParticleSystemName );
+				const ParticleSystemTemplate *tmp = TheParticleSystemManager->findTemplate( targetSystemName );
 				if( tmp )
 				{
-					system = TheParticleSystemManager->createParticleSystem( tmp );
+					system = TheParticleSystemManager->createWornParticleSystem( tmp, hasSkinEnd ? 0 : m_skin );
 					if( system )
 					{
 						m_targetParticleSystemID = system->getSystemID();

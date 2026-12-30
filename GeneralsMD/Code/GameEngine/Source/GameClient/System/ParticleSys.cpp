@@ -33,6 +33,7 @@
 #include "Common/LogicThread.h"
 
 #include <algorithm>
+#include <atomic>
 #include <mutex>
 
 #define DEFINE_PARTICLE_SYSTEM_NAMES
@@ -109,6 +110,25 @@ static void parseFlipbookGrid( INI *ini, void * /*instance*/, void *store, const
 	if ((1u << log2) != side)
 		throw INI_INVALID_DATA;
 	*(UnsignedByte *)store = log2;
+}
+
+static void parseOrbit( INI *ini, void * /*instance*/, void *store, const void * /*userData*/ )
+{
+	ParticleSystemInfo::Orbit *orbit = (ParticleSystemInfo::Orbit *)store;
+	orbit->across = INI::scanReal( ini->getNextToken() );
+	orbit->up = INI::scanReal( ini->getNextToken() );
+	orbit->turnsPerSecond = INI::scanReal( ini->getNextToken() );
+	orbit->strands = INI::scanUnsignedInt( ini->getNextToken() );
+	orbit->outwardSpeed = INI::scanReal( ini->getNextToken() );
+	const char *around = ini->getNextTokenOrNull();
+	orbit->aroundSpeed = around ? INI::scanReal( around ) : 0.0f;
+	const char *level = around ? ini->getNextTokenOrNull() : NULL;
+	orbit->isLevel = level != NULL;
+	if( level && strcasecmp( level, "Level" ) != 0 )
+	{
+		DEBUG_LOG(( "Orbit ends in '%s', it may only be Level\n", level ));
+		throw INI_INVALID_DATA;
+	}
 }
 
 //-------------------------------------------------------------------------------------------------
@@ -1208,6 +1228,8 @@ ParticleSystemInfo::ParticleSystemInfo()
 	m_flipbookMirror = FALSE;
 	m_flipbookSunSide = FALSE;
 	m_softSmoke = FALSE;
+	m_turnsWithEmitter = FALSE;
+	m_orbit = Orbit();
 
 }
 
@@ -1235,6 +1257,21 @@ void ParticleSystemInfo::tintAllColors( Color tintColor )
 	}
 
 }  // end loadPostProcess
+
+// ------------------------------------------------------------------------------------------------
+void ParticleSystemInfo::turnToSnow( void )
+{
+	const RGBColor SNOW = { 228.0f / 255.0f, 232.0f / 255.0f, 238.0f / 255.0f };		// the rotor wash's over snow
+	const Real SNOW_OPACITY = 1.5f;		// of the earth's: white on white shows less than brown does
+
+	for( Int key = 0; key < MAX_KEYFRAMES; ++key )
+	{
+		m_colorKey[ key ].color = SNOW;
+		GameClientRandomVariable &alpha = m_alphaKey[ key ].var;
+		alpha.setRange( min( alpha.getMinimumValue() * SNOW_OPACITY, 1.0f ), min( alpha.getMaximumValue() * SNOW_OPACITY, 1.0f ),
+			alpha.getDistributionType() );
+	}
+}
 
 
 // ------------------------------------------------------------------------------------------------
@@ -1562,6 +1599,7 @@ ParticleSystem::ParticleSystem( const ParticleSystemTemplate *sysTemplate,
 	m_systemParticlesHead = m_systemParticlesTail = NULL;
 
 	m_isFirstPos = true;
+	m_burstLength = 0.0f;
 	m_template = sysTemplate;
 	m_systemID = id;
 
@@ -1592,6 +1630,7 @@ ParticleSystem::ParticleSystem( const ParticleSystemTemplate *sysTemplate,
 	m_isIdentity = true;
 	m_transform.Make_Identity();
   m_skipParentXfrm = false;
+	m_placedFrame = NEVER_PLACED;
 
 	m_isStopped = false;
 	m_isDestroyed = false;
@@ -2552,6 +2591,25 @@ const ParticleInfo *ParticleSystem::generateParticleInfo( Int particleNum, Int p
 	// specified, which must know where the particle is in space.
 	info.m_pos = *computeParticlePosition();
 	info.m_vel = *computeParticleVelocity( &info.m_pos );
+	if (particleCount > 1)
+		info.m_pos.x += m_burstLength * particleNum / (particleCount - 1);
+
+	const Orbit &orbit = m_template->m_orbit;
+	if (orbit.strands > 0)
+	{
+		const Real shareOfFrame = INT_TO_REAL( particleNum ) / particleCount;
+		// the client's own clock, not the system's age: rings lit anew each frame go on turning where the last stood
+		const Real seconds = (TheGameClient->getFrame() + shareOfFrame) * GAME_SECONDS_PER_LOGICFRAME_REAL;
+		const Real strand = INT_TO_REAL( particleNum % orbit.strands ) / orbit.strands;
+		const Real angle = TWO_PI * (seconds * orbit.turnsPerSecond + strand);
+		const Real outwardSpeed = ConvertRetailPerFrameRate( orbit.outwardSpeed );
+		const Real aroundSpeed = ConvertRetailPerFrameRate( orbit.aroundSpeed );
+		Real Coord3D::*const up = orbit.isLevel ? &Coord3D::x : &Coord3D::z;
+		info.m_pos.y += Cos( angle ) * orbit.across;
+		info.m_pos.*up += Sin( angle ) * orbit.up;
+		info.m_vel.y += Cos( angle ) * outwardSpeed - Sin( angle ) * aroundSpeed;
+		info.m_vel.*up += Sin( angle ) * outwardSpeed + Cos( angle ) * aroundSpeed;
+	}
 
 	// transform the position and velocity, if necessary
 	/// @todo Avoid conversion from Coord3D to Vector3 somehow
@@ -2604,6 +2662,8 @@ const ParticleInfo *ParticleSystem::generateParticleInfo( Int particleNum, Int p
 	info.m_angularDamping = m_angularDamping.getValue();
 
 	info.m_angleZ = m_angleZ.getValue();
+	if (m_template->m_turnsWithEmitter)
+		info.m_angleZ -= m_transform.Get_Z_Rotation();		// a ground aligned card turns the other way (PointGroupClass)
 	info.m_angularRateZ = m_angularRateZ.getValue();
 
 	info.m_lifetime = particleTimerFrames( m_lifetime.getValue() );
@@ -2769,7 +2829,7 @@ Bool ParticleSystem::updateEmission( Int localPlayerIndex, Bool *keepSystem )
 	{
 		if (m_attachFound)
 		{
-			isShrouded = m_attachShrouded;
+			isShrouded = m_attachShrouded || (m_placedFrame != NEVER_PLACED && frame > m_placedFrame + PLACED_LASTS_FRAMES);
 			parentXfrm = &m_attachTransform;
 			m_lastPos = m_pos;
 			m_pos = m_attachPos;
@@ -3962,6 +4022,7 @@ const FieldParse ParticleSystemTemplate::m_fieldParseTable[] =
 	{ "FireLook",										INI::parseBool,												NULL,		offsetof( ParticleSystemTemplate, m_fireLook ) },
 	{ "MuzzleFlash",								INI::parseBool,												NULL,		offsetof( ParticleSystemTemplate, m_muzzleFlash ) },
 	{ "HeatHaze",										INI::parseBool,												NULL,		offsetof( ParticleSystemTemplate, m_heatHaze ) },
+	{ "BlastWaveRadius",						INI::parseReal,												NULL,		offsetof( ParticleSystemTemplate, m_blastWaveRadius ) },
 	{ "ClassicLook",								INI::parseAsciiString,								NULL,		offsetof( ParticleSystemTemplate, m_classicLookName ) },
 	{ "Emissive",										INI::parseBool,												NULL,		offsetof( ParticleSystemTemplate, m_emissive ) },
 	{ "FlipbookGrid",								parseFlipbookGrid,										NULL,		offsetof( ParticleSystemTemplate, m_flipbookGridLog2 ) },
@@ -3971,6 +4032,8 @@ const FieldParse ParticleSystemTemplate::m_fieldParseTable[] =
 	{ "FlipbookMirror",							INI::parseBool,												NULL,		offsetof( ParticleSystemTemplate, m_flipbookMirror ) },
 	{ "FlipbookSunSide",						INI::parseBool,												NULL,		offsetof( ParticleSystemTemplate, m_flipbookSunSide ) },
 	{ "SoftSmoke",									INI::parseBool,												NULL,		offsetof( ParticleSystemTemplate, m_softSmoke ) },
+	{ "TurnsWithEmitter",						INI::parseBool,												NULL,		offsetof( ParticleSystemTemplate, m_turnsWithEmitter ) },
+	{ "Orbit",											parseOrbit,														NULL,		offsetof( ParticleSystemTemplate, m_orbit ) },
 
 	{ "Lifetime",								SPEED_FIELD( ParticleSystemTemplate, m_lifetime ) },
 	{ "SystemLifetime",					SPEED_FIELD( ParticleSystemTemplate, m_systemLifetime ) },
@@ -4148,6 +4211,7 @@ ParticleSystemTemplate::ParticleSystemTemplate( const AsciiString &name ) :
 	m_fireLook = FALSE;
 	m_muzzleFlash = FALSE;
 	m_heatHaze = FALSE;
+	m_blastWaveRadius = 0.0f;
 	m_emissive = FALSE;
 }
 
@@ -4732,6 +4796,16 @@ ParticleSystem *ParticleSystemManager::createParticleSystem( const ParticleSyste
 // ------------------------------------------------------------------------------------------------
 ParticleSystem *ParticleSystemManager::createWornParticleSystem( const ParticleSystemTemplate *sysTemplate, Int skin )
 {
+	// a system of the skin's own burns as it is written, the game's own in the skin's colours
+	static std::atomic<UnsignedInt> replaced{ 0 };		// a skin with several systems for the same one burns them in turn; tick and draw both ask
+	const char *inItsPlace = sysTemplate && skin != 0 ? TankSkin_replacementParticles( skin, sysTemplate->getName(), replaced.load( std::memory_order_relaxed ) ) : NULL;
+	const ParticleSystemTemplate *own = inItsPlace ? findTemplate( inItsPlace ) : sysTemplate;
+	if( own != NULL && own != sysTemplate )
+	{
+		replaced.fetch_add( 1, std::memory_order_relaxed );
+		return createParticleSystem( own );
+	}
+
 	ParticleSystem *system = createParticleSystem( sysTemplate );
 	if( system && skin != 0 )
 		system->wearSkin( skin );
@@ -4739,14 +4813,19 @@ ParticleSystem *ParticleSystemManager::createWornParticleSystem( const ParticleS
 }
 
 // ------------------------------------------------------------------------------------------------
+ParticleSystem *ParticleSystemManager::createParticleSystemOf( const ParticleSystemTemplate *sysTemplate, const Object *obj )
+{
+	return createWornParticleSystem( sysTemplate, sysTemplate ? TankSkin_forParticlesOn( obj, sysTemplate->getName() ) : 0 );
+}
+
+// ------------------------------------------------------------------------------------------------
 /// given a template, instantiate a particle system attached to the given object, and return its ID
 // ------------------------------------------------------------------------------------------------
 ParticleSystemID ParticleSystemManager::createAttachedParticleSystemID( 
 																			const ParticleSystemTemplate *sysTemplate,
-																			Object* attachTo,
-																			Bool createSlaves )
+																			Object* attachTo )
 {
-	ParticleSystem* pSystem = TheParticleSystemManager->createParticleSystem(sysTemplate, createSlaves);
+	ParticleSystem* pSystem = createParticleSystemOf(sysTemplate, attachTo);
 	if (pSystem && attachTo)
 		pSystem->attachToObject(attachTo);
 	return pSystem ? pSystem->getSystemID() : INVALID_PARTICLE_SYSTEM_ID;

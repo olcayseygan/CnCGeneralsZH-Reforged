@@ -38,6 +38,7 @@
 #include "GameLogic/Object.h"
 #include "GameClient/Shadow.h"
 #include "GameClient/FXList.h"
+#include "GameClient/ParticleSys.h"
 #include "GameLogic/TerrainLogic.h"
 
 #include "WW3D2/hanim.h"
@@ -104,14 +105,47 @@ void W3DDebrisDraw::setFullyObscuredByShroud(Bool fullyObscured)
 //-------------------------------------------------------------------------------------------------
 void W3DDebrisDraw::setModelName(AsciiString name, Color color, ShadowType t)
 {
+	// a piece of a skinned unit flies in its paint
+	setPaintedModel(name, color, t, ownerSkin(getDrawable(), name));
+}
+
+//-------------------------------------------------------------------------------------------------
+void W3DDebrisDraw::setProp(const AsciiString& name, Color color, Int skin, const std::vector<AsciiString>& hiddenParts)
+{
+	setPaintedModel(name, color, SHADOW_VOLUME, skin);
+	for (size_t i = 0; m_renderObject && i < hiddenParts.size(); ++i)
+		hideShowSubObject(m_renderObject, hiddenParts[i].str(), TRUE);
+}
+
+//-------------------------------------------------------------------------------------------------
+void W3DDebrisDraw::bendBone(const AsciiString& bone, const Matrix3D& by)
+{
+	const Int index = m_renderObject ? m_renderObject->Get_Bone_Index(bone.str()) : 0;
+	if (index == 0)
+		return;		// the root moves with the drawable
+	m_renderObject->Capture_Bone(index);
+	m_renderObject->Control_Bone(index, by);
+}
+
+//-------------------------------------------------------------------------------------------------
+void W3DDebrisDraw::setPaintedModel(const AsciiString& name, Color color, ShadowType t, Int skin)
+{
   if (m_renderObject == NULL && !name.isEmpty())
 	{
+		// the wreck still has it: the piece flies on for the simulation, unseen and without its smoke.
+		// ponytail: its clang on landing is still heard, among the scraps' own
+		if (isPieceStillOnWreck(*getDrawable(), name))
+		{
+			m_modelName = name;
+			m_modelColor = color;
+			TheParticleSystemManager->destroyAttachedSystems(getDrawable()->getObject());
+			return;
+		}
 		Int hexColor = 0;
 		if (color != 0)
 			hexColor = color | 0xFF000000;
-		// a piece of a skinned unit flies in its paint
 		m_renderObject = W3DDisplay::m_assetManager->Create_Render_Obj(name.str(), getDrawable()->getScale(), hexColor,
-			NULL, NULL, ownerSkin(getDrawable(), name));
+			NULL, NULL, skin);
 		DEBUG_ASSERTCRASH(m_renderObject, ("Debris model %s not found!\n",name.str()));
 		if (m_renderObject)
 		{

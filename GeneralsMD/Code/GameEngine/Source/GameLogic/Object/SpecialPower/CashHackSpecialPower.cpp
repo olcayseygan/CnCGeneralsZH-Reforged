@@ -31,6 +31,7 @@
 #include "PreRTS.h"	// This must go first in EVERY cpp file int the GameEngine
 
 #include "Common/Player.h"
+#include "Common/SpecialPower.h"
 #include "Common/Team.h"
 #include "Common/Xfer.h"
 #include "GameClient/GameText.h"
@@ -38,6 +39,7 @@
 #include "GameLogic/PartitionManager.h"
 #include "GameLogic/Module/CashHackSpecialPower.h"
 #include "GameClient/InGameUI.h"
+#include "GameClient/FXList.h"
 
 // ------------------------------------------------------------------------------------------------
 // ------------------------------------------------------------------------------------------------
@@ -167,6 +169,7 @@ void CashHackSpecialPower::doSpecialPowerAtObject( Object *victim, UnsignedInt c
 			pos.set( victim->getPosition() );
 			pos.z += 30.0f; //add a little z to make it show up above the unit.
 			TheInGameUI->addMoneyText( -(Int)cash, &pos, victim->getControllingPlayer() );
+			FXList::doStolen( getCashHackSpecialPowerModuleData()->m_specialPowerTemplate->getName(), self, victim, (Int)cash );
 		}
 	}
 

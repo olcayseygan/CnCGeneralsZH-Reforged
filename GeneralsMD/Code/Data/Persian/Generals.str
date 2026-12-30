@@ -19957,58 +19957,6 @@ GUI:SkirmishPreset4x4
 "4 تیم 4 نفره، کامپیوترهای متوسط"
 END
 
-GUI:SkirmishPreset23v1
-"23 به 1: شما در برابر 23 کامپیوتر سخت"
-END
-
-GUI:SkirmishPreset12v12
-"12 به 12، کامپیوترهای سخت"
-END
-
-GUI:SkirmishPresetFFA24
-"همه علیه همه 24 نفره، کامپیوترهای مختلط"
-END
-
-GUI:SkirmishPreset3x8
-"3 تیم 8 نفره، کامپیوترهای متوسط"
-END
-
-GUI:SkirmishPreset31v1
-"31 به 1: شما در برابر 31 کامپیوتر سخت"
-END
-
-GUI:SkirmishPreset16v16
-"16 به 16: شما و 15 متحد سخت در برابر 16 کامپیوتر سخت"
-END
-
-GUI:SkirmishPresetFFA32
-"همه علیه همه 32 نفره، کامپیوترهای مختلط"
-END
-
-GUI:SkirmishPreset4Teams
-"4 تیم 8 نفره، کامپیوترهای متوسط"
-END
-
-GUI:SkirmishPreset8Teams
-"8 تیم 4 نفره، کامپیوترهای مختلط"
-END
-
-GUI:SkirmishPreset16v16Brutal
-"16 به 16، همه بی‌رحم"
-END
-
-GUI:SkirmishPreset4v28
-"4 به 28: شما و 3 متحد متوسط در برابر 28 کامپیوتر آسان"
-END
-
-GUI:SkirmishPresetLastStand
-"آخرین ایستادگی: شما و 1 متحد در برابر 30 کامپیوتر سخت"
-END
-
-GUI:SkirmishPreset3Way
-"جنگ سه‌جانبه: 11 به 11 به 10، کامپیوترهای متوسط"
-END
-
 GUI:SkirmishPresetFFA12
 "همه علیه همه 12 نفره، کامپیوترهای مختلط"
 END
@@ -23170,7 +23118,7 @@ GUI:GameModeHint
 END
 
 GUI:GameModeClassicSeats
-"تا 32 بازیکن"
+"تا 16 بازیکن"
 END
 
 GUI:GameModeDirectStrikeSeats
@@ -23182,7 +23130,7 @@ GUI:GameModeApocalypseSeats
 END
 
 GUI:GameModeClassicSolo
-"شما و تا 31 کامپیوتر"
+"شما و تا 15 کامپیوتر"
 END
 
 GUI:GameModeDirectStrikeSolo
@@ -23789,8 +23737,8 @@ OPTIONNEWS:DepthOfField
 "تاری ملایم لنز در میان‌پرده‌ها."
 END
 
-OPTIONNEWS:FoliageQuality
-"اکنون یک فهرست، همراه فوق‌العاده."
+OPTIONNEWS:ShownSkins
+"انتخاب کنید پوسته‌های چه کسانی را ببینید."
 END
 
 GUI:MonthDay1
@@ -24741,6 +24689,30 @@ OPTIONTIP:PlayerColors
 "حالت «شما، متحدان، دشمنان» شما را آبی، دوستان را سبز و دشمنان را سرخ می‌کند. فقط صفحه شما تغییر می‌کند."
 END
 
+GUI:ShownSkins
+"پوسته‌ها"
+END
+
+GUI:ShownSkins0
+"همه"
+END
+
+GUI:ShownSkins1
+"تیم من"
+END
+
+GUI:ShownSkins2
+"فقط خودم"
+END
+
+GUI:ShownSkins3
+"خاموش"
+END
+
+OPTIONTIP:ShownSkins
+"پوسته‌هایی که می‌بینید؛ «تیم من» پوسته‌های خودتان را هم دربر دارد. فقط صفحه شما تغییر می‌کند."
+END
+
 OPTIONTIP:TargetMarkers
 "حلقه زیر هدف‌گیری یک قدرت و جای فرود آن. کلاسیک دایره‌های بازی اصلی را برمی‌گرداند."
 END
@@ -24814,7 +24786,7 @@ OPTIONTIP:FeedFired
 END
 
 OPTIONTIP:FeedPower
-"گزارش بالا سمت چپ می‌گوید متحدی از قدرت ژنرال استفاده کرده است."
+"هنگام تماشای مسابقه، گزارش بالا سمت چپ می‌گوید بازیکنی از قدرت ژنرال استفاده کرده است."
 END
 
 OPTIONTIP:FeedRank
@@ -25921,6 +25893,42 @@ GUI:RoomNoMaps
 "نقشه‌ای نیست"
 END
 
+GUI:MapsHere
+"دانلودشده"
+END
+
+GUI:MapsToDownload
+"قابل دانلود"
+END
+
+GUI:MapsDownloadAll
+"دانلود همه · %ls"
+END
+
+GUI:MapMegabytes
+"%ls مگابایت"
+END
+
+GUI:MapNewVersion
+"نسخه جدید"
+END
+
+GUI:MapsOffline
+"اینترنت نیست، پس از اتصال دانلود می‌شود"
+END
+
+GUI:MapDownloading
+"در حال دانلود"
+END
+
+GUI:RoomMapDownloading
+"در حال دانلود نقشه · %ls"
+END
+
+GUI:RoomPlayerDownloading
+"%ls در حال دانلود نقشه است · %ls"
+END
+
 GUI:RoomHowMany
 "چند تا"
 END
@@ -26785,6 +26793,10 @@ GUI:UnitEquipped
 "در استفاده"
 END
 
+GUI:UnitSkinsShared
+"مشترک با %s"
+END
+
 GUI:UnitSlotLook
 "ظاهر"
 END
@@ -26799,6 +26811,10 @@ END
 
 GUI:UnitSlotFire
 "آتش"
+END
+
+GUI:UnitSlotEffect
+"جلوه"
 END
 
 GUI:UnitBuildings
@@ -26823,6 +26839,206 @@ END
 
 SKIN:EffectSunLance
 "نیزه خورشید"
+END
+
+SKIN:LakePatrol
+"گشت دریاچه"
+END
+
+SKIN:NightPatrol
+"گشت شبانه"
+END
+
+SKIN:WhiteMuzzle
+"لوله سفید"
+END
+
+SKIN:Comet
+"دنباله‌دار"
+END
+
+SKIN:Rainforest
+"جنگل بارانی"
+END
+
+SKIN:SilverBullet
+"گلوله نقره‌ای"
+END
+
+SKIN:ConcreteRoad
+"جاده بتنی"
+END
+
+SKIN:IronLeaf
+"برگ آهنین"
+END
+
+SKIN:Foundry
+"ریخته‌گری"
+END
+
+SKIN:ShootingEmber
+"اخگر گذرا"
+END
+
+SKIN:SkyStorm
+"طوفان آسمان"
+END
+
+SKIN:Swallow
+"پرستو"
+END
+
+SKIN:NightBeetle
+"سوسک شب"
+END
+
+SKIN:SandSwimmer
+"شناگر شن"
+END
+
+SKIN:RedRust
+"زنگ سرخ"
+END
+
+SKIN:Scorched
+"سوخته"
+END
+
+SKIN:RacingStripe
+"نوار مسابقه"
+END
+
+SKIN:LineOfFire
+"خط آتش"
+END
+
+SKIN:Meltdown
+"ذوب هسته"
+END
+
+SKIN:RainOfArrows
+"باران تیر"
+END
+
+SKIN:SecondSunrise
+"طلوع دوم"
+END
+
+SKIN:LittleSuns
+"خورشیدهای کوچک"
+END
+
+SKIN:LightLeak
+"نشت نور"
+END
+
+SKIN:RingedPlanet
+"سیاره حلقه‌دار"
+END
+
+SKIN:MeteorShower
+"بارش شهابی"
+END
+
+SKIN:Burnout
+"تیک‌آف"
+END
+
+SKIN:Backblast
+"شعله عقب"
+END
+
+SKIN:PatchedArmor
+"زره وصله‌دار"
+END
+
+SKIN:SunBleached
+"کلاهک رنگ‌پریده"
+END
+
+SKIN:PressureFlame
+"شعله پرفشار"
+END
+
+SKIN:RedTracers
+"رسام سرخ"
+END
+
+SKIN:ArcWelder
+"جوش قوسی"
+END
+
+SKIN:SandGeysers
+"فواره شن"
+END
+
+SKIN:WhiteArmor
+"زره سفید"
+END
+
+SKIN:FlowingRainbow
+"رنگین‌کمان"
+END
+
+SKIN:RedSalvo
+"رگبار سرخ"
+END
+
+SKIN:PressureSpray
+"پاشش پرفشار"
+END
+
+SKIN:BurningCraters
+"گودال‌های سوزان"
+END
+
+SKIN:FuelMist
+"مه سوخت"
+END
+
+SKIN:RunwayLights
+"چراغ‌های باند"
+END
+
+SKIN:ArmorShards
+"ترکش زره"
+END
+
+SKIN:HeavyShell
+"گلوله سنگین"
+END
+
+SKIN:AmmoFire
+"آتش مهمات"
+END
+
+SKIN:ScorchedEarth
+"زمین سوخته"
+END
+
+SKIN:BlackTail
+"دم سیاه"
+END
+
+SKIN:TunnelLamps
+"چراغ‌های تونل"
+END
+
+SKIN:MineMonster
+"هیولای معدن"
+END
+
+SKIN:SandbagArmor
+"زره کیسه‌شن"
+END
+
+SKIN:MineRoller
+"غلتک مین"
+END
+
+SKIN:ReserveFuel
+"سوخت ذخیره"
 END
 
 GUI:MvpUnits

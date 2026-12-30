@@ -41,6 +41,7 @@
 #include "Common/ThingFactory.h"
 #include "Common/ThingTemplate.h"
 #include "Common/Xfer.h"
+#include "GameClient/CaptureLook.h"
 #include "GameClient/ClientRandomValue.h"
 #include "GameClient/Drawable.h"
 #include "GameClient/GameClient.h"
@@ -48,6 +49,7 @@
 #include "GameClient/LoadScreen.h"
 #include "GameClient/ObserverCamera.h"
 #include "GameClient/ParticleSys.h"
+#include "GameClient/TankSkin.h"
 #include "GameLogic/DayNightCycle.h"
 #include "GameLogic/GameLogic.h"
 #include "GameLogic/Object.h"
@@ -80,6 +82,7 @@
 #include "WW3D2/rendobj.h"
 #include "WW3D2/rinfo.h"
 #include "WW3D2/shader.h"
+#include "WW3D2/skinshader.h"
 #include "WW3D2/texture.h"
 #include "WW3D2/vertmaterial.h"
 #include "WW3D2/w3d_file.h"
@@ -151,6 +154,8 @@ const Real BLAST_FRESH = 1.0f;				// game seconds a blast still throws what a de
 const Real BLAST_DEBRIS_LIES = 12.0f;	// game seconds a thrown piece lies before it goes into the ground
 const Real BLAST_BOUNDS_MARGIN = 500.0f;	// the culling box once blasted: the fastest pieces roll to a stop 450 out
 const Real BLAST_BOUNDS_RISE = 80.0f;		// and over the top: the steepest go 60 up
+const Real INWARD_SECONDS = 0.65f;		// game seconds a skin's fall into itself takes before it throws the pieces out
+const Real ASH_SECONDS = 5.0f;				// game seconds a skin's statue of ash stands and blows away in
 const Real DUST_VOLUME = 6.0f;			// a fragment at least this big raises dust where it comes down
 const Int MAX_DUST = 24;						// puffs a structure, over its life
 const char *const DUST_SYSTEM = "TreeBounceDust";
@@ -1087,6 +1092,7 @@ public:
 	~FractureRenderObjClass();
 
 	virtual RenderObjClass *Clone( void ) const { return NULL; }		///< never copied: a ghost copies the model
+	virtual const char *Get_Name( void ) const { return m_modelName.str(); }		///< the model's it stands or stood for, whose snow and soot it wears (shaderPaint)
 	virtual void Render( RenderInfoClass &rinfo );
 	virtual bool Cast_Ray( RayCollisionTestClass &raytest );
 	virtual void Get_Obj_Space_Bounding_Sphere( SphereClass &sphere ) const;
@@ -1149,8 +1155,9 @@ private:
 		Bool sinks;							///< FRAGMENT_SINKS in a plain fall: lies SINKER_LIES, as fromHit otherwise
 		Bool blown;							///< thrown by a big blast: lies BLAST_DEBRIS_LIES, as fromHit otherwise
 		Bool landed;
-		Vector3 offset;					///< a gun's turn at the death, folded into the bake
-		Matrix3x3 turn;
+		Vector3 offset;					///< a gun's turn at the death, folded into the bake; a staged piece's place then, model space
+		Matrix3x3 turn;					///< the same; a staged piece's turn then, world
+		Bool staged;						///< goes a skin's way (stepStaged) until it lets go
 		Real restZ;							///< an aimed plain fall's piece or a ruin piece dropped onto what is under it: its centroid's height there; NO_REST_Z otherwise
 	};
 
@@ -1175,6 +1182,11 @@ private:
 	void step( Real now );
 	void stepTrack( Moving &m, Real now );
 	void stepFall( Moving &m, Real dt, Real now );
+	void chooseFall( Bool isPlain );
+	Bool stage( Moving &m );
+	void stepStaged( Moving &m, Real now );
+	Bool isAsh( void ) const { return m_fall == TANK_SKIN_FALLS_TO_ASH && !m_ruin; }
+	Real ashGone( void ) const { return WWMath::Clamp( ( m_now - m_deathTime ) / ASH_SECONDS, 0.0f, 1.0f ); }
 	Real floorAt( const Vector3 &p ) const;
 	void pileOn( std::vector<Real> &pile, unsigned fragment, const Vector3 &p, const Matrix3x3 &rot, Bool stands ) const;
 	void aimPlainFall( size_t first );
@@ -1194,7 +1206,8 @@ private:
 	Drawable *m_drawable;
 	W3DModelDraw *m_modelDraw;						///< the drawable's draw it stands in for (pickModelDraw), NULL once orphaned
 	RenderObjClass *m_model;
-	std::vector<TextureClass *> m_look;		///< per material: the texture the live model wears there, NULL for the file's own (takeLook)
+	AsciiString m_modelName;
+	std::vector<TextureClass *> m_look;	///< per material: the texture the live model wears there, NULL for the file's own (takeLook)
 	std::vector<Int> m_garrison;					///< the meshes of the live model's finest level that a garrison brought (takeGarrison)
 	std::vector<Fracture::Leaning> m_garrisonLeans;	///< and what each leans on
 	std::vector<Int> m_modelBones;				///< per slot, in m_model
@@ -1232,6 +1245,8 @@ private:
 	Real m_blastRadius;											///< its reach, 0 for none yet
 	Real m_blastAt;													///< game seconds it reached it
 	Real m_reach;														///< how far past the model the culling box goes
+	TankSkinFall m_fall;										///< the owner's skin's, chosen at the death
+	Fracture::Dominoes m_dominoes;
 };
 
 //-------------------------------------------------------------------------------------------------
@@ -1241,7 +1256,7 @@ FractureRenderObjClass::FractureRenderObjClass( Shared *shared, Drawable *drawab
 	m_now( -1.0f ), m_deathTime( 0.0f ), m_removedVolume( 0.0f ), m_dustLeft( MAX_DUST ), m_dirty( TRUE ),
 	m_collapsing( FALSE ), m_dropped( FALSE ), m_settled( FALSE ), m_ruin( FALSE ), m_damagedLook( FALSE ),
 	m_houseMaterial( NULL ), m_ruinRoot( true ), m_ruinAt( -1.0f ), m_ruinBurn( -1.0f ), m_fate( KeptWreck::STAYS ), m_shownVersion( 0 ), m_movingVolumeAt( 0.0f ), m_castsVolume( castsVolumeWhole( drawable ) ),
-	m_blastCenter( 0, 0, 0 ), m_blastRadius( 0.0f ), m_blastAt( 0.0f ), m_reach( BOUNDS_MARGIN )
+	m_blastCenter( 0, 0, 0 ), m_blastRadius( 0.0f ), m_blastAt( 0.0f ), m_reach( BOUNDS_MARGIN ), m_fall( TANK_SKIN_FALLS_PLAINLY ), m_dominoes()
 {
 	++shared->users;
 	const size_t count = shared->asset.fragments.size();
@@ -1372,6 +1387,7 @@ FractureRenderObjClass::Moving FractureRenderObjClass::still( unsigned fragment,
 	m.sinks = FALSE;
 	m.blown = FALSE;
 	m.landed = FALSE;
+	m.staged = FALSE;
 	m.offset.Set( 0, 0, 0 );
 	m.turn.Make_Identity();
 	m.restZ = NO_REST_Z;
@@ -1439,6 +1455,8 @@ void FractureRenderObjClass::follow( void )
 	if( model != m_model )
 	{
 		REF_PTR_SET( m_model, model );
+		if( model )
+			m_modelName = model->Get_Name();
 		takeLook();
 		takeGarrison();
 		for( size_t s = 1; s < m_modelBones.size(); ++s )
@@ -1835,7 +1853,8 @@ void FractureRenderObjClass::collapse( Bool over )
 	m_root.Get_Orthogonal_Inverse( rootInverse );
 	const Real top = a.boxMax[2] > 1.0f ? a.boxMax[2] : 1.0f;
 	const size_t first = m_moving.size();
-	for( size_t i = 0; i < a.fragments.size(); ++i )
+	chooseFall( over || blown || m_collapse != NULL );
+	for( size_t i = 0; i < a.fragments.size() && !isAsh(); ++i )
 	{
 		if( !m_standing[i] )
 			continue;
@@ -1853,7 +1872,7 @@ void FractureRenderObjClass::collapse( Bool over )
 			m.offset = delta * centroid - centroid;
 			m.track = TRUE;
 		}
-		else
+		else if( !stage( m ) )
 		{
 			if( f.grounded )
 			{
@@ -1891,7 +1910,7 @@ void FractureRenderObjClass::collapse( Bool over )
 		m_standing[i] = 0;
 		m_moving.push_back( m );
 	}
-	if( m_collapse == NULL && !blown )
+	if( m_collapse == NULL && !blown && m_fall == TANK_SKIN_FALLS_PLAINLY )
 		aimPlainFall( first );
 	m_dirty = TRUE;
 	Vector3 fromBlast = m_root.Get_Translation() - m_blastCenter;		// logged: how far out a blown one stood
@@ -2084,6 +2103,91 @@ void FractureRenderObjClass::stepTrack( Moving &m, Real now )
 }
 
 //-------------------------------------------------------------------------------------------------
+/// The fall the owner's skins have for this building, where nothing else says how it comes down.
+//-------------------------------------------------------------------------------------------------
+void FractureRenderObjClass::chooseFall( Bool isPlain )
+{
+	const Real THROWN_FURTHER = 1.3f;			// than the corners the blast's edge goes, or they would drop where they are
+	if( isPlain || m_drawable == NULL )
+		return;
+	m_fall = TankSkin_fallOf( TankSkin_ofPlayer( m_drawable->getObjectForDraw().skinPlayerIndex ), m_drawable->getTemplate()->getName() );
+	if( m_fall == TANK_SKIN_FALLS_TO_ASH && !CaptureLook_replacesFlash() )
+		m_fall = TANK_SKIN_FALLS_PLAINLY;		// no ash is drawn here
+	const Fracture::Asset &a = m_shared->asset;
+	if( m_fall == TANK_SKIN_FALLS_AS_DOMINOES )
+	{
+		// ponytail: a load lays these as a plain fall does; they need a way of their own in the save to lie as they went over
+		const Fracture::Dominoes row = Fracture::rowOf( a, 1.0f );
+		Vector3 away( row.along == 0 ? 1.0f : 0.0f, row.along == 0 ? 0.0f : 1.0f, 0.0f );
+		if( m_hasSource )
+			Matrix3D::Inverse_Rotate_Vector( m_root, m_root.Get_Translation() - m_source, &away );
+		m_dominoes = Fracture::rowOf( a, away[row.along] );
+	}
+	else if( m_fall == TANK_SKIN_FALLS_INWARD )
+	{
+		const Vector3 middle = m_root.Get_Translation();
+		const Coord3D at = { middle.X, middle.Y, middle.Z };
+		blasted( at, THROWN_FURTHER * Vector3( a.boxMax[0], a.boxMax[1], 0.0f ).Length() );
+		m_way = BLOWN_WAY;		// a save keeps it as what it ends as
+	}
+	else if( m_fall == TANK_SKIN_FALLS_TO_ASH )
+	{
+		m_present.assign( m_present.size(), 0 );
+		m_way = BLOWN_WAY;
+	}
+}
+
+//-------------------------------------------------------------------------------------------------
+/// Sends a piece the skin's way.  FALSE for one that is left to the plain fall, or to stand.
+//-------------------------------------------------------------------------------------------------
+Bool FractureRenderObjClass::stage( Moving &m )
+{
+	const Real LOWEST_SLAB = 4.0f;		// the foundation does not go over
+	const Fracture::Fragment &f = m_shared->asset.fragments[m.fragment];
+	const Bool isDomino = m_fall == TANK_SKIN_FALLS_AS_DOMINOES && f.boxMax[2] > LOWEST_SLAB;
+	const Bool isPulledIn = m_fall == TANK_SKIN_FALLS_INWARD && !f.grounded;
+	if( !isDomino && !isPulledIn )
+		return FALSE;
+	Matrix3D rootInverse;
+	m_root.Get_Orthogonal_Inverse( rootInverse );
+	m.staged = TRUE;
+	m.offset = rootInverse * m.pos;
+	m.turn = m.rot;
+	m.start = m_deathTime + ( isDomino ? Fracture::dominoDown( Fracture::dominoAt( m_dominoes, &m.offset.X ) ) : INWARD_SECONDS );
+	if( isPulledIn || ( f.flags & Fracture::FRAGMENT_SINKS ) )
+		m_present[m.fragment] = 0;		// thrown debris or gone into the ground, not ruin
+	return TRUE;
+}
+
+//-------------------------------------------------------------------------------------------------
+void FractureRenderObjClass::stepStaged( Moving &m, Real now )
+{
+	const Real MIDDLE = 0.35f;				// of its height, where it is drawn in to
+	const Real gone = max( 0.0f, now - m_deathTime );
+	float at[3];
+	Vector3 round( 0.0f, 0.0f, 1.0f );
+	Real turned;
+	if( m_fall == TANK_SKIN_FALLS_AS_DOMINOES )
+	{
+		turned = Fracture::dominoPose( m_dominoes, Fracture::dominoAt( m_dominoes, &m.offset.X ), &m.offset.X, gone, at );
+		round = m_dominoes.along == 0 ? Vector3( 0.0f, m_dominoes.way, 0.0f ) : Vector3( -m_dominoes.way, 0.0f, 0.0f );
+	}
+	else
+		turned = Fracture::pulledIn( &m.offset.X, MIDDLE * m_shared->asset.boxMax[2], gone / INWARD_SECONDS, at );
+	Vector3 axis;
+	Matrix3D::Rotate_Vector( m_root, round, &axis );
+	m.pos = m_root * Vector3( at[0], at[1], at[2] );
+	m.rot = Matrix3x3( axis, turned ) * m.turn;
+	if( now < m.start )
+		return;
+	m.staged = FALSE;
+	if( m_fall == TANK_SKIN_FALLS_INWARD )
+		throwFromBlast( m );
+	else if( m_shared->asset.fragments[m.fragment].flags & Fracture::FRAGMENT_SINKS )
+		m.fromHit = m.sinks = TRUE;
+}
+
+//-------------------------------------------------------------------------------------------------
 void FractureRenderObjClass::stepFall( Moving &m, Real dt, Real now )
 {
 	if( m.restedAt >= 0.0f || now < m.start )
@@ -2256,6 +2360,8 @@ void FractureRenderObjClass::step( Real now )
 			Moving &m = m_moving[i];
 			if( m.track )
 				stepTrack( m, at );
+			else if( m.staged )
+				stepStaged( m, at );
 			else
 				stepFall( m, dt, at );
 		}
@@ -2281,6 +2387,14 @@ void FractureRenderObjClass::step( Real now )
 		m_moving[kept++] = m;
 	}
 	m_moving.resize( kept );
+	if( isAsh() && !m_settled )
+	{
+		if( ashGone() < 1.0f )
+			return;
+		m_standing.assign( m_standing.size(), 0 );
+		m_present = m_standing;
+		m_settled = m_dirty = TRUE;
+	}
 	if( m_collapsing && !m_settled )
 	{
 		Bool settled = TRUE;
@@ -2524,6 +2638,8 @@ Bool FractureRenderObjClass::orphanTick( void )
 		m_ruinAt = now;
 		m_ruinRoot = m_root;
 	}
+	if( m_fall == TANK_SKIN_FALLS_TO_ASH && m_moving.empty() )
+		return FALSE;		// the wind took it all
 	const Bool burns = RenderEffects::DissolveAvailable();
 	// one that stays (KeptWreck.h) has lain its time already, and goes when something takes it
 	if( burns && KeptWreck::areKept() && m_ruinBurn < 0.0f && m_moving.empty() )
@@ -2602,12 +2718,14 @@ Real FractureRenderObjClass::burnShare( const Moving &m ) const
 
 //-------------------------------------------------------------------------------------------------
 /** The pieces burning away (a knocked out piece after it has lain, an orphan's ruin at its end) take
-	the dissolve over whatever look the drawable wears, and in the sun's map cast until half has gone. */
+	the dissolve over whatever look the drawable wears but the soot and the snow on it, and in the sun's
+	map cast until half has gone. */
 //-------------------------------------------------------------------------------------------------
 void FractureRenderObjClass::drawGeometry( Bool materials, Bool caster )
 {
 	float wornParameters[4];
 	const unsigned worn = RenderEffects::RequestedDrawEffect( wornParameters );
+	const unsigned burningLook = DRAW_EFFECT_DISSOLVE | ( worn & DRAW_PAINTS );
 	const Bool burnDrawn = !caster && RenderEffects::TakesDrawEffect( DRAW_EFFECT_DISSOLVE );
 	const float clock = (float)( WW3D::Get_Sync_Time() % 3600000u ) * 0.001f;
 	if( m_ruin && m_ruinBurn >= 0.0f )
@@ -2620,8 +2738,17 @@ void FractureRenderObjClass::drawGeometry( Bool materials, Bool caster )
 		{
 			const float burn[4] = { clock, (float)m_ruinBurn, m_ruinRoot.Get_Z_Translation(),
 				(float)max( 1.0f, m_shared->asset.boxMax[2] * 1.1f ) };
-			RenderEffects::SetDrawEffect( DRAW_EFFECT_DISSOLVE, burn );
+			RenderEffects::SetDrawEffect( burningLook, burn );
 		}
+	}
+	const Bool ashDrawn = isAsh() && !caster && RenderEffects::TakesDrawEffect( DRAW_EFFECT_SKIN );
+	if( isAsh() && !ashDrawn && ashGone() >= 0.5f )
+		return;
+	if( ashDrawn )
+	{
+		float ash[4];
+		SkinShader_Pack( clock, SKIN_COVER_ASH, (float)ashGone(), 1.0f, m_root.Get_Z_Translation(), REAL_TO_INT_CEIL( m_shared->asset.boxMax[2] ), 0, ash );
+		RenderEffects::SetDrawEffect( DRAW_EFFECT_SKIN, ash );
 	}
 	unsigned lastChunk = 0xFFFFFFFF;
 	for( size_t g = 0; g < m_groups.size(); ++g )
@@ -2641,7 +2768,7 @@ void FractureRenderObjClass::drawGeometry( Bool materials, Bool caster )
 			applyMaterial( group.material );
 		DX8Wrapper::Draw_Triangles( (unsigned short)group.start, (unsigned short)( group.count / 3 ), 0, (unsigned short)chunk.vertexCount );
 	}
-	if( m_ruin && m_ruinBurn >= 0.0f && burnDrawn )
+	if( ashDrawn || ( m_ruin && m_ruinBurn >= 0.0f && burnDrawn ) )
 		RenderEffects::SetDrawEffect( worn, wornParameters );
 	// what moves, a fragment at a time
 	const Fracture::Asset &a = m_shared->asset;
@@ -2667,7 +2794,7 @@ void FractureRenderObjClass::drawGeometry( Bool materials, Bool caster )
 		{
 			const float tall = f.boxMax[2] - f.boxMin[2];
 			const float burn[4] = { clock, (float)burned, m.pos.Z - tall * 0.5f, max( 1.0f, tall ) };
-			RenderEffects::SetDrawEffect( DRAW_EFFECT_DISSOLVE, burn );
+			RenderEffects::SetDrawEffect( burningLook, burn );
 		}
 		DX8Wrapper::Set_Transform( D3DTS_WORLD, Matrix3D( m.rot, m.pos - m.rot * centroid ) );
 		const std::vector<Range> &ranges = m_shared->ranges[m.fragment];
@@ -2701,7 +2828,9 @@ void FractureRenderObjClass::Render( RenderInfoClass &rinfo )
 	{
 		// the EMP's, the outage's and the reveal's look on the Direct3D 11 frame, as a mesh takes it
 		static const float NO_EFFECT[4] = { 0.0f, 0.0f, 0.0f, 0.0f };
-		SunShadow::SetCasterEffect( DX8Wrapper::_Get_D3D_Device(), rinfo.drawEffect, rinfo.drawEffectParameters );
+		// the scene takes an orphan for plain scenery and puts no soot or snow on it
+		const unsigned paint = m_drawable ? 0 : shaderPaint( NULL, *this );
+		SunShadow::SetCasterEffect( DX8Wrapper::_Get_D3D_Device(), rinfo.drawEffect | paint, rinfo.drawEffectParameters );
 		drawGeometry( TRUE );
 		SunShadow::SetCasterEffect( DX8Wrapper::_Get_D3D_Device(), 0, NO_EFFECT );
 	}

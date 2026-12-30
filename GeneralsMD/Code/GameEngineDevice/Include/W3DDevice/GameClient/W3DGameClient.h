@@ -93,7 +93,7 @@ public:
 		
 	virtual void addScorch(const Coord3D *pos, Real radius, Scorches type);
 	virtual void addGroundMark(const Coord3D *pos, Real radius, Int type);
-	virtual void addCrater(const Coord3D *pos, Real radius);
+	virtual void addCrater(const Coord3D *pos, Real blastRadius);
 	virtual void structureFell(const Coord3D *pos, Real radius);
 	virtual void foliageHit(const Coord3D *pos, Real radius, Bool fire);
 	virtual void splashInWater(const Coord3D *pos, Real radius);

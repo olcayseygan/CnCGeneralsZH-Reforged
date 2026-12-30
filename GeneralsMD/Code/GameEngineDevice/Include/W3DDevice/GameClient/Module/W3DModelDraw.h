@@ -403,6 +403,7 @@ public:
 	void holdShadowOff(void);			///< this model's own shadow off, not the contact patch (W3DFractureDraw's fragments cast instead); asked again each picture
 	virtual void releaseShadows(void);	///< frees all shadow resources used by this module - used by Options screen.
 	virtual void allocateShadows(void); ///< create shadow resources if not already present. Used by Options screen.
+	Shadow *createOwnShadow(Drawable *draw);	///< the one its skin gives it, or the one the template asks for
 	static Shadow *createModelShadow(const ThingTemplate *tmplate, RenderObjClass *robj, Drawable *draw = NULL);	///< what the template asks for, for this model or the fog's picture of it
 	void allocateContactShadow(void);		///< the soft patch under a structure, which is what stands it on the ground
 	Bool isShadowHiddenByShroud(void) const;	///< obscured, and not something that keeps its shadow in fog
@@ -449,6 +450,7 @@ public:
 	virtual void setHidden(Bool h);
 	virtual void replaceModelConditionState(const ModelConditionFlags& c);
 	virtual void replaceIndicatorColor(Color color);
+	virtual void refreshSkin();
 	virtual Bool handleWeaponFireFX(WeaponSlotType wslot, Int specificBarrelToUse, const FXList* fxl, Real weaponSpeed, const Coord3D* victimPos, Real damageRadius);
 	virtual Int getBarrelCount(WeaponSlotType wslot) const;
 	virtual void setSelectable(Bool selectable); // Change the selectability of the model.
@@ -500,20 +502,33 @@ public:
 protected:
 
 	virtual void onRenderObjRecreated(void){};
+	virtual void onLoadoutChanged( void ) {}		///< the owner's shown skins changed: remake what was dressed as it was made
 
 	inline const ModelConditionInfo* getCurState() const { return m_curState; }
+
+	void dressModel(Int hexColor);
 
 	void setModelState(const ModelConditionInfo* newState);
 	const ModelConditionInfo* findBestInfo(const ModelConditionFlags& c) const;
 	void handleClientTurretPositioning();
 	void handleClientRecoil();
 	void recalcBonesForClientParticleSystems();
-	void startBoneParticles(const AsciiString& boneName, const ParticleSystemTemplate* particles, Int abilitySkin);
+	/// the skin that system burns in on this model: its own effect skin's, a building's, an ability's or one for all, 0 for none
+	Int particleSkin(const ParticleSystemTemplate* particles) const;
+	ParticleSystem* startBoneParticles(const AsciiString& boneName, const ParticleSystemTemplate* particles, Int abilitySkin);	///< NULL for none started
+	void updateBurns();		///< the effect skins' own systems, each while its conditions hold
 	virtual void stopClientParticleSystems();
 	void doHideShowSubObjs(const std::vector<ModelConditionInfo::HideShowSubObjInfo>* vec);
 	virtual void adjustTransformMtx(Matrix3D& mtx) const;
 	void moveRenderObject();		///< to where the drawable stands
+	Bool isWading() const;			///< on a wadeDepth map, on the bed of its water: no dust and no tread marks there
 	Bool leavesNothingBehind() const;	///< this move adds no track, no cap on one and no step through snow
+	/** What wheels and treads throw up is white where the map's author painted snow and earth elsewhere.  A
+		* system keeps the colours it was made with, so a vehicle that has come off snow or onto it lets its
+		* systems go and makes new ones, with m_isDustSnow turned over. */
+	ParticleSystem* createDust(const ParticleSystemTemplate* kind) const;
+	Bool isDustStale() const;
+	Bool m_isDustSnow;
 
 	Real getCurAnimDistanceCovered() const;
 	Bool setCurAnimDurationInMsec(Real duration);
@@ -554,7 +569,15 @@ private:
 	{
 		ParticleSystemID id;
 		Int				boneIndex;
+		Int				burn;						///< which of its skin's Burns it is, NO_BURN for the model state's own
+		Int				skin;						///< the effect skin whose Burn it is
 	};
+	enum { NO_BURN = -1 };
+
+	void placeBurn(ParticleSystem& system, const TankSkinBurn& burn, Int boneIndex) const;
+	void updateBurnsOf(Int effectSkin);
+	void findCommonEffects(std::vector<Int>& ids);		///< what m_commonEffects should hold now
+	Bool hasSkinLamps() const;
 
 
 	typedef std::vector<WeaponRecoilInfo>	WeaponRecoilInfoVec;
@@ -566,7 +589,10 @@ private:
 	const ModelConditionInfo*			m_nextState;
 	UnsignedInt										m_nextStateAnimLoopDuration;			
 	Int														m_hexColor;
-	Int														m_skin;														///< the owner's skin id the render object was made with (TankSkin.h), 0 for none
+	SkinLoadout										m_loadout;												///< the owner's as it was drawn when the render object was made
+	Int														m_skin;														///< his skin id the render object was made with (TankSkin.h), 0 for none
+	Int														m_effectSkin;											///< the owner's effect skin for that model, 0 for none
+	std::vector<Int>							m_commonEffects;									///< his effect skins for every building that burn or glow, on a building's first model alone
 	Int														m_whichAnimInCurState;						///< the index of the currently playing anim in cur state (if any)
 	WeaponRecoilInfoVec						m_weaponRecoilInfoVec[WEAPONSLOT_COUNT];
 	Real													m_drawnTurretPitch[MAX_TURRETS];		///< the pitch handleClientTurretPositioning gave each turret's pitch bone this frame
@@ -638,6 +664,15 @@ private:
 
 /// the skin this machine sees in that slot of draw's object when it shows this model, 0 for none; the debris asks too
 Int ownerSkin( const Drawable *draw, const AsciiString &modelName, TankSkinSlot slot = TANK_SKIN_LOOK );
+
+/// whether this model of the drawable's is a machine lying as its own wreck, whose paint DRAW_EFFECT_WRECK burns
+Bool isShaderWreck( Drawable &draw, const RenderObjClass &model );
+
+/// what the weather and the hurt lay on this model's paint, as DRAW_PAINT_* flags; no drawable for a building's ghost in the fog
+UnsignedInt shaderPaint( const Drawable *draw, const RenderObjClass &model );
+
+/// whether this thrown piece is a part its shader wreck still has: a turret the last blow was too light to tear off
+Bool isPieceStillOnWreck( const Drawable &piece, const AsciiString &modelName );
 
 #endif // __W3DModelDraw_H_
 

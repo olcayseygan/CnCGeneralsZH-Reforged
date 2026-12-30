@@ -40,11 +40,13 @@
 #include "GameClient/GameWindowManager.h"
 #include "GameClient/GameWindowTransitions.h"
 #include "GameClient/IMEManager.h"
+#include "GameClient/MapDownloads.h"
 #include "GameClient/AnimateWindowManager.h"
 #include "GameClient/ShellMenuScheme.h"
 #include "GameClient/GUICallbacks.h"
 #include "GameLogic/GameLogic.h"
 #include "GameNetwork/GameSpyOverlay.h"
+#include "GameNetwork/NetworkInterface.h"
 #include "GameNetwork/GameSpy/PeerDefsImplementation.h"
 #include "GameNetwork/GameSpy/MainMenuUtils.h"
 #include "GameNetwork/Online/OnlineQueues.h"
@@ -103,6 +105,7 @@ Shell::Shell( void )
 Shell::~Shell( void )
 {
 	destroyScreenStack();
+	MapDownloadsStop();
 
 	if(m_background)
 	{
@@ -263,6 +266,10 @@ void Shell::update( void )
 		m_animateWindowManager->update();
 
 		m_schemeManager->update();
+
+		// between a room's start and its match the maps on disk are the ones its players agreed on
+		if( m_isShellActive && TheNetwork == NULL )
+			MapDownloadsTick();
 
 		// mark last time we ran the updates
 		lastUpdate = now;

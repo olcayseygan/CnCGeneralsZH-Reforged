@@ -21041,52 +21041,16 @@ GUI:SkirmishPreset11v1
 "11 contre 1 : vous contre 11 IA difficiles"
 END
 
-GUI:SkirmishPreset12v12
-"12 contre 12, IA difficiles"
-END
-
 GUI:SkirmishPreset15v1
 "15 contre 1 : vous contre 15 IA difficiles"
-END
-
-GUI:SkirmishPreset16v16
-"16 contre 16 : vous et 15 alliés difficiles contre 16 IA difficiles"
-END
-
-GUI:SkirmishPreset16v16Brutal
-"16 contre 16, toutes brutales"
-END
-
-GUI:SkirmishPreset23v1
-"23 contre 1 : vous contre 23 IA difficiles"
 END
 
 GUI:SkirmishPreset2x4
 "2 c. 2 c. 2 c. 2, IA moyennes"
 END
 
-GUI:SkirmishPreset31v1
-"31 contre 1 : vous contre 31 IA difficiles"
-END
-
-GUI:SkirmishPreset3Way
-"Guerre à trois : 11 c. 11 c. 10, IA moyennes"
-END
-
 GUI:SkirmishPreset3x4
 "3 équipes de 4, IA moyennes"
-END
-
-GUI:SkirmishPreset3x8
-"3 équipes de 8, IA moyennes"
-END
-
-GUI:SkirmishPreset4Teams
-"4 équipes de 8, IA moyennes"
-END
-
-GUI:SkirmishPreset4v28
-"4 contre 28 : vous et 3 alliés moyens contre 28 IA faciles"
 END
 
 GUI:SkirmishPreset4v4
@@ -21103,10 +21067,6 @@ END
 
 GUI:SkirmishPreset7v1
 "7 contre 1 : vous contre 7 IA difficiles"
-END
-
-GUI:SkirmishPreset8Teams
-"8 équipes de 4, IA mixtes"
 END
 
 GUI:SkirmishPreset8v8
@@ -21141,24 +21101,12 @@ GUI:SkirmishPresetFFA16
 "Chacun pour soi à 16, IA mixtes"
 END
 
-GUI:SkirmishPresetFFA24
-"Chacun pour soi à 24, IA mixtes"
-END
-
-GUI:SkirmishPresetFFA32
-"Chacun pour soi à 32, IA mixtes"
-END
-
 GUI:SkirmishPresetFFA8
 "Chacun pour soi à 8, IA mixtes"
 END
 
 GUI:SkirmishPresetGroup
 "%d joueurs"
-END
-
-GUI:SkirmishPresetLastStand
-"Dernier carré : vous et 1 allié contre 30 IA difficiles"
 END
 
 GUI:SkirmishPresetLoad
@@ -22730,7 +22678,7 @@ GUI:GameModeHint
 END
 
 GUI:GameModeClassicSeats
-"JUSQU'À 32 JOUEURS"
+"JUSQU'À 16 JOUEURS"
 END
 
 GUI:GameModeDirectStrikeSeats
@@ -22742,7 +22690,7 @@ GUI:GameModeApocalypseSeats
 END
 
 GUI:GameModeClassicSolo
-"VOUS ET JUSQU'À 31 IA"
+"VOUS ET JUSQU'À 15 IA"
 END
 
 GUI:GameModeDirectStrikeSolo
@@ -24149,6 +24097,30 @@ OPTIONTIP:PlayerColors
 "Amis/ennemis vous peint en bleu, vos amis en vert et vos ennemis en rouge. Seul votre écran change."
 END
 
+GUI:ShownSkins
+"Skins"
+END
+
+GUI:ShownSkins0
+"Tous"
+END
+
+GUI:ShownSkins1
+"Mon équipe"
+END
+
+GUI:ShownSkins2
+"Les miens"
+END
+
+GUI:ShownSkins3
+"Désactivé"
+END
+
+OPTIONTIP:ShownSkins
+"Les skins que vous voyez ; Mon équipe comprend les vôtres. Seul votre écran change."
+END
+
 OPTIONTIP:TargetMarkers
 "L'anneau là où un pouvoir est visé et là où il frappe. Classique reprend les cercles du jeu d'origine."
 END
@@ -25225,6 +25197,42 @@ GUI:RoomNoMaps
 "Aucune carte"
 END
 
+GUI:MapsHere
+"Téléchargées"
+END
+
+GUI:MapsToDownload
+"Disponibles"
+END
+
+GUI:MapsDownloadAll
+"TOUT TÉLÉCHARGER · %ls"
+END
+
+GUI:MapMegabytes
+"%ls Mo"
+END
+
+GUI:MapNewVersion
+"MISE À JOUR"
+END
+
+GUI:MapsOffline
+"Pas d'Internet, téléchargement à la reconnexion"
+END
+
+GUI:MapDownloading
+"Téléchargement"
+END
+
+GUI:RoomMapDownloading
+"Téléchargement de la carte · %ls"
+END
+
+GUI:RoomPlayerDownloading
+"%ls télécharge la carte · %ls"
+END
+
 GUI:RoomHowMany
 "Combien"
 END
@@ -26113,8 +26121,8 @@ OPTIONNEWS:DepthOfField
 "Le flou doux d'un objectif dans les cinématiques."
 END
 
-OPTIONNEWS:FoliageQuality
-"Une seule liste à présent, avec Ultra."
+OPTIONNEWS:ShownSkins
+"Choisissez les skins que vous voyez."
 END
 
 GUI:MonthDay1
@@ -26242,7 +26250,7 @@ OPTIONTIP:FeedFired
 END
 
 OPTIONTIP:FeedPower
-"Le fil en haut à gauche signale qu'un allié utilise un pouvoir du général."
+"Quand vous regardez une partie, le fil en haut à gauche signale qu'un joueur utilise un pouvoir du général."
 END
 
 OPTIONTIP:FeedRank
@@ -26593,6 +26601,10 @@ GUI:UnitEquipped
 "ÉQUIPÉ"
 END
 
+GUI:UnitSkinsShared
+"Commun avec : %s"
+END
+
 GUI:UnitSlotLook
 "APPARENCE"
 END
@@ -26607,6 +26619,10 @@ END
 
 GUI:UnitSlotFire
 "FEU"
+END
+
+GUI:UnitSlotEffect
+"EFFET"
 END
 
 GUI:UnitBuildings
@@ -26631,6 +26647,206 @@ END
 
 SKIN:EffectSunLance
 "Lance solaire"
+END
+
+SKIN:LakePatrol
+"Ronde du lac"
+END
+
+SKIN:NightPatrol
+"Ronde de nuit"
+END
+
+SKIN:WhiteMuzzle
+"Bouche blanche"
+END
+
+SKIN:Comet
+"Comète"
+END
+
+SKIN:Rainforest
+"Forêt tropicale"
+END
+
+SKIN:SilverBullet
+"Balle d'argent"
+END
+
+SKIN:ConcreteRoad
+"Route en béton"
+END
+
+SKIN:IronLeaf
+"Feuille de fer"
+END
+
+SKIN:Foundry
+"Fonderie"
+END
+
+SKIN:ShootingEmber
+"Braise filante"
+END
+
+SKIN:SkyStorm
+"Orage céleste"
+END
+
+SKIN:Swallow
+"Hirondelle"
+END
+
+SKIN:NightBeetle
+"Scarabée noir"
+END
+
+SKIN:SandSwimmer
+"Nageur de sable"
+END
+
+SKIN:RedRust
+"Rouille rouge"
+END
+
+SKIN:Scorched
+"Calciné"
+END
+
+SKIN:RacingStripe
+"Bande de course"
+END
+
+SKIN:LineOfFire
+"Ligne de feu"
+END
+
+SKIN:Meltdown
+"Fusion du cœur"
+END
+
+SKIN:RainOfArrows
+"Pluie de traits"
+END
+
+SKIN:SecondSunrise
+"Seconde aube"
+END
+
+SKIN:LittleSuns
+"Petits soleils"
+END
+
+SKIN:LightLeak
+"Fuite lumineuse"
+END
+
+SKIN:RingedPlanet
+"Planète annelée"
+END
+
+SKIN:MeteorShower
+"Météorites"
+END
+
+SKIN:Burnout
+"Dérapage"
+END
+
+SKIN:Backblast
+"Flamme arrière"
+END
+
+SKIN:PatchedArmor
+"Tôle rapiécée"
+END
+
+SKIN:SunBleached
+"Ogive fanée"
+END
+
+SKIN:PressureFlame
+"Jet de flamme"
+END
+
+SKIN:RedTracers
+"Traçantes"
+END
+
+SKIN:ArcWelder
+"Soudure à l'arc"
+END
+
+SKIN:SandGeysers
+"Jets de sable"
+END
+
+SKIN:WhiteArmor
+"Blindage blanc"
+END
+
+SKIN:FlowingRainbow
+"Arc-en-ciel"
+END
+
+SKIN:RedSalvo
+"Salve rouge"
+END
+
+SKIN:PressureSpray
+"Jet puissant"
+END
+
+SKIN:BurningCraters
+"Cratères en feu"
+END
+
+SKIN:FuelMist
+"Brume d'essence"
+END
+
+SKIN:RunwayLights
+"Feux de piste"
+END
+
+SKIN:ArmorShards
+"Éclats d'acier"
+END
+
+SKIN:HeavyShell
+"Obus lourd"
+END
+
+SKIN:AmmoFire
+"Soute en feu"
+END
+
+SKIN:ScorchedEarth
+"Terre brûlée"
+END
+
+SKIN:BlackTail
+"Queue noire"
+END
+
+SKIN:TunnelLamps
+"Lampes de mine"
+END
+
+SKIN:MineMonster
+"Monstre de mine"
+END
+
+SKIN:SandbagArmor
+"Sacs de sable"
+END
+
+SKIN:MineRoller
+"Rouleau à mines"
+END
+
+SKIN:ReserveFuel
+"Bidons"
 END
 
 GUI:MvpUnits

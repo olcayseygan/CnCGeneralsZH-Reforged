@@ -77,6 +77,7 @@ public:
 
 protected:
 	virtual void onRenderObjRecreated(void);
+	virtual void onLoadoutChanged( void );
 
 protected:
 

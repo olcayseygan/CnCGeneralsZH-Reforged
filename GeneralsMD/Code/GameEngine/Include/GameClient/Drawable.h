@@ -39,8 +39,10 @@
 #include "Common/ModelState.h"
 #include "Common/ModuleFactory.h"
 #include "Common/Thing.h"
+#include "Common/Upgrade.h"
 #include "Common/Geometry.h"
 #include "GameClient/Color.h"
+#include "GameClient/SkinCover.h"
 #include "WWMath/matrix3d.h"
 #include "GameClient/DrawableInfo.h"
 
@@ -436,6 +438,7 @@ public:
 	void friend_dropObject( void ) { m_object = NULL; }		///< the same call, for a wreck that outlives its object (walkWreck)
 	void setIndicatorColor(Color color);
 	void refreshIndicatorColor( void );			///< re-apply the last colour asked for, under whatever scheme is on now
+	void refreshSkin( void );								///< dress the models as TankSkin_ofPlayer says now; GameClient::update's, never inside a tick
 	
 	void setTintStatus( TintStatus statusBits ) { BitSet( m_tintStatus, statusBits ); };
 	void clearTintStatus( TintStatus statusBits ) { BitClear( m_tintStatus, statusBits ); };
@@ -482,6 +485,21 @@ public:
 	void takeDissolve( const Object *object );
 	Real getDissolveForDraw( void ) const { return m_dissolveStartFrame ? m_dissolve : -1.0f; }
 	Real getDissolveFootForDraw( void ) const { return m_dissolveZ; }
+
+	SkinCover &skinCover( void ) { return m_skinCover; }							///< written where no tick runs only
+	const SkinCover &getSkinCover( void ) const { return m_skinCover; }
+	/** The blow that killed a machine: its object, the damage as a share of its full health, and the frame.  Logic
+		* hands it one way, to the dying machine's drawable and from there to its hulk and to the pieces
+		* thrown off it, and the draw modules choose by it what the wreck has lost.  Not saved: a wreck
+		* loaded from a save is drawn as if the heaviest blow had made it. */
+	struct KillingBlow
+	{
+		UnsignedInt machine = 0;
+		Real share = 1.0f;
+		UnsignedInt frame = 0;
+	};
+	void setKillingBlow( const KillingBlow &blow ) { m_killingBlow = blow; }
+	const KillingBlow &getKillingBlow( void ) const { return m_killingBlow; }
 
 	/** The Wrecks Stay option (KeptWreck.h): a vehicle's body that takeDissolve left lying where it
 		* stood instead of burning.  It outlives its object, and GameClient::update's sync walk asks
@@ -562,6 +580,16 @@ public:
 	/** Logic tells a shell's or a missile's drawable what it ran into, so handleWeaponFireFX can draw the
 		blast on the side of a building it came in by.  The blast's damage stays where logic set it off. */
 	void setStruckObject( ObjectID struck ) { m_struckObjectID = struck; }
+	/// Wings rocked in salute: a roll from side to side on top of the plane's own lean, its swings growing and dying away.
+	struct Rocking
+	{
+		Real angle;										///< the widest swing, radians
+		UnsignedInt startFrame;
+		UnsignedInt frames;						///< how long it lasts
+		Int times;										///< over and back
+		Real rolledAt( UnsignedInt frame ) const;
+	};
+	void rock( const Rocking &rocking ) { m_rocking = rocking; }
 
 	//---------------------------------------------------------------------------
 	void setDrawableStatus( DrawableStatus bit )  { BitSet( m_status, bit ); }
@@ -590,6 +618,10 @@ public:
 		Bool					outage;							///< a structure underpowered, script underpowered or hacked
 		Int						playerIndex;				///< the controlling player's
 		Int						skinPlayerIndex;		///< whose skins this machine sees on it, TankSkin_seenPlayerIndex
+		// what a skin's conditions ask, taken only while that player wears any
+		UpgradeMaskType	researched;				///< the finished upgrades of the player whose skins it wears
+		UnsignedInt		doing;							///< TankSkinWhen::Doing bits
+		Real					heightAboveTerrain;
 		Color					playerColor;				///< clientPlayerColor of the controlling player
 		UnsignedInt		safeOcclusionFrame;
 		PathfindLayerEnum	layer;
@@ -989,6 +1021,8 @@ private:
 	UnsignedInt		m_dissolveFrames;						///< and how many it lasts
 	Real					m_dissolveZ;								///< where it stood: the last height before the sink
 	Real					m_dissolve;									///< how far it has burned, the draw's
+	SkinCover			m_skinCover;								///< what an effect skin lays over the whole of it
+	KillingBlow		m_killingBlow;							///< see setKillingBlow
 	std::unique_ptr<KeptWreck> m_wreck;				///< a wreck that stays, see isKeptWreck
 
 	DrawableLocoInfo*	m_locoInfo;	// lazily allocated
@@ -1038,6 +1072,7 @@ private:
 	DrawableIconInfo*		m_iconInfo;					///< lazily allocated!
 
 	Real m_secondMaterialPassOpacity;			///< drawable gets rendered again in hardware with an extra material layer
+	Rocking m_rocking = {};								///< client only, never saved
 	// --------- BYTE-SIZED THINGS GO HERE
 	Byte m_selected;						///< drawable is selected or not
 	Bool m_hidden;							///< drawable is "hidden" or not (overrides stealth effects)

@@ -148,7 +148,7 @@ UpdateSleepTime FirestormDynamicGeometryInfoUpdate::update( void )
 		for( Int i = 0; i < MAX_FIRESTORM_SYSTEMS; i++ )
 		{
 
-			sys = TheParticleSystemManager->createParticleSystem( modData->m_particleSystem[ i ] );
+			sys = TheParticleSystemManager->createParticleSystemOf( modData->m_particleSystem[ i ], getObject() );
 			if( sys )
 			{
 

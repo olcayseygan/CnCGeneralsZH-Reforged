@@ -34,7 +34,10 @@
 #define DEFINE_WEAPONSLOTTYPE_NAMES
 #include "Common/Player.h"
 #include "Common/ThingFactory.h"
+#include "Common/ThingTemplate.h"
 #include "Common/Xfer.h"
+#include "GameClient/FXList.h"
+#include "GameClient/TankSkin.h"
 #include "GameLogic/Object.h"
 #include "GameLogic/Weapon.h"
 #include "GameLogic/WeaponSet.h"
@@ -131,6 +134,7 @@ void AssistedTargetingUpdate::assistAttack( const Object *requestingObject, Obje
 		makeFeedbackLaser( m_laserFromAssisted, requestingObject, me );
 	if( m_laserToTarget )
 		makeFeedbackLaser( m_laserToTarget, me, victimObject );
+	FXList::doLink( SkinMoment::LINKED, me, requestingObject, me );
 }
 
 //-------------------------------------------------------------------------------------------------
@@ -157,6 +161,7 @@ void AssistedTargetingUpdate::makeFeedbackLaser( const ThingTemplate *laserTempl
 		return;
 	}
 
+	update->wearSkin( TankSkin_forWeapon( TankSkin_ofOwner( getObject() ), getObject()->getTemplate()->getName() ) );
 	update->initLaser( getObject(), to, from->getPosition(), to->getPosition(), "" );
 }
 

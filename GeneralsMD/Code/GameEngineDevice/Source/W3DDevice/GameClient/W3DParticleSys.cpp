@@ -3449,7 +3449,8 @@ void W3DParticleSystemManager::releaseGpuSystem( ParticleSystem *system )
 /** With the frame view, at the sync point: each system's stealth fade, and the fires among them for
 	* the smoke's light.  The entry is not built again here: gpuSlotFor builds it at the system's first
 	* GPU spawn, and the only writers of the keys it reads (tintAllColors from the beacon and the signal
-	* smoke, which also sets two keys of its own) run right after createParticleSystem, before any spawn;
+	* smoke, which also sets two keys of its own, and turnToSnow from a vehicle's dust) run right after
+	* createParticleSystem, before any spawn;
 	* a slave's merge works on a copy.  Rebuilding and comparing every entry every update cost 0.65 ms
 	* at 3450 systems.
 	* ponytail: a key changed on a system already spawning on the GPU is not seen; give

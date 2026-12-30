@@ -1156,7 +1156,7 @@ UnsignedInt WeaponTemplate::fireWeaponTemplate
 																										&targetPos,
 																										getPrimaryDamageRadius(bonus),
 																										isContactWeapon(),
-																										TankSkin_forWeapon( TankSkin_ofOwner( sourceObj ), getName() )
+																										FXList::skinFor( fx, sourceObj, getName() )
 																										);
 		}
 	}
@@ -3031,6 +3031,7 @@ void Weapon::createLaser( const Object *sourceObj, const Object *victimObj, cons
 				//Everything else comes with the spot on its body the gun is laid on.
 				pos.z += 10.0f;
 			}
+			update->wearSkin( TankSkin_forWeapon( TankSkin_ofOwner( sourceObj ), m_template->getName() ) );
 			update->initLaser( sourceObj, victimObj, sourceObj->getPosition(), &pos, m_template->getLaserBoneName() );
 		}
 	}

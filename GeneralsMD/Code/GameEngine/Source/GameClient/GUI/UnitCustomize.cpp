@@ -51,7 +51,7 @@ UnicodeString skinSlotName( TankSkinSlot slot, const CommandButton *ability )
 	if (ability)
 		return UIStyle::capitals( ControlBar_withoutHotkey( TheGameText->fetch( ability->getTextLabel() ) ) );
 	static const char *const LABELS[ TANK_SKIN_SLOTS ] = { "GUI:UnitSlotLook", "GUI:UnitSlotEngine", "GUI:UnitSlotLook",
-		"GUI:UnitSlotSteam", "GUI:UnitSlotFire" };		// TankSkinSlot; an ability's slot goes by the ability
+		"GUI:UnitSlotSteam", "GUI:UnitSlotFire", "GUI:UnitSlotEffect" };		// TankSkinSlot; an ability's slot goes by the ability
 	return TheGameText->fetch( LABELS[ slot ] );
 }
 
@@ -66,9 +66,10 @@ struct WornSlot
 	UnicodeString name( void ) const { return skinSlotName( slot, ability ); }
 };
 
-static AsciiString s_template, s_unit;				///< whose model stands there, and what the skins' table calls it: empty without skins
+static AsciiString s_template;								///< whose model stands there
 static Bool s_isBuilding = FALSE;							///< it has no stage, so the page shows the effect's picture
 static UnicodeString s_name;
+static UnicodeString s_baseName;							///< of the unit it is a general's version of, empty for none
 static std::vector<WornSlot> s_slots;
 static Bool s_isOpen = FALSE;
 static size_t s_slot = 0;
@@ -85,7 +86,7 @@ static UnsignedInt s_changedAt = 0;
 struct SkinsAnswer
 {
 	OnlineSkinsState state;
-	UnsignedInt64 owned;
+	SkinLoadout owned;
 	AsciiString error;
 
 	Bool isSignedOut( void ) const { return error == "signedout"; }
@@ -156,26 +157,32 @@ static void openSlot( Int slot )
 	s_shown = wornIn( s_slots[ slot ] );
 }
 
-void unitCustomizeSetUnit( const AsciiString &templateName, const UnicodeString &name )
+void unitCustomizeSetUnit( const AsciiString &templateName, const UnicodeString &name, const UnicodeString &baseName )
 {
 	s_template = templateName;
 	s_name = UIStyle::capitals( name );
-	s_unit = TheDisplay->getSkinUnit( templateName );
+	s_baseName = baseName;
+	std::vector<AsciiString> units;
+	TheDisplay->getSkinUnits( templateName, units );
 	const ThingTemplate *thing = TheThingFactory->findTemplate( templateName, FALSE );
 	s_isBuilding = thing && thing->isKindOf( KINDOF_STRUCTURE );
 	s_slots.clear();
 	for (Int slot = 0; slot < TANK_SKIN_SLOTS; ++slot)
 	{
-		WornSlot worn;
-		worn.slot = (TankSkinSlot)slot;
 		// one fire skin burns on every building, whatever else the table calls it
-		worn.unit = s_isBuilding && slot == TANK_SKIN_FIRE ? AsciiString( "Buildings" ) : s_unit;
-		TankSkin_ofUnit( worn.unit, worn.slot, worn.ids );
-		if (worn.ids.empty())
-			continue;
-		worn.ability = TheControlBar->findCommandButton( TankSkin_abilityButton( worn.ids[ 0 ] ) );
-		worn.ids.insert( worn.ids.begin(), 0 );
-		s_slots.push_back( worn );
+		const Bool isEveryBuildings = s_isBuilding && slot == TANK_SKIN_FIRE;
+		for (const AsciiString &unit : isEveryBuildings ? std::vector<AsciiString>( 1, "Buildings" ) : units)
+		{
+			WornSlot worn;
+			worn.slot = (TankSkinSlot)slot;
+			worn.unit = unit;
+			TankSkin_ofUnit( worn.unit, worn.slot, worn.ids );
+			if (worn.ids.empty())
+				continue;
+			worn.ability = TheControlBar->findCommandButton( TankSkin_abilityButton( worn.ids[ 0 ] ) );
+			worn.ids.insert( worn.ids.begin(), 0 );
+			s_slots.push_back( worn );
+		}
 	}
 	s_isOpen = s_isOpen && unitCustomizeHasSkins();
 	if (s_isOpen)
@@ -269,25 +276,27 @@ static UnicodeString earnedWords( Int id )
 		: TheGameText->fetch( earned.isEmpty() ? "GUI:OnlineSkinsOpenSite" : earned.str() );
 }
 
-/// a look is its model alive in the card, an engine's or an ability's flame a picture taken of it on the stage
-/// (Tools/engine_effect_art.py, building_effect_art.py), with the ability's own button in its corner
+/// a look is its model alive in the card, and so is the plain card of an effect nobody took a picture of without a skin; an engine's
+/// flame and any other effect are a picture taken of it (Tools/engine_effect_art.py, building_effect_art.py, skin_effect_art.py),
+/// with an ability's own button in the corner
 static void drawSkin( const OnlineBoard &board, const WornSlot &slot, Int id, Real left, Real top, Real right, Real bottom, Bool isLit )
 {
 	static const Color GROUND = GameMakeColor( 0x09, 0x0b, 0x13, 0xff ), HOUSE = GameMakeColor( 0x2a, 0x6e, 0xd8, 0xff );
 	static const Real TURN = 0.06f;			// the front quarter toward the eye, so the side and the roof show
 	static const Real UNLIT = 0.45f;
 	const char *const HAULING = "CARRYING";		// the Worker's crate, which his stance hides
-	if (slot.slot == TANK_SKIN_LOOK)
+	AsciiString plain;
+	plain.format( "ReforgedEffect%s", slot.unit.str() );
+	const Image *effect = slot.slot == TANK_SKIN_LOOK ? NULL : id ? skinEffectPicture( id ) : TheMappedImageCollection->findImageByName( plain );
+	if (effect)
+		board.picture( effect, left, top, right, bottom, isLit ? 1.0f : UNLIT );
+	else
 	{
 		const IRegion2D at = board.at( left, top, right, bottom );
 		homeFill( at, GROUND );
-		TheDisplay->drawModelPreview( s_template, id, HOUSE, at.lo.x, at.lo.y, at.hi.x - at.lo.x, at.hi.y - at.lo.y, TURN, !isLit,
-			s_unit == "Worker" ? HAULING : NULL );
-		return;
+		TheDisplay->drawModelPreview( s_template, slot.slot == TANK_SKIN_LOOK ? id : 0, HOUSE, at.lo.x, at.lo.y, at.hi.x - at.lo.x, at.hi.y - at.lo.y,
+			TURN, !isLit, slot.unit == "Worker" ? HAULING : NULL );
 	}
-	AsciiString plain;
-	plain.format( "ReforgedEffect%s", slot.unit.str() );
-	board.picture( id ? skinEffectPicture( id ) : TheMappedImageCollection->findImageByName( plain ), left, top, right, bottom, isLit ? 1.0f : UNLIT );
 	if (slot.ability == NULL)
 		return;
 	static const Real ICON_SHARE = 0.36f, ICON_TALL = 0.8f;			// of the picture's width, and an EA button's 60 by 48
@@ -313,12 +322,16 @@ Real unitCustomizePanel( const OnlineBoard &board, Real left, Real top, Real rig
 	const Real key = top + PICTURES + TALL + KEY_AFTER, foot = key + KEY_TALL + PAD;
 	board.block( left, top, right, foot );
 	board.head( left + PAD, top + HEAD, "GUI:UnitEquipped" );
+	// a Command Center has more slots than fit at full size: they shrink together to stay in the block
+	const Real slots = (Real)s_slots.size(), row = slots * ( WIDE + GAP ) - GAP, room = right - left - 2 * PAD;
+	const Real fit = row > room ? ( room - ( slots - 1 ) * GAP ) / ( slots * WIDE ) : 1.0f;
+	const Real wide = fit * WIDE, tall = fit * TALL;
 	for (size_t i = 0; i < s_slots.size(); ++i)
 	{
 		const Int worn = wornIn( s_slots[ i ] );
-		const Real x = left + PAD + i * ( WIDE + GAP ), y = top + PICTURES;
-		const IRegion2D at = board.at( x, y, x + WIDE, y + TALL );
-		drawSkin( board, s_slots[ i ], worn, x, y, x + WIDE, y + TALL, TRUE );
+		const Real x = left + PAD + i * ( wide + GAP ), y = top + PICTURES + ( TALL - tall ) / 2;
+		const IRegion2D at = board.at( x, y, x + wide, y + tall );
+		drawSkin( board, s_slots[ i ], worn, x, y, x + wide, y + tall, TRUE );
 		homeEdge( at, edgeOf( board, at, FALSE, frameOf( worn ) ) );
 		homeCell( board.pane, at, open, (Int)i );
 		if (homeHovered( board.pane, at ))
@@ -434,7 +447,10 @@ static void drawCard( const OnlineBoard &board, const WornSlot &slot, Int id, Re
 		homeLock( lock.x, lock.y );
 	}
 	const Real room = wide - 2 * PAD;
-	board.words( left + PAD, top + NAME, skinName( id ), TEXT_CARD, isMine ? UIStyle::INK : UIStyle::MUTED, TRUE, HOME_LEFT, room );
+	const UnicodeString name = skinName( id );
+	// a long name is written smaller before it is shortened
+	const Int nameSize = homeUnits( homeWidth( name, homeFont( TEXT_CARD, TRUE ) ) ) > room ? TEXT_STATE : TEXT_CARD;
+	board.words( left + PAD, top + NAME, name, nameSize, isMine ? UIStyle::INK : UIStyle::MUTED, TRUE, HOME_LEFT, room );
 	const UnicodeString state = isWorn ? TheGameText->fetch( "GUI:UnitEquipped" ) : isMine ? UIStyle::capitals( TheGameText->fetch( "GUI:OnlineSkinsOwned" ) )
 		: earnedWords( id );
 	board.words( left + PAD, top + STATE, state, TEXT_STATE, isWorn ? UIStyle::ACTIVE : UIStyle::MUTED, FALSE, HOME_LEFT, room );
@@ -448,11 +464,17 @@ static void drawCard( const OnlineBoard &board, const WornSlot &slot, Int id, Re
 static void drawCards( const OnlineBoard &board )
 {
 	// ponytail: three rows of cards fit, and no unit has more than five in a slot; homeScrollBar when one has over twelve
-	enum { FIRST = 240, IN_ROW = 4, GAP = 12, ROW_PITCH = 218 };
+	enum { FIRST = 240, IN_ROW = 4, GAP = 12, ROW_PITCH = 218, SHARED_MIDDLE = TOP + 12 };
 	const WornSlot &open = s_slots[ s_slot ];
 	const Int owned = (Int)std::count_if( open.ids.begin(), open.ids.end(), isOwned );
 	const Real locked = drawFilter( board, CARDS_LEFT, "GUI:OnlineSkinsOwned", owned, s_hasOwned, pressOwned );
-	drawFilter( board, locked, "GUI:OnlineSkinsFilterLocked", (Int)open.ids.size() - owned, s_hasLocked, pressLocked );
+	const Real filtered = drawFilter( board, locked, "GUI:OnlineSkinsFilterLocked", (Int)open.ids.size() - owned, s_hasLocked, pressLocked );
+	if (!s_baseName.isEmpty())
+	{
+		UnicodeString shared;
+		shared.format( TheGameText->fetch( "GUI:UnitSkinsShared" ), s_baseName.str() );
+		board.words( RIGHT, SHARED_MIDDLE, shared, TEXT_CARD, UIStyle::MUTED, FALSE, HOME_RIGHT, RIGHT - filtered );
+	}
 	const Real wide = ( RIGHT - CARDS_LEFT - ( IN_ROW - 1 ) * GAP ) / (Real)IN_ROW;
 	Int place = 0;
 	for (size_t i = 0; i < open.ids.size(); ++i)

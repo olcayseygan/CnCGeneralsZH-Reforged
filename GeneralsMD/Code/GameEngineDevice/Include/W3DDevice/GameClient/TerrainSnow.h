@@ -25,6 +25,9 @@
 // texel, UNTOUCHED until something drives there: above it the snow is pressed down, below it thrown up
 // into a ridge beside the track.  Falling snow walks every byte back to UNTOUCHED.
 //
+// Grass under treads (W3DGrassBuffer) keeps its tracks the same way with LEAN_CHANNELS bytes a texel:
+// the way the blades lie along x and y, walked back to UNTOUCHED as they stand up again.
+//
 // What a frame costs goes with what moved, never with the map: the tracks are cut into patches PATCH
 // texels a side, only a patch something drove through is walked, no more than a cap of them a call,
 // and only a patch that changed is handed on for upload.  Drawing only: nothing here is read by the
@@ -34,6 +37,7 @@
 
 #include <algorithm>
 #include <math.h>
+#include <stdlib.h>
 #include <vector>
 
 namespace TerrainSnow
@@ -42,6 +46,8 @@ namespace TerrainSnow
 const int DRIFT_TEXELS = 2;						// a cell, in the drifts
 const int TRACK_TEXELS = 8;						// a cell, in the tracks, halved until the map fits LARGEST_SIDE
 const int LARGEST_SIDE = 4096;
+const int DEPTH_CHANNELS = 1;					// bytes a texel: snow, how deep
+const int LEAN_CHANNELS = 2;					// and grass, which way it lies
 const int PATCH = 64;
 const int UNTOUCHED = 128;
 const int DEEPEST_PRESS = 127;
@@ -197,17 +203,18 @@ inline bool buildDrifts(int cellsX, int cellsY, const unsigned char *heights, fl
 class Tracks
 {
 public:
-	Tracks() : m_width(0), m_height(0), m_patchesX(0), m_perCell(0), m_next(0), m_sent(0) {}
+	Tracks() : m_width(0), m_height(0), m_patchesX(0), m_perCell(0), m_channels(DEPTH_CHANNELS), m_next(0), m_sent(0) {}
 
-	void reset(int cellsX, int cellsY)
+	void reset(int cellsX, int cellsY, int channels = DEPTH_CHANNELS)
 	{
+		m_channels = channels;
 		m_perCell = TRACK_TEXELS;
 		while (m_perCell > 1 && (cellsX * m_perCell > LARGEST_SIDE || cellsY * m_perCell > LARGEST_SIDE))
 			m_perCell /= 2;
 		m_width = cellsX * m_perCell;
 		m_height = cellsY * m_perCell;
 		m_patchesX = (m_width + PATCH - 1) / PATCH;
-		m_texels.assign((size_t)m_width * m_height, (unsigned char)UNTOUCHED);
+		m_texels.assign((size_t)m_width * m_height * m_channels, (unsigned char)UNTOUCHED);
 		m_patches.assign((size_t)m_patchesX * bands(), Patch());
 		m_opened.assign(bands(), std::vector<int>());
 		m_driven.clear();
@@ -225,8 +232,11 @@ public:
 	int width() const { return m_width; }
 	int height() const { return m_height; }
 	const unsigned char *texels() const { return m_texels.data(); }
-	unsigned char at(int x, int y) const { return m_texels[(size_t)y * m_width + x]; }
+	const unsigned char *texelsAt(int x, int y) const { return &m_texels[((size_t)y * m_width + x) * m_channels]; }
+	unsigned char at(int x, int y, int channel = 0) const { return texelsAt(x, y)[channel]; }
 	size_t drivenPatches() const { return m_driven.size(); }
+	/// every texel UNTOUCHED, and the card told so
+	bool isQuiet() const { return m_driven.empty() && m_closed.empty(); }
 
 	// One tread or wheel from a to b, in cells, halfWidth cells either side of its middle line and as deep
 	// as weight says, 1 to the bottom.
@@ -345,22 +355,48 @@ private:
 				if (away2 >= reach * reach)
 					continue;
 				const float off = sqrtf(away2) - half;
-				unsigned char &texel = m_texels[(size_t)y * m_width + x];
-				if (off < 0.5f) {
-					const int pressed = UNTOUCHED + (int)(DEEPEST_PRESS * press.weight * clampUnit(0.5f - off));
-					if (pressed <= texel)
-						continue;
-					texel = (unsigned char)pressed;
-				}
-				else {
-					// a ridge never fills a track that is already there
-					const int thrown = UNTOUCHED - (int)(RIDGE * press.weight * (1.0f - (off - 0.5f) / RIDGE_TEXELS));
-					if (texel > UNTOUCHED || thrown >= texel)
-						continue;
-					texel = (unsigned char)thrown;
-				}
-				touch(band * m_patchesX + x / PATCH, band, now);
+				unsigned char *texel = &m_texels[((size_t)y * m_width + x) * m_channels];
+				const bool changed = m_channels == LEAN_CHANNELS ? layOver(press, off, texel) : pressDown(press, off, *texel);
+				if (changed)
+					touch(band * m_patchesX + x / PATCH, band, now);
 			}
+	}
+
+	// off is how far past the track's edge the texel lies, in texels.
+	static bool pressDown(const Press &press, float off, unsigned char &texel)
+	{
+		if (off < 0.5f) {
+			const int pressed = UNTOUCHED + (int)(DEEPEST_PRESS * press.weight * clampUnit(0.5f - off));
+			if (pressed <= texel)
+				return false;
+			texel = (unsigned char)pressed;
+			return true;
+		}
+		// a ridge never fills a track that is already there
+		const int thrown = UNTOUCHED - (int)(RIDGE * press.weight * (1.0f - (off - 0.5f) / RIDGE_TEXELS));
+		if (texel > UNTOUCHED || thrown >= texel)
+			return false;
+		texel = (unsigned char)thrown;
+		return true;
+	}
+
+	// Grass lies the way the tread went.  The longer of its two channels says how flat, so whichever way
+	// it lies it is up again after as many steps; what lies flatter already keeps its way.
+	static bool layOver(const Press &press, float off, unsigned char *texel)
+	{
+		const float wayX = press.bx - press.ax, wayY = press.by - press.ay;
+		const float longer = (std::max)(fabsf(wayX), fabsf(wayY));
+		const int flat = (int)(DEEPEST_PRESS * press.weight * clampUnit(0.5f - off));
+		const int lying = (std::max)(abs(texel[0] - UNTOUCHED), abs(texel[1] - UNTOUCHED));
+		if (longer <= 0.0f || flat <= 0 || flat < lying)
+			return false;
+		const unsigned char alongX = (unsigned char)(UNTOUCHED + (int)(flat * wayX / longer));
+		const unsigned char alongY = (unsigned char)(UNTOUCHED + (int)(flat * wayY / longer));
+		if (texel[0] == alongX && texel[1] == alongY)
+			return false;
+		texel[0] = alongX;
+		texel[1] = alongY;
+		return true;
 	}
 
 	void touch(int index, int band, unsigned int now)
@@ -382,8 +418,8 @@ private:
 		const int toY = fromY + PATCH < m_height ? fromY + PATCH : m_height;
 		int off = 0;
 		for (int y = fromY; y < toY; ++y) {
-			unsigned char *row = &m_texels[(size_t)y * m_width];
-			for (int x = fromX; x < toX; ++x) {
+			unsigned char *row = &m_texels[(size_t)y * m_width * m_channels];
+			for (int x = fromX * m_channels; x < toX * m_channels; ++x) {
 				const int from = row[x] - UNTOUCHED;
 				const int left = from > steps ? from - steps : (from < -steps ? from + steps : 0);
 				row[x] = (unsigned char)(UNTOUCHED + left);
@@ -408,6 +444,7 @@ private:
 	int m_height;
 	int m_patchesX;
 	int m_perCell;
+	int m_channels;
 	size_t m_next;		// where fall and send go on, both in m_driven
 	size_t m_sent;
 	std::vector<unsigned char> m_texels;

@@ -354,6 +354,7 @@ Bool SkirmishPresetLoad( Int slot )
 	const UnicodeString name = TheSkirmishGameInfo->getConstSlot( 0 )->getName();
 	const AsciiString mapBefore = TheSkirmishGameInfo->getMap();
 	ParseAsciiStringToGameInfo( TheSkirmishGameInfo, slots );
+	RoomFitPlayers( TheSkirmishGameInfo );
 	TheSkirmishGameInfo->getSlot( 0 )->setName( name );
 	// a new match from the same seats, as the room's own init draws one
 	TheSkirmishGameInfo->setSeed( ( TheGlobalData->m_fixedSeed >= 0 ) ? TheGlobalData->m_fixedSeed : Clock_Milliseconds_Coarse() );
@@ -2242,6 +2243,7 @@ static void readGame( void )
 	TheSkirmishGameInfo->setSlot(1, gSlot);
 
 	ParseAsciiStringToGameInfo(TheSkirmishGameInfo, prefs.getAsciiString( SkirmishPreferences::slotListKey( SkirmishRoomMode() ), AsciiString::TheEmptyString ));
+	RoomFitPlayers( TheSkirmishGameInfo );
 	// the saved seats carry the name of that day, and Home may have changed it since
 	TheSkirmishGameInfo->getSlot( 0 )->setName( prefs.getUserName() );
 	// -seed repeats a match set up here too, as it does -autoskirmish's (GameEngine.cpp): the same match from the
@@ -2969,11 +2971,11 @@ std::vector<SkirmishHonor> SkirmishHonors( const SkirmishBattleHonors &stats )
 	addHonor( honors, "HonorAirWing", ( mask & BATTLE_HONOR_AIR_WING ) != 0, BATTLE_HONOR_AIR_WING );
 	addHonor( honors, "HonorBattleTank", ( mask & BATTLE_HONOR_BATTLE_TANK ) != 0, BATTLE_HONOR_BATTLE_TANK );
 
-	// every official map won, and against how many of the hardest; a new map of ours takes no medal back
+	// every official map won, and against how many of the hardest
 	Bool onEasy = TRUE, onMedium = TRUE, onBrutal = TRUE, inFullRooms = TRUE;
 	for ( MapCache::const_iterator it = TheMapCache->begin(); it != TheMapCache->end(); ++it )
 	{
-		if ( !it->second.m_isOfficial || it->second.m_isReforged || !it->second.m_isMultiplayer )
+		if ( !it->second.m_isOfficial || !it->second.m_isMultiplayer )
 			continue;
 		const Int beaten = stats.getEnduranceMedal( it->first, SLOT_BRUTAL_AI );
 		const Bool brutal = beaten != 0, medium = brutal || stats.getEnduranceMedal( it->first, SLOT_MED_AI ) != 0;

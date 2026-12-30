@@ -518,11 +518,18 @@ namespace FoliagePlacement
 		float x = 0, y = 0;
 		float speedX = 0, speedY = 0;
 		float pushX = 0, pushY = 0;	///< asked for since the last step
+		float blastX = 0, blastY = 0;	///< the same of a blast's wind, which may ask for more than aircraft
 
 		void push(float leanX, float leanY)
 		{
 			pushX += leanX;
 			pushY += leanY;
+		}
+
+		void blow(float leanX, float leanY)
+		{
+			blastX += leanX;
+			blastY += leanY;
 		}
 
 		/// FALSE while it stands still, upright or held leaning under a hover.
@@ -533,12 +540,13 @@ namespace FoliagePlacement
 			const float STILL = 0.0008f;	///< a lean no picture shows: a thirtieth of a unit at the top of a tree
 			const float asked = sqrtf(pushX*pushX + pushY*pushY);
 			const float kept = asked > MOST_AIR_LEAN ? MOST_AIR_LEAN / asked : 1.0f;
-			const float offX = pushX*kept - x, offY = pushY*kept - y;
-			pushX = pushY = 0;
+			const float leanX = pushX*kept + blastX, leanY = pushY*kept + blastY;
+			const float offX = leanX - x, offY = leanY - y;
+			pushX = pushY = blastX = blastY = 0;
 			if (offX*offX + offY*offY <= STILL*STILL && speedX*speedX + speedY*speedY <= STILL*STILL*STIFFNESS)
 			{
 				speedX = speedY = 0;
-				if (asked == 0)
+				if (leanX == 0 && leanY == 0)
 					x = y = 0;
 				return false;
 			}

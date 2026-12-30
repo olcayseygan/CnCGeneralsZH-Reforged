@@ -51,6 +51,7 @@
 #include "GameClient/FXList.h"
 #include "GameClient/ParticleSys.h"
 #include "GameClient/Shadow.h"
+#include "GameClient/SkinProp.h"
 
 #include "GameLogic/ExperienceTracker.h"
 #include "GameLogic/GameLogic.h"
@@ -992,6 +993,9 @@ protected:
 	) const
 	{
 		obj->setProducer(sourceObj);
+		// from drawable to drawable, for the look of a hulk and of the pieces thrown off it
+		if (sourceObj && sourceObj->getDrawable() && obj->getDrawable())
+			obj->getDrawable()->setKillingBlow( sourceObj->getDrawable()->getKillingBlow() );
 
 		static NameKeyType key_LifetimeUpdate = NAMEKEY("LifetimeUpdate");
 		LifetimeUpdate* lup = (LifetimeUpdate*)obj->findUpdateModule(key_LifetimeUpdate);
@@ -1042,7 +1046,14 @@ protected:
 		chunkPos.y = pos->y + offset.y;
 		chunkPos.z = pos->z + offset.z;
 		
-		if (!m_particleSysName.isEmpty())
+		// this screen's alone: a skin shows something of its own in the place of what its wearer leaves
+		Real heldSeconds = 0.0f;
+		const Bool isHeldBack = sourceObj && TankSkin_holdsBack(TankSkin_ofOwner(sourceObj), sourceObj->getTemplate()->getName(), modelName, heldSeconds);
+		if (isHeldBack)
+			SkinProp_holdBack(obj->getDrawable(), heldSeconds);
+		const Bool isNeverSeen = isHeldBack && heldSeconds <= 0.0f;
+
+		if (!m_particleSysName.isEmpty() && !isNeverSeen)
 		{
 			const ParticleSystemTemplate *tmp = TheParticleSystemManager->findTemplate(m_particleSysName);
 			if (tmp)
@@ -1339,8 +1350,8 @@ protected:
     {
 	    // if we land in the water, we die. alas.
 	    const Coord3D* riderPos = obj->getPosition();
-	    Real waterZ, terrainZ;
-	    if (TheTerrainLogic->isUnderwater(riderPos->x, riderPos->y, &waterZ, &terrainZ)
+	    Real waterZ;
+	    if (TheTerrainLogic->isTooDeepToWade(riderPos->x, riderPos->y, &waterZ)
 			    && riderPos->z <= waterZ + 10.0f
 			    && obj->getLayer() == LAYER_GROUND)
 	    {

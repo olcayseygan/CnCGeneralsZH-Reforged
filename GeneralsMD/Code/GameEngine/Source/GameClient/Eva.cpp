@@ -33,6 +33,7 @@
 #include "Common/Player.h"
 #include "Common/PlayerList.h"
 #include "Common/PlayerTemplate.h"
+#include "GameLogic/AI.h"
 #include "GameLogic/GameLogic.h"
 
 #ifdef _INTERNAL
@@ -179,8 +180,20 @@ void INI::parseEvaEvent( INI* ini )
 	// and keeps every field it does not name.
 	EvaCheckInfo *check = TheEva->newEvaCheckInfo( name );
 
+	const UnsignedInt priority = check->m_priority;
+	const DurationFrames framesBetweenChecks = check->m_framesBetweenChecks;
+	const DurationFrames framesToExpire = check->m_framesToExpire;
+
 	// parse the ini definition
 	ini->initFromINI( check, check->getFieldParse() );
+
+	// -modfactions: a mod's pass adds its sides' lines, and when to speak stays the game's for all
+	if( TheModNamespace.getActive() >= 0 )
+	{
+		check->m_priority = priority;
+		check->m_framesBetweenChecks = framesBetweenChecks;
+		check->m_framesToExpire = framesToExpire;
+	}
 }
 
 //----------------------------------------------------------------------------------- EvaSideSounds
@@ -190,18 +203,20 @@ static void parseSideSoundsList( INI *ini, void *instance, void *store, const vo
 	EvaSideSounds newSounds;
 
 	ini->initFromINI( &newSounds, newSounds.getFieldParse() );
+	newSounds.m_side = AI::modSideKey( newSounds.m_side, TheModNamespace.getActive() );
 
 	// This could be made more efficient, but to be honest, it shouldn't be that slow.
 	sounds->push_back(newSounds);
 }
 
 //-------------------------------------------------------------------------------------------------
-static Int findSideSounds( const std::vector<EvaSideSounds> &sounds, const AsciiString &side )
+Int EvaCheckInfo::findSideSounds( const AsciiString &side, Int modIndex ) const
 {
-	for (Int i = 0; i < (Int)sounds.size(); ++i)
-		if (side.compareNoCase(sounds[i].m_side) == 0)
+	const AsciiString key = AI::modSideKey( side, modIndex );
+	for (Int i = 0; i < (Int)m_evaSideSounds.size(); ++i)
+		if (key.compareNoCase(m_evaSideSounds[i].m_side) == 0)
 			return i;
-	return -1;
+	return modIndex >= 0 ? findSideSounds( side, -1 ) : -1;
 }
 
 //----------------------------------------------------------------------------------- EvaSideSounds
@@ -275,6 +290,7 @@ void Eva::init()
 	// parse the INI here, etc.
 	INI ini;
 	ini.load( AsciiString( "Data\\INI\\Eva.ini" ), INI_LOAD_OVERWRITE, NULL);
+	INI::loadModPasses( "Data\\INI\\Eva.ini", NULL );
 }
 
 //-------------------------------------------------------------------------------------------------
@@ -547,13 +563,15 @@ void Eva::processPlayingMessages(UnsignedInt currentFrame)
 		return;
 	}
 
-	// We've got a winner!  A side Eva.ini has no line for speaks with the original faction it is
-	// built on.
+	// We've got a winner!  A mod's side speaks with its own mod's line, and a side Eva.ini has no
+	// line for speaks with the original faction it is built on.
 	const Player *localPlayer = ThePlayerList->getLocalPlayer();
 	const std::vector<EvaSideSounds> &sideSounds = storedIt->m_evaInfo->m_evaSideSounds;
-	Int found = findSideSounds(sideSounds, localPlayer->getSide());
+	const PlayerTemplate *localTemplate = localPlayer->getPlayerTemplate();
+	const EvaCheckInfo *info = storedIt->m_evaInfo;
+	Int found = info->findSideSounds(localPlayer->getSide(), localTemplate ? localTemplate->getModIndex() : -1);
 	if (found < 0)
-		found = findSideSounds(sideSounds, ThePlayerTemplateStore->getOldFactionSide(localPlayer->getBaseSide()));
+		found = info->findSideSounds(ThePlayerTemplateStore->getOldFactionSide(localPlayer->getBaseSide()), -1);
 
   // clear it. If we can't find the side we want, don't play anything
   m_evaSpeech.setEventName(AsciiString::TheEmptyString);

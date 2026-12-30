@@ -98,6 +98,12 @@ private:
 	std::vector< std::pair<std::string, OnlineValue> > m_fields;
 };
 
+/* Any JSON value nested up to ONLINE_MAX_NESTING deep, for what the site answers over HTTPS (MapSite.h); the
+	 lobby's lines keep to OnlineMessage's shape.  As strict as parse() otherwise: a newline between two values
+	 is refused here too.  out is only good when it returns true. */
+enum { ONLINE_MAX_NESTING = 8 };
+bool OnlineParseNested( const char *text, size_t length, OnlineValue &out );
+
 /* Cuts a byte stream into lines.  A line longer than ONLINE_MAX_LINE is dropped whole, up to and
 	 including its newline, and reported once as OVERSIZE; blank lines are skipped. */
 class OnlineLineReader

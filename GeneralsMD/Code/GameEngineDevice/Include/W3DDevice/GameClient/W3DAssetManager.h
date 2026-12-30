@@ -84,8 +84,10 @@ public:
 	void Report_Used_Font3DDatas( void );
 	void Report_Used_FontChars (void);
 
-	/// skin: a TankSkin id; every sheet it pairs with a replacement on disk is drawn with that one instead
+	/// skin: a TankSkin id; the model and every sheet it pairs with a replacement on disk is drawn with that one instead
 	virtual RenderObjClass * Create_Render_Obj(const char * name,float scale, const int color, const char *oldTexure=NULL, const char *newTexture=NULL, Int skin=0);
+	PrototypeClass * findSkinModel(Int skin, const char *modelName);
+	static void moveSkinBones(RenderObjClass *robj, Int skin, UnsignedInt milliseconds);
 	void applySkin(RenderObjClass *robj, Int skin, const char *modelName);
 	///Swaps the specified textures in the render object prototype.
 	int replacePrototypeTexture(RenderObjClass *robj, const char * oldname, const char * newname);

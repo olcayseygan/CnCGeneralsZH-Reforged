@@ -1191,6 +1191,7 @@ StateReturnType HeadOffMapState::onEnter() // Give move order out of town
 		TheGameLogic->destroyObject( owner );
 		return STATE_CONTINUE;
 	}
+	FXList::doMoment( SkinMoment::HEADED_OFF, owner );
 
 	//Coord3D exitCoord = TheTerrainLogic->findClosestEdgePoint( owner->getPosition() );
 

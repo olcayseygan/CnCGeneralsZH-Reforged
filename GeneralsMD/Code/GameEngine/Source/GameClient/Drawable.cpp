@@ -108,6 +108,7 @@
 #include "GameClient/LanguageFilter.h"
 #include "GameClient/Mouse.h"
 #include "GameClient/Shadow.h"
+#include "GameClient/TankSkin.h"
 #include "GameClient/GameText.h"
 #include "GameLogic/DayNightCycle.h"
 
@@ -1261,6 +1262,8 @@ Drawable::Drawable( const ThingTemplate *thingTemplate, DrawableStatus statusBit
 	m_objectForDraw.outage = FALSE;
 	m_objectForDraw.playerIndex = 0;
 	m_objectForDraw.skinPlayerIndex = -1;
+	m_objectForDraw.doing = TankSkinWhen::NOTHING;
+	m_objectForDraw.heightAboveTerrain = 0.0f;
 	m_objectForDraw.playerColor = 0;
 	m_objectForDraw.safeOcclusionFrame = 0;
 	m_objectForDraw.layer = LAYER_GROUND;
@@ -1517,6 +1520,42 @@ static void showDamageNumber( Drawable *draw, const Object *obj, UnsignedInt now
 		state.pending = 0.0f;
 		state.shownFrame = now;
 	}
+}
+
+//-------------------------------------------------------------------------------------------------
+/** Whether this is the unit's frame to splash, on a map with the wadeDepth key: twice a wall second,
+	* counted from its ID, so a crowd's splashes spread over the frames. */
+//-------------------------------------------------------------------------------------------------
+static Bool isWadingSplashDue( const Object *obj, UnsignedInt now )
+{
+	const UnsignedInt SPLASH_FRAMES = LOGICFRAMES_PER_SECOND / 2;
+	return TheTerrainLogic->getWadeDepth() > 0.0f && ( now + obj->getID() ) % SPLASH_FRAMES == 0;
+}
+
+//-------------------------------------------------------------------------------------------------
+/** A unit walking through the shallows throws a little water up, the Water Splashes option's own spray,
+	* foam and ring.  Client only, as showDamageNumber is; it makes particle systems, so isUpdateItsOwn
+	* keeps a drawable whose frame it is off the walk's jobs. */
+//-------------------------------------------------------------------------------------------------
+static void splashWhileWading( Drawable *draw, const Object *obj, UnsignedInt now )
+{
+	if( LogicThread::t_isLogicThread || LogicThread::t_isLogicWorker || TheGlobalData->m_headless )
+		return;
+	if( !isWadingSplashDue( obj, now ) )
+		return;
+	Thing::CachePeek clientReadsLeaveNoCache;		// isAboveTerrain fills logic's altitude cache, on this machine alone
+	if( obj->getLayer() != LAYER_GROUND || obj->isAboveTerrain() || obj->isEffectivelyDead() )
+		return;
+	const PhysicsBehavior *physics = obj->getPhysics();
+	const Real SLOWEST_SPLASH = 0.1f;		// a unit nudged aside by its neighbours makes none
+	if( physics == NULL || physics->getVelocityMagnitude() < SLOWEST_SPLASH )
+		return;
+	// a splash would give away a stealthed unit
+	if( draw->isDrawableEffectivelyHidden() || draw->getFullyObscuredByShroud() )
+		return;
+	const Real SPLASH_SHARE_OF_RADIUS = 0.35f;
+	const Real LEAST_SPLASH = 3.0f;			// W3DGameClient::splashInWater draws no ring under this
+	TheGameClient->splashInWater( obj->getPosition(), max( LEAST_SPLASH, SPLASH_SHARE_OF_RADIUS * obj->getGeometryInfo().getBoundingCircleRadius() ) );
 }
 
 //-------------------------------------------------------------------------------------------------
@@ -2280,7 +2319,8 @@ Bool Drawable::isUpdateItsOwn( void ) const
 		&& m_flashCount <= 0
 		&& m_prevTintStatus == m_tintStatus		// a change may make the envelope
 		// ponytail: both options are off by default; with either on, every drawable goes the slow way
-		&& !TheGlobalData->m_hitFlash && !TheGlobalData->m_damageNumbers;
+		&& !TheGlobalData->m_hitFlash && !TheGlobalData->m_damageNumbers
+		&& ( getObject() == NULL || !isWadingSplashDue( getObject(), TheGameLogic->getFrame() ) );
 }
 
 //-------------------------------------------------------------------------------------------------
@@ -2460,6 +2500,9 @@ void Drawable::updateDrawable( void )
 	if( TheGlobalData->m_damageNumbers && obj )
 		showDamageNumber( this, obj, now );
 
+	if( obj )
+		splashWhileWading( this, obj, now );
+
 	if (m_selectionFlashEnvelope)
 		m_selectionFlashEnvelope->update(); // selection flashing
 
@@ -2571,10 +2614,19 @@ void Drawable::applyPhysicsXform(Matrix3D* mtx)
 		}
 		mtx->Translate(0.0f, 0.0f, info.m_totalZ);
 		mtx->Rotate_Y( info.m_totalPitch );
-		mtx->Rotate_X( -info.m_totalRoll );
+		mtx->Rotate_X( -info.m_totalRoll - m_rocking.rolledAt( TheGameLogic->getFrame() ) );
 		mtx->Rotate_Z( info.m_totalYaw );
 
 	}
+}
+
+//-------------------------------------------------------------------------------------------------
+Real Drawable::Rocking::rolledAt( UnsignedInt frame ) const
+{
+	if( frame < startFrame || frame >= startFrame + frames )
+		return 0.0f;
+	const Real done = (Real)( frame - startFrame ) / frames;
+	return angle * (Real)( sin( PI * done ) * sin( 2.0f * PI * times * done ) );
 }
 
 //-------------------------------------------------------------------------------------------------
@@ -6274,10 +6326,14 @@ enum BusyMarking { BUSY_MARKING_NONE, BUSY_MARKING_BAR, BUSY_MARKING_BADGE };
 //-------------------------------------------------------------------------------------------------
 /** What stands over a building that makes or charges something (OptionsCatalog.h, "ProductionBadge").
 	* The default, Reforged, is the badge in the Reforged game and the white bar with Classic Graphics
-	* (no Options.ini is that game) and with the Classic bar */
+	* (no Options.ini is that game) and with the Classic bar.  A unit that makes something, an Overlord
+	* fitting its Gattling cannon, wears neither. */
 //-------------------------------------------------------------------------------------------------
-static BusyMarking busyMarking( void )
+static BusyMarking busyMarking( const Object *obj )
 {
+	if( !obj->isKindOf( KINDOF_STRUCTURE ) )
+		return BUSY_MARKING_NONE;
+
 	switch( TheGlobalData->m_productionBadge )
 	{
 		case PRODUCTION_BADGE_ALWAYS:
@@ -6504,7 +6560,7 @@ static void drawBadge( const ICoord2D &foot, const Player *owner, const Image *c
 //-------------------------------------------------------------------------------------------------
 static void drawBusyBadges( Drawable *draw, Object *obj, const IRegion2D *healthBarRegion, Bool hasPowerModule, DisplayString *&chargeCountdown )
 {
-	if( busyMarking() != BUSY_MARKING_BADGE )
+	if( busyMarking( obj ) != BUSY_MARKING_BADGE )
 		return;
 
 	const Bool shown = ( draw->hasProductionModule() || hasPowerModule ) && showsOwnerDetail( obj ) && draw->getShroudForDraw() == OBJECTSHROUD_CLEAR;
@@ -6633,6 +6689,15 @@ void Drawable::drawVeterancy( const IRegion2D *healthBarRegion )
 	Real vetBoxWidth  = image->getImageWidth()*objScale;
 	Real vetBoxHeight = image->getImageHeight()*objScale;
 
+	const Bool isBurning = level == LEVEL_HEROIC && TankSkin_wearsScreen( TankSkin_ofPlayer( TankSkin_seenPlayerIndex( obj ) ), SKIN_SCREEN_BURNING_STAR );
+	const auto drawStar = [ & ]( Int left, Int top, Int right, Int bottom )
+	{
+		const IRegion2D star = { { left, top }, { right, bottom } };
+		if( isBurning )
+			SkinScreen_drawStarFire( star, SkinScreen_clock(), obj->getID() );
+		TheDisplay->drawImage( image, left, top, right, bottom );
+	};
+
 	//
 	// With a bar, the chevrons stand just past its right end, centred on it. EA hung them from the
 	// bar's middle over its right end, which sat on the old ammo strip: an amber chevron on the
@@ -6675,7 +6740,7 @@ void Drawable::drawVeterancy( const IRegion2D *healthBarRegion )
 			if( m_iconInfo && m_iconInfo->m_icon[ ICON_DISABLED ] )
 				y -= m_iconInfo->m_icon[ ICON_DISABLED ]->getCurrentFrameHeight();
 		}
-		TheDisplay->drawImage( image, x, y, x + w, y + h );
+		drawStar( x, y, x + w, y + h );
 		return;
 	}
 
@@ -6697,7 +6762,7 @@ void Drawable::drawVeterancy( const IRegion2D *healthBarRegion )
 	screenCenter.x += healthBoxWidth * scale * 0.5f;
 
 	// draw the image
-	TheDisplay->drawImage(image, screenCenter.x + 1, screenCenter.y + 1, screenCenter.x + 1 + vetBoxWidth, screenCenter.y + 1 + vetBoxHeight);
+	drawStar( screenCenter.x + 1, screenCenter.y + 1, screenCenter.x + 1 + vetBoxWidth, screenCenter.y + 1 + vetBoxHeight );
 
 }  // end drawVeterancy
 
@@ -7131,8 +7196,8 @@ void Drawable::drawHealthBar(const IRegion2D* healthBarRegion)
 		// bars stack upwards from just above the health bar, each clearing what is drawn over the one below it
 		Int stackY = healthBarRegion->lo.y - 3;
 
-		// own producers show a white production-progress bar above the health bar where no badge does
-		const BusyMarking marking = busyMarking();
+		// own buildings show a white production-progress bar above the health bar where no badge does
+		const BusyMarking marking = busyMarking( obj );
 		ProductionUpdateInterface *pu = hasIconModule( ICON_MODULE_PRODUCTION ) && showsOwnerDetail( obj ) && marking == BUSY_MARKING_BAR
 			? obj->getProductionUpdateInterface() : NULL;
 		const ProductionEntry *pe = pu ? pu->firstProduction() : NULL;
@@ -7748,6 +7813,17 @@ void Drawable::refreshIndicatorColor( void )
 													? obj->getNightIndicatorColor()
 													: obj->getIndicatorColor() );
 		m_indicatorColorAsked = 0;		// still nothing anybody asked for, so keep following the object
+	}
+}
+
+//-------------------------------------------------------------------------------------------------
+void Drawable::refreshSkin( void )
+{
+	for( DrawModule **module = getDrawModulesNonDirty(); *module; ++module )
+	{
+		ObjectDrawInterface *objectDraw = (*module)->getObjectDrawInterface();
+		if( objectDraw )
+			objectDraw->refreshSkin();
 	}
 }
 

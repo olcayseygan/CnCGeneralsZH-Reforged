@@ -31,6 +31,7 @@
 
 #include "captureshader.h"
 #include "ffshader.h"
+#include "skinshader.h"
 
 #include <d3dcommon.h>
 #include <math.h>
@@ -423,6 +424,7 @@ TEST(ffshadercompile_each_draw_effect_compiles_on_d3d11_and_sdl)
 				CHECK(eleven.find(effect == DRAW_EFFECT_DISSOLVE ? "effect_dissolve(current, input.Position, 1.0)"
 					: "effect_dissolve(current, input.Position, 0.0)") != std::string::npos);
 			}
+			CHECK((eleven.find("float4 effect_wreck(") != std::string::npos) == (effect == DRAW_EFFECT_WRECK));
 			if (effect == DRAW_EFFECT_CLOAK) {
 				// fade 0 must be the unit's own paint, or cloak-in pops to glass: both mixes start at it
 				CHECK(eleven.find("glass = lerp(lerp(current.rgb, veil, going * saturate(2.0 * glass_on)), glass,") != std::string::npos);
@@ -457,6 +459,58 @@ TEST(ffshadercompile_each_draw_effect_compiles_on_d3d11_and_sdl)
 	if (compile == NULL) {
 		printf("  d3dcompiler_47.dll not present, skipping the compile\n");
 	}
+}
+
+// What lies on the paint is a program of its own on Direct3D 11 alone: the soot on the bare paint, the
+// snow over it and before the shade, and on a wreck the snow comes back over the ash.
+TEST(ffshadercompile_snow_and_soot_lie_on_the_paint_before_the_shade)
+{
+	D3DCompileFunction compile = load_compiler();
+	CombinerDescription description;
+	memset(&description, 0, sizeof(description));
+	description.StageCount = 1;
+	description.Stages[0] = one_stage(D3DTOP_MODULATE, D3DTA_TEXTURE, D3DTA_DIFFUSE,
+		D3DTOP_MODULATE, D3DTA_TEXTURE, D3DTA_DIFFUSE, 0, true);
+	description.ShadowReceiving = true;
+	const std::string plain_key = CombinerShader_Key(description);
+
+	const unsigned paints[] = { DRAW_PAINT_SNOW, DRAW_PAINT_SNOW_BUILDING, DRAW_PAINT_SOOT, DRAW_PAINT_SOOT_RUIN,
+		DRAW_PAINT_SOOT | DRAW_PAINT_SNOW_BUILDING, DRAW_PAINT_SOOT_RUIN | DRAW_PAINT_SNOW_BUILDING };
+	const unsigned effects[] = { DRAW_EFFECT_NONE, DRAW_EFFECT_OUTAGE, DRAW_EFFECT_CAPTURE, DRAW_EFFECT_WRECK };
+	for (unsigned paint : paints) {
+		for (unsigned effect : effects) {
+			description.Paint = paint;
+			description.DrawEffect = effect;
+			std::string eleven;
+			std::string nine;
+			std::string sdl;
+			CHECK(CombinerShader_Generate(description, COMBINER_SHADER_TARGET_D3D11, eleven));
+			CHECK(CombinerShader_Generate(description, COMBINER_SHADER_TARGET_D3D9, nine));
+			CHECK(CombinerShader_Generate(description, COMBINER_SHADER_TARGET_SDL3_GPU, sdl));
+			const size_t soot = eleven.find("paint_hurt(paint_at");
+			const size_t snow = eleven.find("paint_snow(paint_at");
+			const size_t shade = eleven.rfind("light_reaching(input.Position)");
+			CHECK((soot != std::string::npos) == ((paint & DRAW_PAINT_SOOTS) != 0));
+			CHECK((snow != std::string::npos) == ((paint & DRAW_PAINT_SNOWS) != 0));
+			CHECK(soot == std::string::npos || soot < shade);
+			CHECK(snow == std::string::npos || (snow < shade && (soot == std::string::npos || soot < snow)));
+			CHECK((eleven.find("lerp(current.rgb, snowed, snow.a)") != std::string::npos)
+				== (snow != std::string::npos && effect == DRAW_EFFECT_WRECK));
+			CHECK(nine.find("paint_at") == std::string::npos);
+			CHECK(sdl.find("paint_at") == std::string::npos);
+			CombinerDescription shadowless = description;		// a player with the shadows off
+			shadowless.ShadowReceiving = false;
+			std::string shadowless_eleven;
+			CHECK(CombinerShader_Generate(shadowless, COMBINER_SHADER_TARGET_D3D11, shadowless_eleven));
+			if (compile != NULL) {
+				CHECK(compiles(compile, eleven, D3D11_PROFILE));
+				CHECK(compiles(compile, shadowless_eleven, D3D11_PROFILE));
+			}
+		}
+	}
+	description.DrawEffect = DRAW_EFFECT_NONE;
+	description.Paint = DRAW_PAINT_SNOW;
+	CHECK(CombinerShader_Key(description) == plain_key + ":P100");
 }
 
 // The stealth looks' w packed as chooseDrawEffect packs it comes back out of stealth_unpack's own
@@ -535,6 +589,46 @@ TEST(ffshadercompile_the_capture_pack_round_trips_through_effect_capture)
 	CaptureShader_Pack(5.0f, 1.0f, 0.5f, -20.0f, 5000, 0u, packed);
 	CHECK_NEAR(packed[1], 1.5f, 0.0001f);
 	CHECK_NEAR(packed[2], 1024.0f * 1000.0f, 0.0001f);
+}
+
+// A skin's look the same way: which look, how strong and how far come back out of the one number they share, for
+// every look, and each look has a name and its own line in the program.
+TEST(ffshadercompile_the_skin_pack_round_trips_through_skin_at)
+{
+	const std::string program = SkinShader_Sampling(false);
+	CHECK(program.find("float whole = floor(DrawEffectParameters.y * 0.5 + 0.0001);\n    look = floor(whole / 64.0);\n"
+		"    strength = (whole - 64.0 * look) / 63.0;\n    skin.gone = saturate(DrawEffectParameters.y - 2.0 * whole);") != std::string::npos);
+
+	static const char *const names[] = SKIN_COVER_NAMES;
+	CHECK_EQ((int)(sizeof(names) / sizeof(names[0])), SKIN_COVER_COUNT + 1);
+	static const float shares[] = { 0.0f, 0.001f, 0.5f, 0.999f, 1.0f };
+	for (int look = SKIN_COVER_NONE + 1; look < SKIN_COVER_COUNT; ++look) {
+		char line[32];
+		snprintf(line, sizeof(line), "if (look == %d.0)", look);
+		CHECK(program.find(line) != std::string::npos);
+		for (int g = 0; g < (int)(sizeof(shares) / sizeof(shares[0])); ++g) {
+			for (int s = 0; s < (int)(sizeof(shares) / sizeof(shares[0])); ++s) {
+				float packed[4];
+				SkinShader_Pack(5.0f, (SkinCoverLook)look, shares[g], shares[s], 12.5f, 60, 0xff12c8ffu, packed);
+				const float whole = floorf(packed[1] * 0.5f + 0.0001f);
+				const float unpacked = floorf(whole / 64.0f);
+				CHECK_EQ((int)unpacked, look);
+				CHECK_NEAR((whole - 64.0f * unpacked) / 63.0f, shares[s], 0.5f / 63.0f + 0.0001f);
+				CHECK_NEAR(packed[1] - 2.0f * whole, shares[g], 0.0005f);
+				CHECK(SkinShader_Hides_Body(packed) == (SkinCover_Builds((SkinCoverLook)look) && shares[g] < 0.5f));
+			}
+		}
+	}
+
+	// a sold building's box shrinks away at the end and its balloon goes flat, never through the ground
+	for (int look = SKIN_COVER_CARDBOARD; look <= SKIN_COVER_BALLOON; ++look) {
+		float whole[3], none[3];
+		SkinCover_Size((SkinCoverLook)look, 1.0f, 3.0f, whole);
+		SkinCover_Size((SkinCoverLook)look, 0.0f, 3.0f, none);
+		CHECK_NEAR(whole[2], 1.0f, 0.0001f);
+		CHECK(none[2] > 0.0f);
+		CHECK((none[2] < 0.1f) == (look != SKIN_COVER_REWIND));
+	}
 }
 
 // A fire billboard bends its coordinates before the stages sample and burns after them, before the

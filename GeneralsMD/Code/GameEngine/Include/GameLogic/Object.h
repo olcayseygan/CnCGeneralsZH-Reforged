@@ -181,6 +181,9 @@ extern Real Object_shroudClearingRange( Real ownRange, Bool underConstruction, R
 ///< how far an armed unit clears shroud: no further than half as far again as its longest weapon reaches
 extern Real Object_armedShroudClearingRange( Real clearingRange, Real largestWeaponRange );
 
+///< is this a reveal ability's marker, which opens its whole circle of shroud and has no eye to block?
+extern Bool Object_isRevealMarker( const ThingTemplate *tmpl );
+
 ///< does this object go away without any death of its own - no explosion, no collapse, no rubble?
 extern Bool Object_deathIsSilent( Bool underConstruction, Real constructionPercent );
 

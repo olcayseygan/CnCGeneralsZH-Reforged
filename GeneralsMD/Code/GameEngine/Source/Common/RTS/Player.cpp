@@ -79,6 +79,7 @@
 #include "GameClient/ControlBar.h"
 #include "GameClient/Drawable.h"
 #include "GameClient/Eva.h"
+#include "GameClient/FXList.h"
 #include "GameClient/GameClient.h"
 #include "GameClient/GameText.h"
 #include "GameClient/InGameUI.h"
@@ -1857,6 +1858,8 @@ void Player::preTeamDestroy( const Team *team )
 //-------------------------------------------------------------------------------------------------
 void Player::onStructureCreated( Object *builder, Object *structure )
 {
+	if( structure->testStatus( OBJECT_STATUS_UNDER_CONSTRUCTION ) && !structure->testStatus( OBJECT_STATUS_RECONSTRUCTING ) )
+		FXList::doMoment( SkinMoment::SITED, structure );
 }  // end onStructureCreated
 
 static void logSuperweaponRation( Player *player, const Object *structure );
@@ -2864,6 +2867,7 @@ void Player::doBountyForKill(const Object* killer, const Object* victim)
 		pos.set( killer->getPosition() );
 		pos.z += 10.0f; //add a little z to make it show up above the unit.
 		TheInGameUI->addMoneyText( bounty, &pos, this );
+		FXList::doMoment( SkinMoment::BOUNTY, killer, victim );
 		MatchMessages_note( NOTE_BOUNTY, this, NULL, bounty );
 	}
 }
@@ -3499,16 +3503,41 @@ Bool SuperweaponMissileSilenced( SpecialPowerType specialPowerType, Bool proRule
          && ( proRules || superweaponRestriction == SUPERWEAPONS_NONE );
 }
 
-Bool SuperweaponMissileSilencedInMatch( SpecialPowerType specialPowerType )
+Bool IsGeneralsPowerOfMissileType( SpecialPowerType specialPowerType, ScienceType requiredScience, Bool publicTimer )
 {
-  return SuperweaponMissileSilenced( specialPowerType, TheGameLogic->isProRules(),
-                                     TheGameLogic->getSuperweaponRestriction() );
+  return isNeutronMissile( specialPowerType ) && requiredScience != SCIENCE_INVALID && !publicTimer;
 }
 
-Bool ProRulesRefuseSpecialPower( const Player *player, SpecialPowerType specialPowerType )
+static Bool isGeneralsPowerOfMissileType( const SpecialPowerTemplate *power )
 {
-  return SuperweaponMissileSilencedInMatch( specialPowerType )
-         || ( TheGameLogic->isProRules() && ProRulesBanSpecialPower( specialPowerType, player->getRankLevel() ) );
+  return IsGeneralsPowerOfMissileType( power->getSpecialPowerType(), power->getRequiredScience(), power->hasPublicTimer() );
+}
+
+Bool IsSiloMissile( const SpecialPowerTemplate *power )
+{
+  return isNeutronMissile( power->getSpecialPowerType() ) && !isGeneralsPowerOfMissileType( power );
+}
+
+Bool SuperweaponMissileSilencedInMatch( const SpecialPowerTemplate *power )
+{
+  return !isGeneralsPowerOfMissileType( power )
+         && SuperweaponMissileSilenced( power->getSpecialPowerType(), TheGameLogic->isProRules(),
+                                        TheGameLogic->getSuperweaponRestriction() );
+}
+
+Bool ProRulesRefuseSpecialPower( const Player *player, const SpecialPowerTemplate *power )
+{
+  if ( isGeneralsPowerOfMissileType( power ) )
+    return FALSE;
+
+  return SuperweaponMissileSilencedInMatch( power )
+         || ( TheGameLogic->isProRules() && ProRulesBanSpecialPower( power->getSpecialPowerType(), player->getRankLevel() ) );
+}
+
+// rule 9
+Bool ProRulesIsSneakAttackTunnel( const AsciiString &templateName )
+{
+  return templateName.endsWithNoCase( "GLASneakAttackTunnelNetwork" );
 }
 
 // rule 16
@@ -4388,6 +4417,18 @@ static void doPowerDisable( Object *obj, void *userData )
 }
 
 //-------------------------------------------------------------------------------------------------
+/// the finished power plant built last, into the const Object * userData points at
+//------------------------------------------------------------------------------------------------
+static void findLatestPlant( Object *obj, void *userData )
+{
+	const Object *&latest = *(const Object **)userData;
+	// one made finished joins its team before it has a place on the map
+	if( obj->isKindOf( KINDOF_FS_POWER ) && obj->areModulesReady() && !obj->testStatus( OBJECT_STATUS_UNDER_CONSTRUCTION )
+			&& ( latest == NULL || obj->getID() > latest->getID() ) )
+		latest = obj;
+}
+
+//-------------------------------------------------------------------------------------------------
 //-------------------------------------------------------------------------------------------------
 void Player::onPowerBrownOutChange( Bool brownOut )
 {
@@ -4397,6 +4438,9 @@ void Player::onPowerBrownOutChange( Bool brownOut )
 	if( TheGameState->isInLoadGame() )
 		return;
 
+	// this is called at every change of the supply, a brown-out before it or not
+	const Bool isPowerBack = !brownOut && m_radarDisabled;
+
 	// Everything that changes due to Player's power supply goes in here.
 	if( brownOut )
 		disableRadar();
@@ -4404,6 +4448,12 @@ void Player::onPowerBrownOutChange( Bool brownOut )
 		enableRadar(); //This doesn't give radar necessarily, it just removes the restriction
 
 	iterateObjects( doPowerDisable, &brownOut );// This function is so cool.
+
+	const Object *plant = NULL;
+	if( isPowerBack )
+		iterateObjects( findLatestPlant, &plant );
+	if( plant )
+		FXList::doMoment( SkinMoment::POWER_BACK, plant );
 }
 
 
@@ -5563,13 +5613,14 @@ void Player::crc( Xfer *xfer )
 	* 13: m_logicalRetaliationModeEnabled (fork).
 	* 14: a co-op mission's extra seats (fork).
 	* 15: m_lateIncome, what the late income cap still lets through (fork).
+	* 16: m_cheats, the trainer's toggles (fork).
 	*/
 // ------------------------------------------------------------------------------------------------
 void Player::xfer( Xfer *xfer )
 {
 
 	// version
-	const XferVersion currentVersion = 15;
+	const XferVersion currentVersion = 16;
 	XferVersion version = currentVersion;
 	xfer->xferVersion( &version, currentVersion );
 
@@ -6184,6 +6235,11 @@ void Player::xfer( Xfer *xfer )
 		m_lateIncome.xfer( xfer );
 	else if( xfer->getXferMode() == XFER_LOAD )
 		m_lateIncome = LateIncomeAllowance();
+
+	if( version >= 16 )
+		xfer->xferUnsignedInt( &m_cheats );
+	else if( xfer->getXferMode() == XFER_LOAD )
+		m_cheats = 0;
 
 }  // end xfer
 

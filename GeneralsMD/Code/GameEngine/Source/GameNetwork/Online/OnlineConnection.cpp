@@ -24,9 +24,10 @@
 	 header: it knows nothing of the engine, and test_online links it alone. */
 
 #include "GameNetwork/Online/OnlineConnection.h"
+#include "GameNetwork/Online/OnlineTls.h"
 
+#include <algorithm>
 #include <atomic>
-#include <chrono>
 #include <cmath>
 #include <deque>
 #include <mutex>
@@ -35,46 +36,6 @@
 #include <string.h>
 #include <thread>
 
-#ifdef _WIN32
-	#ifndef WIN32_LEAN_AND_MEAN
-		#define WIN32_LEAN_AND_MEAN
-	#endif
-	#ifndef NOMINMAX
-		#define NOMINMAX
-	#endif
-	#include <winsock2.h>
-	#include <ws2tcpip.h>
-	typedef SOCKET OnlineSocket;
-	#define ONLINE_BAD_SOCKET INVALID_SOCKET
-	static void closeSocket( OnlineSocket s ) { closesocket( s ); }
-	static bool connectPending() { return WSAGetLastError() == WSAEWOULDBLOCK; }
-	static void setBlocking( OnlineSocket s, bool block ) { u_long on = block ? 0 : 1; ioctlsocket( s, FIONBIO, &on ); }
-	typedef int OnlineSockLen;
-#else
-	#include <errno.h>
-	#include <fcntl.h>
-	#include <netdb.h>
-	#include <netinet/in.h>
-	#include <sys/select.h>
-	#include <sys/socket.h>
-	#include <unistd.h>
-	typedef int OnlineSocket;
-	#define ONLINE_BAD_SOCKET (-1)
-	static void closeSocket( OnlineSocket s ) { ::close( s ); }
-	static bool connectPending() { return errno == EINPROGRESS || errno == EINTR; }
-	static void setBlocking( OnlineSocket s, bool block )
-	{
-		const int flags = fcntl( s, F_GETFL, 0 );
-		fcntl( s, F_SETFL, block ? (flags & ~O_NONBLOCK) : (flags | O_NONBLOCK) );
-	}
-	typedef socklen_t OnlineSockLen;
-#endif
-
-#include "mbedtls/ctr_drbg.h"
-#include "mbedtls/entropy.h"
-#include "mbedtls/error.h"
-#include "mbedtls/net_sockets.h"
-#include "mbedtls/ssl.h"
 #include "mbedtls/x509_crt.h"
 
 //-------------------------------------------------------------------------------------------------
@@ -408,6 +369,63 @@ bool OnlineMessage::parse( const char *line, size_t length, OnlineMessage &out )
 	for (size_t i = 0; i < top.keys.size(); ++i)
 		out.m_fields.push_back( std::make_pair( top.keys[ i ], top.items[ i ] ) );
 	return true;
+}
+
+/* left: how many more arrays and objects may open inside one another */
+static bool parseNested( Cursor &c, OnlineValue &out, int left )
+{
+	if (c.atEnd() || (*c.p != '{' && *c.p != '['))
+		return parseScalar( c, out );
+	if (left == 0)
+		return false;
+	const bool keyed = *c.p++ == '{';
+	const char close = keyed ? '}' : ']';
+	out.kind = keyed ? OnlineValue::OBJECT : OnlineValue::ARRAY;
+	skipSpace( c );
+	if (!c.atEnd() && *c.p == close)
+	{
+		++c.p;
+		return true;
+	}
+	for (;;)
+	{
+		if (keyed)
+		{
+			std::string key;
+			if (!parseString( c, key ) || std::find( out.keys.begin(), out.keys.end(), key ) != out.keys.end())
+				return false;
+			skipSpace( c );
+			if (c.atEnd() || *c.p++ != ':')
+				return false;
+			skipSpace( c );
+			out.keys.push_back( key );
+		}
+		out.items.push_back( OnlineValue() );
+		if (!parseNested( c, out.items.back(), left - 1 ))
+			return false;
+		skipSpace( c );
+		if (c.atEnd())
+			return false;
+		const char ch = *c.p++;
+		if (ch == close)
+			return true;
+		if (ch != ',')
+			return false;
+		skipSpace( c );
+	}
+}
+
+bool OnlineParseNested( const char *text, size_t length, OnlineValue &out )
+{
+	out = OnlineValue();
+	if (!OnlineIsUtf8( text, length ))
+		return false;
+	Cursor c = { text, text + length };
+	skipSpace( c );
+	if (!parseNested( c, out, ONLINE_MAX_NESTING ))
+		return false;
+	skipSpace( c );
+	return c.atEnd();
 }
 
 static void appendQuoted( std::string &out, const std::string &s )
@@ -804,14 +822,6 @@ OnlineLineReader::Result OnlineLineReader::next( std::string &line )
 // OnlineConnection
 //-------------------------------------------------------------------------------------------------
 
-/* ponytail: TLS 1.2 only.  The stock mbedtls_config.h has no MBEDTLS_THREADING_C, and mbedTLS 3.6 runs
-	 TLS 1.3 on PSA's global key store, which is only safe from one thread at a time; test_online's server
-	 and this client each run on their own.  TLS 1.2 keeps every piece of state in the connection's own
-	 contexts.  Lift it with MBEDTLS_THREADING_C (an ALT mutex on Windows, which has no pthread). */
-static const int READ_SLICE_MS = 20;				// how long a read waits before the queue to send is looked at again
-static const int CONNECT_TIMEOUT_MS = 6000;			// per port: a SYN lost once is resent at 3 s, so a live path is in by then
-static const int HANDSHAKE_TIMEOUT_MS = 10000;
-
 struct OnlineConnection::Impl
 {
 	mutable std::mutex lock;
@@ -841,257 +851,85 @@ struct OnlineConnection::Impl
 		unsent = 0;
 	}
 	void run();
+	void talk( std::string &why );
 };
 
-static std::string describe( int code )
+void OnlineConnection::Impl::talk( std::string &why )
 {
-	char text[ 160 ];
-	mbedtls_strerror( code, text, sizeof( text ) );
-	return text;
-}
-
-static long long nowMS()
-{
-	return std::chrono::duration_cast<std::chrono::milliseconds>(
-		std::chrono::steady_clock::now().time_since_epoch() ).count();
-}
-
-/* mbedtls_net_connect would do, but it blocks until the operating system gives up on an address, 21 s
-	 on Windows, and a game being closed would wait that out.  This one tries each address in turn on a
-	 non-blocking socket and looks at the stop flag every 50 ms. */
-static std::string openSocket( const std::string &host, unsigned short port, const std::atomic<bool> &stop, int &fd )
-{
-	char service[ 8 ];
-	snprintf( service, sizeof( service ), "%u", port );
-	addrinfo hints;
-	memset( &hints, 0, sizeof( hints ) );
-	hints.ai_family = AF_UNSPEC;
-	hints.ai_socktype = SOCK_STREAM;
-	hints.ai_protocol = IPPROTO_TCP;
-	addrinfo *list = NULL;
-	if (getaddrinfo( host.c_str(), service, &hints, &list ) != 0 || list == NULL)
-		return "could not resolve " + host;
-
-	const long long deadline = nowMS() + CONNECT_TIMEOUT_MS;
-	std::string why = "could not reach " + host + ":" + service;
-	for (addrinfo *a = list; a != NULL && !stop && nowMS() < deadline; a = a->ai_next)
-	{
-		OnlineSocket s = socket( a->ai_family, a->ai_socktype, a->ai_protocol );
-		if (s == ONLINE_BAD_SOCKET)
-			continue;
-#ifdef SO_NOSIGPIPE
-		const int one = 1;
-		setsockopt( s, SOL_SOCKET, SO_NOSIGPIPE, &one, sizeof( one ) );
-#endif
-		setBlocking( s, false );
-		bool connected = ::connect( s, a->ai_addr, (OnlineSockLen)a->ai_addrlen ) == 0;
-		bool waiting = !connected && connectPending();
-		while (waiting && !stop && nowMS() < deadline)
-		{
-			fd_set writable, failed;
-			FD_ZERO( &writable );
-			FD_ZERO( &failed );
-			FD_SET( s, &writable );
-			FD_SET( s, &failed );
-			timeval slice = { 0, 50000 };
-			const int ready = select( (int)s + 1, NULL, &writable, &failed, &slice );
-			if (ready < 0)
-				break;
-			if (ready == 0)
-				continue;
-			int problem = 0;
-			OnlineSockLen size = sizeof( problem );
-			getsockopt( s, SOL_SOCKET, SO_ERROR, (char *)&problem, &size );
-			connected = problem == 0 && FD_ISSET( s, &writable );
-			waiting = false;
-		}
-		if (connected)
-		{
-			setBlocking( s, true );
-			fd = (int)s;		// mbedtls_net_context keeps a socket as int, Windows' SOCKET included
-			freeaddrinfo( list );
-			return std::string();
-		}
-		closeSocket( s );
-	}
-	freeaddrinfo( list );
-	return why;
-}
-
-// mbedtls_net_send writes with write(), and a peer gone away then raises SIGPIPE, which kills a process
-// on Linux.  MSG_NOSIGNAL is Linux's way out, SO_NOSIGPIPE above macOS's; Windows has no signal.
-static int sendBio( void *context, const unsigned char *bytes, size_t count )
-{
-#ifdef MSG_NOSIGNAL
-	const int fd = ((mbedtls_net_context *)context)->fd;
-	const ssize_t sent = ::send( fd, bytes, count, MSG_NOSIGNAL );
-	if (sent >= 0)
-		return (int)sent;
-	if (errno == EAGAIN || errno == EWOULDBLOCK || errno == EINTR)
-		return MBEDTLS_ERR_SSL_WANT_WRITE;
-	if (errno == EPIPE || errno == ECONNRESET)
-		return MBEDTLS_ERR_NET_CONN_RESET;
-	return MBEDTLS_ERR_NET_SEND_FAILED;
-#else
-	return mbedtls_net_send( context, bytes, count );
-#endif
-}
-
-static bool isRetry( int code )
-{
-	return code == MBEDTLS_ERR_SSL_WANT_READ || code == MBEDTLS_ERR_SSL_WANT_WRITE
-		|| code == MBEDTLS_ERR_SSL_TIMEOUT || code == MBEDTLS_ERR_SSL_RECEIVED_NEW_SESSION_TICKET;
-}
-
-void OnlineConnection::Impl::run()
-{
-#ifdef _WIN32
-	WSADATA wsa;
-	WSAStartup( MAKEWORD( 2, 2 ), &wsa );
-#endif
-	mbedtls_net_context net;
-	mbedtls_ssl_context ssl;
-	mbedtls_ssl_config conf;
-	mbedtls_entropy_context entropy;
-	mbedtls_ctr_drbg_context random;
-	mbedtls_net_init( &net );
-	mbedtls_ssl_init( &ssl );
-	mbedtls_ssl_config_init( &conf );
-	mbedtls_entropy_init( &entropy );
-	mbedtls_ctr_drbg_init( &random );
-
-	std::string why;
+	OnlineTls tls( stop );
+	why = tls.open( host, port, fallbackPort, ca );
+	if (!why.empty())
+		return;
 	int code = 0;
-	do
 	{
-		static const char personal[] = "zhr online";
-		if ((code = mbedtls_ctr_drbg_seed( &random, mbedtls_entropy_func, &entropy,
-				(const unsigned char *)personal, sizeof( personal ) - 1 )) != 0)
+		std::lock_guard<std::mutex> guard( lock );
+		state = OPEN;
+	}
+
+	OnlineLineReader reader;
+	std::deque<std::string> sending;
+	while (!stop && why.empty())
+	{
 		{
-			why = "no random source: " + describe( code );
-			break;
+			std::lock_guard<std::mutex> guard( lock );
+			sending.swap( outgoing );
 		}
-		why = openSocket( host, port, stop, net.fd );
-		// a name that resolves and a port that does not answer: the network filters that port, so the fallback
-		if (!why.empty() && fallbackPort != 0 && fallbackPort != port && !stop && why.compare( 0, 15, "could not reach" ) == 0)
+		for (; !sending.empty() && why.empty(); sending.pop_front())
 		{
-			const std::string second = openSocket( host, fallbackPort, stop, net.fd );
-			why = second.empty() ? second : why + ", " + second;
+			const std::string &line = sending.front();
+			size_t done = 0;
+			while (done < line.size() && !stop)
+			{
+				code = tls.write( line.data() + done, line.size() - done );
+				if (code > 0)
+					done += code;
+				else if (!OnlineTls::isRetry( code ))
+				{
+					why = "the connection broke while sending: " + OnlineTls::describe( code );
+					break;
+				}
+			}
+			if (done == line.size())
+			{
+				std::lock_guard<std::mutex> guard( lock );
+				if (unsent > 0)
+					--unsent;
+			}
 		}
 		if (!why.empty())
 			break;
 
-		if ((code = mbedtls_ssl_config_defaults( &conf, MBEDTLS_SSL_IS_CLIENT, MBEDTLS_SSL_TRANSPORT_STREAM,
-				MBEDTLS_SSL_PRESET_DEFAULT )) != 0)
+		char bytes[ 4096 ];
+		code = tls.read( bytes, sizeof( bytes ) );
+		if (code > 0)
 		{
-			why = describe( code );
-			break;
-		}
-		mbedtls_ssl_conf_authmode( &conf, MBEDTLS_SSL_VERIFY_REQUIRED );
-		mbedtls_ssl_conf_ca_chain( &conf, &ca, NULL );
-		mbedtls_ssl_conf_rng( &conf, mbedtls_ctr_drbg_random, &random );
-		mbedtls_ssl_conf_max_tls_version( &conf, MBEDTLS_SSL_VERSION_TLS1_2 );
-		mbedtls_ssl_conf_read_timeout( &conf, READ_SLICE_MS );
-		if ((code = mbedtls_ssl_setup( &ssl, &conf )) != 0
-			|| (code = mbedtls_ssl_set_hostname( &ssl, host.c_str() )) != 0)
-		{
-			why = describe( code );
-			break;
-		}
-		mbedtls_ssl_set_bio( &ssl, &net, sendBio, NULL, mbedtls_net_recv_timeout );
-
-		const long long deadline = nowMS() + HANDSHAKE_TIMEOUT_MS;
-		while ((code = mbedtls_ssl_handshake( &ssl )) != 0 && isRetry( code ) && !stop && nowMS() < deadline)
-			;
-		if (code != 0)
-		{
-			if (code == MBEDTLS_ERR_X509_CERT_VERIFY_FAILED)
+			reader.feed( bytes, code );
+			std::string line;
+			OnlineLineReader::Result result;
+			while ((result = reader.next( line )) != OnlineLineReader::NONE)
 			{
-				char text[ 512 ];
-				mbedtls_x509_crt_verify_info( text, sizeof( text ), "", mbedtls_ssl_get_verify_result( &ssl ) );
-				why = "the server's certificate was refused: " + std::string( text );
-				while (!why.empty() && (why[ why.size() - 1 ] == '\n'))
-					why.erase( why.size() - 1 );
-			}
-			else if (isRetry( code ))
-				why = "the TLS handshake timed out";
-			else
-				why = "the TLS handshake failed: " + describe( code );
-			break;
-		}
-		{
-			std::lock_guard<std::mutex> guard( lock );
-			state = OPEN;
-		}
-
-		OnlineLineReader reader;
-		std::deque<std::string> sending;
-		while (!stop && why.empty())
-		{
-			{
+				OnlineMessage message;
+				const bool ok = result == OnlineLineReader::LINE && OnlineMessage::parse( line.data(), line.size(), message );
 				std::lock_guard<std::mutex> guard( lock );
-				sending.swap( outgoing );
+				if (ok)
+					incoming.push_back( message );
+				else
+					++dropped;
 			}
-			for (; !sending.empty() && why.empty(); sending.pop_front())
-			{
-				const std::string &line = sending.front();
-				size_t done = 0;
-				while (done < line.size() && !stop)
-				{
-					code = mbedtls_ssl_write( &ssl, (const unsigned char *)line.data() + done, line.size() - done );
-					if (code > 0)
-						done += code;
-					else if (!isRetry( code ))
-					{
-						why = "the connection broke while sending: " + describe( code );
-						break;
-					}
-				}
-				if (done == line.size())
-				{
-					std::lock_guard<std::mutex> guard( lock );
-					if (unsent > 0)
-						--unsent;
-				}
-			}
-			if (!why.empty())
-				break;
-
-			unsigned char bytes[ 4096 ];
-			code = mbedtls_ssl_read( &ssl, bytes, sizeof( bytes ) );
-			if (code > 0)
-			{
-				reader.feed( (const char *)bytes, code );
-				std::string line;
-				OnlineLineReader::Result result;
-				while ((result = reader.next( line )) != OnlineLineReader::NONE)
-				{
-					OnlineMessage message;
-					const bool ok = result == OnlineLineReader::LINE && OnlineMessage::parse( line.data(), line.size(), message );
-					std::lock_guard<std::mutex> guard( lock );
-					if (ok)
-						incoming.push_back( message );
-					else
-						++dropped;
-				}
-			}
-			else if (code == 0 || code == MBEDTLS_ERR_SSL_PEER_CLOSE_NOTIFY)
-				why = "the server closed the connection";
-			else if (!isRetry( code ))
-				why = "the connection broke: " + describe( code );
 		}
-		if (stop)
-			mbedtls_ssl_close_notify( &ssl );
-	} while (false);
+		else if (OnlineTls::isEnd( code ))
+			why = "the server closed the connection";
+		else if (!OnlineTls::isRetry( code ))
+			why = "the connection broke: " + OnlineTls::describe( code );
+	}
+	if (stop)
+		tls.sayGoodbye();
+}
 
-	mbedtls_net_free( &net );
-	mbedtls_ssl_free( &ssl );
-	mbedtls_ssl_config_free( &conf );
-	mbedtls_ctr_drbg_free( &random );
-	mbedtls_entropy_free( &entropy );
-#ifdef _WIN32
-	WSACleanup();
-#endif
+void OnlineConnection::Impl::run()
+{
+	std::string why;
+	talk( why );		// the socket is closed by the time the state says so
 	finish( why );
 }
 
@@ -1135,7 +973,7 @@ bool OnlineConnection::connect( const std::string &host, unsigned short port, co
 	const int code = mbedtls_x509_crt_parse( &m_impl->ca, (const unsigned char *)pem.c_str(), pem.size() + 1 );
 	if (code < 0 || m_impl->ca.raw.len == 0)
 	{
-		m_impl->error = "the CA certificate does not parse: " + describe( code < 0 ? code : MBEDTLS_ERR_X509_INVALID_FORMAT );
+		m_impl->error = "the CA certificate does not parse: " + OnlineTls::describe( code < 0 ? code : MBEDTLS_ERR_X509_INVALID_FORMAT );
 		return false;
 	}
 

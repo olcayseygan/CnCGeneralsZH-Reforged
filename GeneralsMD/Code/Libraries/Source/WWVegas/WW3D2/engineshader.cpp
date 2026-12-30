@@ -189,11 +189,28 @@ static void write_unused_coordinates(std::string & hlsl, unsigned first)
 **
 ** Grass also uses field tuft projection and optional blade lighting. The fir
 ** needles in the ground-cover batch use the same leaf weights as map trees.
+**
+** Trodden grass lies along the two channels of its map (TerrainSnow::Tracks): the longer of them
+** says how flat, half way being none.  It lies flat from two fifths of the way on, so a heavy
+** tread's track holds for a moment before it rises.  A clump goes down as one, by the map at its root:
+** corner by corner, one half in the track, it stretched into a green triangle.
 */
-static void write_trees(std::string & hlsl, bool grass = false)
+#define TRODDEN_GRASS_ANGLE "1.3"			// radians from upright: down, and clear of a climb of a quarter (layGrassDown)
+#define TRODDEN_GRASS_LIFT "0.16"			// growBlades plants the roots 0.12 under the ground
+#define TRODDEN_GRASS_FLAT_FROM "0.4"
+#define TRODDEN_GRASS_SHEEN "0.3"			// the light lying blades gain, their flats to the sky
+#define OFFSET_FROM_ROOT "float2(floor(input.Sway.y)/64.0, (frac(input.Sway.y)-0.5)*8.0)"	// GrassArt::Tufts::packOffset
+
+static void write_trees(std::string & hlsl, bool grass = false, bool trodden = false)
 {
 	write_preamble(hlsl);
 	hlsl += LeafVertexShader;
+	if (trodden) {
+		char line[160];
+		snprintf(line, sizeof(line), "Texture2D<float2> TroddenGrass : register(t%u);\n"
+			"SamplerState TroddenGrassSampler : register(s%u);\n\n", TRODDEN_GRASS_SLOT, TRODDEN_GRASS_SLOT);
+		hlsl += line;
+	}
 	hlsl +=
 		"struct Input\n"
 		"{\n"
@@ -211,17 +228,48 @@ static void write_trees(std::string & hlsl, bool grass = false)
 		"    int sway_type = (int)(input.Sway.x + 0.5);\n"
 		"    float height = input.Position.z - input.Sway.z;\n"
 		"    float suppression = saturate(frac(input.Sway.x) * 4.0);\n"
-		"    float3 sway = lerp(c[8 + sway_type].xyz, c[8].xyz, suppression);\n"
+		"    float3 sway = lerp(c[8 + sway_type].xyz, c[8].xyz, suppression);\n";
+	if (trodden) {
+		hlsl +=
+			"    float laid = 0.0;\n"
+			"    float2 root = input.Position.xy;\n"
+			"    if (c[20].w > 0.0) root -= " OFFSET_FROM_ROOT ";\n"
+			// a blade above its root has no shade of its own, and keeps its offset there
+			"    else if (c[22].w > 0.0 && height != 0.0) {\n"
+			"        root -= " OFFSET_FROM_ROOT ";\n"
+			"        input.Sway.y = 1.0;\n"
+			"    }\n"
+			"    if (c[22].w > 1.0) {\n"
+			"        float2 place = (root + c[22].z) * c[22].xy;\n"
+			"        float2 way = (TroddenGrass.SampleLevel(TroddenGrassSampler, place, 0.0) * 255.0 - 128.0) / 127.0;\n"
+			"        laid = smoothstep(0.0, " TRODDEN_GRASS_FLAT_FROM ", max(abs(way.x), abs(way.y)));\n"
+			"        if (laid > 0.001) {\n"
+			"            float angle = " TRODDEN_GRASS_ANGLE " * laid;\n"
+			"            sway = lerp(sway, float3(normalize(way) * sin(angle), cos(angle) - 1.0), laid);\n"
+			"        }\n"
+			"    }\n";
+	}
+	hlsl +=
 		"    float4 swayed = float4(height * sway + input.Position, 1.0);\n";
 	if (grass) {
 		// Field tufts use the colour factor for their offset from the root.
 		// Grow their footprint when the field hits its triangle budget.
 		hlsl +=
 			"    if (c[20].w > 0.0) {\n"
-			"        float2 side = float2(floor(input.Sway.y)/64.0, (frac(input.Sway.y)-0.5)*8.0);\n"
+			"        float2 side = " OFFSET_FROM_ROOT ";\n"
 			"        swayed.xy += side*c[20].x + c[19].xy*step(0.001, height);\n"
 			// Field vertex colours store half the terrain tint to allow gains above one.
 			"        input.Sway.y = 2.0;\n"
+			"    }\n";
+	}
+	if (trodden) {
+		// a lying tuft does not lean toward the eye
+		hlsl +=
+			"    if (c[20].w > 0.0) swayed.xy -= c[19].xy*step(0.001, height)*laid;\n"
+			// the shade drawn on the ground between the blades (c20.y below nought) stays where it is
+			"    if (c[20].y >= 0.0) {\n"
+			"        swayed.z += " TRODDEN_GRASS_LIFT "*laid;\n"
+			"        input.Sway.y *= 1.0 + " TRODDEN_GRASS_SHEEN "*laid;\n"
 			"    }\n";
 	}
 	hlsl +=
@@ -628,9 +676,15 @@ static void write_multiply_chain(std::string & hlsl, const EngineShaderEntry & e
 	const bool two_layers = entry.Opening == TERRAIN_OPENING;
 	const bool atlas_ground = relight && (two_layers || entry.Opening == ROAD_NOISE_2_OPENING);
 	const bool relief = pipeline.TerrainRelief && atlas_ground;
+	const bool relief_road = relief && !two_layers && pipeline.TerrainReliefRoad;
 	const bool snow = pipeline.TerrainSnow && atlas_ground;
-	write_pixel_preamble(hlsl, volumetric, Terrain_Ground_Sampling(relight, relief, snow));
-	if (relief) {
+	const char * const one_layer_texel = relief_road ? "terrain_close_road(texel0)"
+		: (relief ? TERRAIN_RELIEF_ONE_LAYER_TEXEL : "texel0");
+	write_pixel_preamble(hlsl, volumetric, Terrain_Ground_Sampling(relight, relief, snow, relief_road));
+	if (relief_road) {
+		hlsl += TERRAIN_RELIEF_ROAD_APPLY;
+	}
+	else if (relief) {
 		hlsl += two_layers ? TERRAIN_RELIEF_APPLY : TERRAIN_RELIEF_APPLY_ONE_LAYER TERRAIN_RELIEF_READ_AGAIN;
 	}
 	else if (relight) {
@@ -641,12 +695,15 @@ static void write_multiply_chain(std::string & hlsl, const EngineShaderEntry & e
 	hlsl += "    float4 current = saturate(";
 	if (snow) {
 		hlsl += pipeline.TerrainSnowRoad ? "terrain_snow_road(" : "terrain_snow(";
-		hlsl += two_layers ? (relief ? TERRAIN_RELIEF_OPENING : TERRAIN_OPENING)
-			: (relief ? TERRAIN_RELIEF_ONE_LAYER_TEXEL : "texel0");
+		hlsl += two_layers ? (relief ? TERRAIN_RELIEF_OPENING : TERRAIN_OPENING) : one_layer_texel;
 		hlsl += two_layers ? ")" : ") * texel1";
 	}
+	else if (relief && !two_layers) {
+		hlsl += one_layer_texel;
+		hlsl += " * texel1";
+	}
 	else {
-		hlsl += !relief ? entry.Opening : (two_layers ? TERRAIN_RELIEF_OPENING : TERRAIN_RELIEF_ONE_LAYER_TEXEL " * texel1");
+		hlsl += relief ? TERRAIN_RELIEF_OPENING : entry.Opening;
 	}
 	hlsl += ");\n";
 
@@ -711,22 +768,21 @@ bool EngineShader_Vertex_Program(EngineShaderProgram program, std::string & hlsl
 		hlsl.clear();
 		return false;
 	}
-	if (target == VERTEX_SHADER_TARGET_SDL3_GPU) {
-		return EngineShader_Vertex_Program(program, hlsl, VERTEX_SHADER_TARGET_D3D11)
-			&& SDL3_Shader_Retarget(hlsl, true);
-	}
+	// Its device binds no map of trodden grass, so its program reads none.
+	const bool sdl = target == VERTEX_SHADER_TARGET_SDL3_GPU;
 
 	hlsl.clear();
 	switch (program) {
 	case ENGINE_SHADER_TREES:
 		write_trees(hlsl);
-		return true;
+		break;
 	case ENGINE_SHADER_GRASS:
-		write_trees(hlsl, true);
-		return true;
+		write_trees(hlsl, true, !sdl);
+		break;
 	default:
 		return false;
 	}
+	return !sdl || SDL3_Shader_Retarget(hlsl, true);
 }
 
 static bool write_engine_pixel_program(EngineShaderProgram program,

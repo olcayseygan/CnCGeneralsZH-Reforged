@@ -316,7 +316,7 @@ UpdateSleepTime StealthDetectorUpdate::update( void )
 				const ParticleSystemTemplate *gridTemplate = data->m_IRGridParticleSysTmpl;
 				if (gridTemplate)
 				{
-					ParticleSystem *sys = TheParticleSystemManager->createParticleSystem( gridTemplate );//GRID
+					ParticleSystem *sys = TheParticleSystemManager->createParticleSystemOf( gridTemplate, self );//GRID
 					if (sys)
 					{
 						Coord3D gridPosition = *them->getPosition();
@@ -377,7 +377,7 @@ UpdateSleepTime StealthDetectorUpdate::update( void )
 
 		  if (pingTemplate)
 		  {
-			  ParticleSystem *sys = TheParticleSystemManager->createParticleSystem( pingTemplate );
+			  ParticleSystem *sys = TheParticleSystemManager->createParticleSystemOf( pingTemplate, self );
 			  if (sys)
 			  {
 				  if (myDraw)
@@ -392,7 +392,7 @@ UpdateSleepTime StealthDetectorUpdate::update( void )
 		  const ParticleSystemTemplate *beaconTemplate = data->m_IRBeaconParticleSysTmpl;
 		  if (beaconTemplate)
 		  {
-			  ParticleSystem *sys = TheParticleSystemManager->createParticleSystem( beaconTemplate );//BEACON
+			  ParticleSystem *sys = TheParticleSystemManager->createParticleSystemOf( beaconTemplate, self );//BEACON
 			  if (sys)
 			  {
 				  if (myDraw)

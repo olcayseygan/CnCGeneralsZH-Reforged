@@ -451,6 +451,17 @@ Int getBuildBatchCount( void );
 // how deep a producer's queue may go from the bar: its own MaxQueueEntries
 UnsignedInt getQueueCap( const ProductionUpdateInterface *pu );
 
+// A non-queueable build upgrades each idle producer once, regardless of the batch keys.
+inline UnsignedInt ControlBar_buildCap( Bool onePerBuilding, UnsignedInt cap )
+{
+	return onePerBuilding && cap > 1 ? 1 : cap;
+}
+
+inline Int ControlBar_buildCount( Bool onePerBuilding, Int eligible, Int batch )
+{
+	return onePerBuilding ? eligible : batch;
+}
+
 // The build queue in runs, one cell a run: entries in a row of one kind (the unit's template, or the
 // upgrade's) share a cell, at most MOST_PER_QUEUE_CELL to a cell (the owner's, 2026-12-21). Eight A,
 // four B, two A is three runs, 8 4 2; four more A join the last, 8 4 6; twelve A alone is 10 2.

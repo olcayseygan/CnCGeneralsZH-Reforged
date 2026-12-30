@@ -316,6 +316,7 @@ GROUP_LAYOUT = [
         ("GUI:OptionsHeadMarkers", [
             combo("HealthBars", "LabelHealthBars", "ComboBoxHealthBars"),
             combo("PlayerColors", "LabelPlayerColors", "ComboBoxPlayerColors"),
+            combo("ShownSkins", "LabelShownSkins", "ComboBoxShownSkins"),
             check("SelectionOutlines", "CheckSelectionOutlines"),
             check("OrderLines", "CheckOrderLines"),
             check("BuilderLines", "CheckBuilderLines"),
@@ -480,6 +481,9 @@ NEW_VIEWS = [
     # the catalog's ProductionBadge row, the badge over a building that is building (2026-12-21)
     ("LABEL", "LabelProductionBadge", "GUI:ProductionBadge"),
     ("COMBO", "ComboBoxProductionBadge", None),
+    # the catalog's ShownSkins row, whose skins this screen draws (2026-12-30)
+    ("LABEL", "LabelShownSkins", "GUI:ShownSkins"),
+    ("COMBO", "ComboBoxShownSkins", None),
     # the catalog's AnnouncerVolume row, the game modes' announcers on a fader of their own (2026-12-08)
     ("LABEL", "LabelAnnouncerVolume", "GUI:AnnouncerVolume"),
     ("SLIDER", "SliderAnnouncerVolume", None),
@@ -1150,9 +1154,10 @@ def selfcheck():
     # Tree Canopy Lighting and Leaf Lighting (2026-12-18), less the two 45 degree snap boxes that Ctrl
     # replaced (GitHub #292, #300), the four foliage boxes as one Foliage Quality (2026-12-19) and
     # Render Scale, Upscaler, Sharpening, Sun Size and Graphics API (2026-12-20), Menu Map (2026-12-21), and
-    # the nineteen Notifications boxes (2026-12-22), Evacuate (2026-12-23), Fractal Trees (2026-12-26)
-    if len(stems) != 147:
-        problems.append("%d settings on the screen, expected 147" % len(stems))
+    # the nineteen Notifications boxes (2026-12-22), Evacuate (2026-12-23), Fractal Trees (2026-12-26),
+    # Skins (2026-12-30)
+    if len(stems) != 148:
+        problems.append("%d settings on the screen, expected 148" % len(stems))
     for stem in stems:
         for table, language in ((keys, "Patch.str"), (turkish, "Turkish/Generals.str")):
             if "OPTIONTIP:%s" % stem not in table:

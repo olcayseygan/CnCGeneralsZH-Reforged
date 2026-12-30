@@ -43,6 +43,7 @@
 #include "GameClient/ParticleSys.h"
 #include "GameClient/TankSkin.h"
 #include "GameClient/RayEffect.h"
+#include "GameClient/View.h"
 #include "GameLogic/GameLogic.h"
 #include "GameLogic/Object.h"
 #include "GameLogic/TerrainLogic.h"
@@ -51,6 +52,7 @@
 #include "W3DDevice/GameClient/Module/W3DLaserDraw.h"
 #include "W3DDevice/GameClient/W3DDisplay.h"
 #include "W3DDevice/GameClient/W3DScene.h"
+#include "W3DDevice/GameClient/W3DView.h"
 #include "WW3D2/rinfo.h"
 #include "WW3D2/camera.h"
 #include "WW3D2/segline.h"
@@ -163,6 +165,14 @@ static const Real FLOW_WHITEN										= 0.6f;
 static const Real FLOW_ENTER_SHARE							= 0.35f;		// of the stretch, fading in at the sky's end
 static const Real FLOW_LEAVE_SHARE							= 0.1f;			// and out into the hit
 static const Real FLOW_RAMP_MS									= 250.0f;		// after the head lands
+
+// An effect skin's Strands: lines wound round the beam or standing beside it, or with Dashes short
+// runs of light that move along it.
+static const Real STRAND_TAPER									= 10.0f;		// world units from an end in which they come together
+static const Real STRAND_WHITEN									= 0.3f;
+static const Int STRAND_POINTS_A_TURN						= 14;
+static const Int STRAND_MAX_POINTS							= 512;			// the orbital beam is 3500 long
+static const Real STRAND_TURNS_LENGTH						= 100.0f;		// the world units TankSkinBeam::turns counts in
 
 // The beams drawn lately, by who fired at whom, so a beam fired again before the last one is gone
 // carries on rather than travelling out once more.
@@ -405,6 +415,7 @@ static ShaderClass glowingAdditiveShader()
 // second, retail's clock included, the beam was there on every other frame. Such a beam holds the
 // texture's middle row instead; a beam that does tile still scrolls.
 static const Real BEAM_TEXTURE_ROW = 0.5f;
+static const double MILLISECONDS_PER_SECOND = 1000.0;
 
 static Bool holdsOneTextureRow( const W3DLaserDrawModuleData *data )
 {
@@ -679,6 +690,12 @@ W3DLaserDraw::~W3DLaserDraw( void )
 			W3DDisplay::m_3DScene->Remove_Render_Object( m_flow3D[ f ] );
 			REF_PTR_RELEASE( m_flow3D[ f ] );
 		}
+		m_strand3D.insert( m_strand3D.end(), m_dark3D.begin(), m_dark3D.end() );
+		for( SegmentedLineClass *added : m_strand3D )
+		{
+			W3DDisplay::m_3DScene->Remove_Render_Object( added );
+			added->Release_Ref();
+		}
 		for( size_t b = 0; b < s_glowingBeams.size(); b++ )
 		{
 			if( s_glowingBeams[ b ] == this )
@@ -775,6 +792,9 @@ void W3DLaserDraw::doDrawModule(const Matrix3D* transformMtx)
 		m_selfDirty = false;
 
 		Vector3 laserPoints[ 2 ];
+		const TankSkinBeam *skinBeam = TankSkin_beam( update->getSkin() );
+		const Real widthScale = update->getWidthScale() * ( skinBeam ? skinBeam->width : 1.0f );
+		const Real light = skinBeam ? MIN( skinBeam->light, 1.0f ) : 1.0f;
 
 		for( int segment = 0; segment < data->m_segments; segment++ )
 		{
@@ -895,7 +915,7 @@ void W3DLaserDraw::doDrawModule(const Matrix3D* transformMtx)
 
 				if( data->m_numBeams == 1 )
 				{	
-					width = data->m_innerBeamWidth * update->getWidthScale();
+					width = data->m_innerBeamWidth * widthScale;
 					alpha = innerAlpha;
 				}
 				else
@@ -904,9 +924,8 @@ void W3DLaserDraw::doDrawModule(const Matrix3D* transformMtx)
 					//0 means use min value, 1 means use max value
 					//0.2 means min value + 20% of the diff between min and max
 					Real scale = i / ( data->m_numBeams - 1.0f);
-					Real ultimateScale = update->getWidthScale();
 					width		= (data->m_innerBeamWidth	+ scale * (data->m_outerBeamWidth - data->m_innerBeamWidth));
-					width *= ultimateScale;
+					width *= widthScale;
 					alpha		= innerAlpha							+ scale * (outerAlpha - innerAlpha);
 				}
 
@@ -929,7 +948,7 @@ void W3DLaserDraw::doDrawModule(const Matrix3D* transformMtx)
 				m_line3D[ index ]->Set_Width( width );
 				m_line3D[ index ]->Set_Points( 2, &laserPoints[0] );
 				// the lines were built before anybody said whose skin this beam burns in
-				m_line3D[ index ]->Set_Color( worn( update->getSkin(), beamLayerColor( data, i ) ) );
+				m_line3D[ index ]->Set_Color( worn( update->getSkin(), beamLayerColor( data, i ) ) * light );
 			}
 
 			if( m_glow3D )
@@ -938,7 +957,6 @@ void W3DLaserDraw::doDrawModule(const Matrix3D* transformMtx)
 				// next beam drawn; the colours are set on every draw, below
 				const Real spread = 1.0f + GLOW_HALO_SPREAD * MAX( glowStrength() - 1.0f, 0.0f );
 				Real widest = MAX( data->m_innerBeamWidth, data->m_outerBeamWidth );
-				Real widthScale = update->getWidthScale();
 				Real widths[ GLOW_LAYERS ] =
 				{
 					MAX( widest * GLOW_HALO_WIDTH_SCALE, GLOW_HALO_MIN_WIDTH ) * widthScale * spread,
@@ -1017,11 +1035,14 @@ void W3DLaserDraw::smoothMotionApply( Real alpha )
 //-------------------------------------------------------------------------------------------------
 /** The glow's light on this draw: the fade in and out, the flicker and the flares,
 	* which sit at the beam's ends and are re-placed every draw because their size flickers. The
-	* impact flares are the head while sinceArrivalMs is negative, and swell as it lands. */
+	* impact flares are the head while sinceArrivalMs is negative, and swell as it lands. updateScale
+	* is LaserUpdate's own width scale, before an effect skin's Beam. */
 //-------------------------------------------------------------------------------------------------
-void W3DLaserDraw::drawGlow( Real widthScale, Real sinceArrivalMs, Int skin )
+void W3DLaserDraw::drawGlow( Real updateScale, Real sinceArrivalMs, Int skin )
 {
 	const W3DLaserDrawModuleData *data = getW3DLaserDrawModuleData();
+	const TankSkinBeam *skinBeam = TankSkin_beam( skin );
+	const Real widthScale = updateScale * ( skinBeam ? skinBeam->width : 1.0f );
 	const Real brightness = MIN( glowStrength(), 1.0f );
 	if( brightness <= 0.0f )
 	{
@@ -1032,6 +1053,10 @@ void W3DLaserDraw::drawGlow( Real widthScale, Real sinceArrivalMs, Int skin )
 			m_flare3D[ f ]->Set_Color( Vector3( 0.0f, 0.0f, 0.0f ) );
 		for( Int f = 0; f < FLOW_COUNT && m_flow3D[ f ]; f++ )
 			m_flow3D[ f ]->Set_Color( Vector3( 0.0f, 0.0f, 0.0f ) );
+		for( SegmentedLineClass *strand : m_strand3D )
+			strand->Set_Color( Vector3( 0.0f, 0.0f, 0.0f ) );
+		for( SegmentedLineClass *dark : m_dark3D )
+			dark->Set_Opacity( 0.0f );
 		m_light = 0.0f;
 		return;
 	}
@@ -1048,6 +1073,10 @@ void W3DLaserDraw::drawGlow( Real widthScale, Real sinceArrivalMs, Int skin )
 	}
 
 	const UnsignedInt seed = (UnsignedInt)getDrawable()->getID() * 8;
+	const Real strandLight = brightness * fade;
+	if( skinBeam )
+		fade *= MIN( MAX( skinBeam->light * flicker( seed + 2, skinBeam->flicker ), 0.0f ), 1.0f )
+			* TankSkin_beatAt( *skinBeam, WW3D::Get_Sync_Time() / MILLISECONDS_PER_SECOND );
 	const Vector3 hue = worn( skin, glowHue( data->m_innerColor, data->m_outerColor ) );
 	const Vector3 white( 1.0f, 1.0f, 1.0f );
 	const Real light = brightness * fade;
@@ -1115,6 +1144,128 @@ void W3DLaserDraw::drawGlow( Real widthScale, Real sinceArrivalMs, Int skin )
 
 	if( m_orbital )
 		drawFlow( widest, MIN( widthScale, 1.0f ), hue, light, sinceArrivalMs );
+	if( skinBeam && skinBeam->strands > 0 )
+		drawStrands( *skinBeam, updateScale, hue, strandLight );
+	if( skinBeam && skinBeam->core.strength + skinBeam->round.strength > 0.0f )
+		drawDark( *skinBeam, strandLight );
+}
+
+// two directions square to the beam's, for what stands off its middle
+static void squareToBeam( const Vector3 &direction, Vector3 &across, Vector3 &around )
+{
+	Vector3::Cross_Product( direction, fabsf( direction.Z ) < 0.9f ? Vector3( 0.0f, 0.0f, 1.0f ) : Vector3( 1.0f, 0.0f, 0.0f ), &across );
+	across.Normalize();
+	Vector3::Cross_Product( direction, across, &around );
+}
+
+// a line an effect skin adds to a beam, in the glow's texture from that row on
+static SegmentedLineClass *newWornLine( const ShaderClass &shader, Real textureRow )
+{
+	SegmentedLineClass *line = NEW SegmentedLineClass;
+	line->Set_Shader( shader );
+	line->Set_Texture( peekGlowTexture() );
+	line->Set_Texture_Mapping_Mode( SegLineRendererClass::TILED_TEXTURE_MAP );
+	line->Set_UV_Offset_Rate( Vector2( 0.0f, 0.0f ) );
+	line->Set_Current_UV_Offset( Vector2( 0.0f, textureRow ) );
+	W3DDisplay::m_3DScene->Add_Render_Object( line );
+	return line;
+}
+
+//-------------------------------------------------------------------------------------------------
+/** An effect skin's black (TankSkinBeam): round the beam and down its middle. The light is added in lines
+	* sorted by how far off they are, so the first stands a little behind the beam and the second before it. */
+//-------------------------------------------------------------------------------------------------
+void W3DLaserDraw::drawDark( const TankSkinBeam &beam, Real light )
+{
+	const Int LINES = 2;
+	const TankSkinBeamDark *const shades[ LINES ] = { &beam.round, &beam.core };
+	const Real NEARER[ LINES ] = { -6.0f, 6.0f };		// world units toward the camera
+	while( m_dark3D.size() < LINES )
+	{
+		SegmentedLineClass *line = newWornLine( ShaderClass::_PresetAlphaShader, 0.0f );
+		line->Set_Color( Vector3( 0.0f, 0.0f, 0.0f ) );
+		line->Set_Texture_Tile_Factor( 1.0f / ( GLOW_LINE_POINTS - 1 ) );
+		m_dark3D.push_back( line );
+	}
+
+	const Vector3 along = m_beamEnd - m_beamStart;
+	const Real length = along.Length();
+	// along the view, which is what they are sorted by: an orbital beam's middle is up behind the camera
+	const Vector3 toCamera = ( (W3DView *)TheTacticalView )->get3DCamera()->Get_Transform().Get_Z_Vector();
+	for( Int i = 0; i < LINES; i++ )
+	{
+		SegmentedLineClass *line = m_dark3D[ i ];
+		line->Set_Opacity( length > 0.0f ? shades[ i ]->strength * light : 0.0f );
+		if( length <= 0.0f )
+			continue;
+		const Real width = m_bodyWidth * shades[ i ]->width;
+		const Vector3 cap = along * ( width * 0.5f / length );
+		const Vector3 start = m_beamStart + toCamera * NEARER[ i ], end = m_beamEnd + toCamera * NEARER[ i ];
+		Vector3 points[ GLOW_LINE_POINTS ] = { start - cap, start, end, end + cap };
+		line->Set_Width( width );
+		line->Set_Points( GLOW_LINE_POINTS, points );
+	}
+}
+
+//-------------------------------------------------------------------------------------------------
+/** The lines an effect skin draws round the beam (TankSkinBeam), on the picture's clock as the bolts
+	* are: whole threads from end to end, or dashes that run along the same threads. */
+//-------------------------------------------------------------------------------------------------
+void W3DLaserDraw::drawStrands( const TankSkinBeam &beam, Real updateScale, const Vector3 &hue, Real light )
+{
+	const Bool isDashed = beam.dash > 0.0f;
+	while( (Int)m_strand3D.size() < beam.strands )
+		m_strand3D.push_back( newWornLine( glowingAdditiveShader(), isDashed ? 0.0f : BEAM_TEXTURE_ROW ) );
+
+	Vector3 direction = m_beamEnd - m_beamStart;
+	const Real length = direction.Length();
+	const Vector3 white( 1.0f, 1.0f, 1.0f );
+	for( size_t s = 0; s < m_strand3D.size(); s++ )
+	{
+		Vector3 own = hue;
+		if( !beam.strandColors.empty() )
+		{
+			const RGBColor &color = beam.strandColors[ s % beam.strandColors.size() ];
+			own.Set( color.red, color.green, color.blue );
+		}
+		m_strand3D[ s ]->Set_Color( ( own * ( 1.0f - STRAND_WHITEN ) + white * STRAND_WHITEN ) * ( length > 0.0f ? light : 0.0f ) );
+	}
+	if( length <= 0.0f )
+		return;
+	direction /= length;
+	Vector3 across, around;
+	squareToBeam( direction, across, around );
+
+	const double seconds = WW3D::Get_Sync_Time() / MILLISECONDS_PER_SECOND;
+	const Real turned = (Real)fmod( seconds * beam.spin, 1.0 );
+	Vector3 points[ STRAND_MAX_POINTS ];
+	for( Int s = 0; s < beam.strands; s++ )
+	{
+		const Real share = (Real)s / beam.strands;
+		Real from = 0.0f, run = length;
+		if( isDashed )
+		{
+			from = (Real)fmod( share * length + seconds * beam.pour, (double)length );
+			if( from < 0.0f )
+				from += length;
+			run = MIN( beam.dash, length - from );
+		}
+		const Real turns = beam.turns * run / STRAND_TURNS_LENGTH;
+		const Int count = MIN( MAX( (Int)( fabsf( turns ) * STRAND_POINTS_A_TURN ) + 1, GLOW_LINE_POINTS ), STRAND_MAX_POINTS );
+		for( Int p = 0; p < count; p++ )
+		{
+			const Real along = from + run * p / ( count - 1 );
+			const Real taper = MIN( MIN( along, length - along ) / STRAND_TAPER, 1.0f );
+			const Real angle = 2.0f * PI * ( share + turned + beam.turns * along / STRAND_TURNS_LENGTH );
+			points[ p ] = m_beamStart + direction * along
+				+ ( across * cosf( angle ) + around * sinf( angle ) ) * ( beam.distance * updateScale * taper );
+		}
+		SegmentedLineClass *line = m_strand3D[ s ];
+		// a dash runs through the whole texture, its caps' fading ends included; a thread stays on its middle row
+		line->Set_Texture_Tile_Factor( isDashed ? 1.0f / ( count - 1 ) : 0.0f );
+		line->Set_Width( beam.strandWidth * updateScale );
+		line->Set_Points( count, points );
+	}
 }
 
 // one in 0..1 for a seed, the same on every run
@@ -1167,12 +1318,9 @@ void W3DLaserDraw::drawFlow( Real widest, Real widthScale, const Vector3 &hue, R
 	const Real stretchStart = down ? length - stretch : 0.0f;
 	const Real enterShare = down ? FLOW_ENTER_SHARE : FLOW_LEAVE_SHARE;
 	const Real leaveShare = down ? FLOW_LEAVE_SHARE : FLOW_ENTER_SHARE;
-	// two directions square to the beam, to stand each bolt off its middle and bend its kinks
-	Vector3 across;
-	Vector3::Cross_Product( direction, fabsf( direction.Z ) < 0.9f ? Vector3( 0.0f, 0.0f, 1.0f ) : Vector3( 1.0f, 0.0f, 0.0f ), &across );
-	across.Normalize();
-	Vector3 around;
-	Vector3::Cross_Product( direction, across, &around );
+	// to stand each bolt off its middle and bend its kinks
+	Vector3 across, around;
+	squareToBeam( direction, across, around );
 	const UnsignedInt now = WW3D::Get_Sync_Time();
 	const UnsignedInt jagStep = now / FLOW_JAG_MS;
 	const UnsignedInt seed = (UnsignedInt)getDrawable()->getID() * 131;

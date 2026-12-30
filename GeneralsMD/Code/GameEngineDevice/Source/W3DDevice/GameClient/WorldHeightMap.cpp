@@ -1874,10 +1874,10 @@ void WorldHeightMap::setTextureLOD(Int lod)
 		m_terrainTex->setLOD(lod);
 }
 
-Bool WorldHeightMap::buildTerrainRelief(std::vector<UnsignedByte> &relief, Int &width, Int &height)
+Bool WorldHeightMap::buildTerrainRelief(std::vector<UnsignedByte> &relief, std::vector<UnsignedByte> *calm, Int &width, Int &height)
 {
 	getTerrainTexture();
-	return m_terrainTex != NULL && m_terrainTex->buildRelief(this, relief, width, height);
+	return m_terrainTex != NULL && m_terrainTex->buildRelief(this, relief, calm, width, height);
 }
 
 Bool WorldHeightMap::buildTerrainLedges(std::vector<UnsignedInt> &ledges, Int &width, Int &height)
@@ -2162,7 +2162,7 @@ void WorldHeightMap::getTerrainColorAt(Real x, Real y, RGBColor *pColor)
 	}
 }	
 
-AsciiString WorldHeightMap::getTerrainNameAt(Real x, Real y)
+const TXTextureClass *WorldHeightMap::textureClassAt(Real x, Real y) const
 {
 	Int xIndex = REAL_TO_INT_FLOOR(x/MAP_XY_FACTOR);
 	Int yIndex = REAL_TO_INT_FLOOR(y/MAP_XY_FACTOR);
@@ -2173,17 +2173,33 @@ AsciiString WorldHeightMap::getTerrainNameAt(Real x, Real y)
 	if (xIndex >= m_width) xIndex = m_width-1;
 	if (yIndex >= m_height) yIndex = m_height-1;
 	Int ndx = (yIndex*m_width)+xIndex;
-	if (ndx<0 || ndx >= this->m_dataSize) return AsciiString::TheEmptyString;
+	if (ndx<0 || ndx >= this->m_dataSize) return NULL;
 	Int tileNdx = m_tileNdxes[ndx];
 	tileNdx = tileNdx>>2;	 // We pack 4 grids into a tile.
 
 	Int i;
 	for (i=0; i<this->m_numTextureClasses; i++) {
 		if (tileNdx >= m_textureClasses[i].firstTile && tileNdx < m_textureClasses[i].firstTile + m_textureClasses[i].numTiles) {
-			return(m_textureClasses[i].name);
+			return &m_textureClasses[i];
 		}
 	}
-	return AsciiString::TheEmptyString;
+	return NULL;
+}
+
+AsciiString WorldHeightMap::getTerrainNameAt(Real x, Real y)
+{
+	const TXTextureClass *ground = textureClassAt(x, y);
+	return ground ? ground->name : AsciiString::TheEmptyString;
+}
+
+Bool WorldHeightMap::isSnowAt(Real x, Real y) const
+{
+	const TXTextureClass *ground = textureClassAt(x, y);
+	if (ground == NULL)
+		return false;
+	// a base's snowy concrete lets none lie, and a wheel still throws up what blew over it
+	const char *name = ground->name.str();
+	return snowUnderClass(ground->name) != 0 || (FoliagePlacement::nameHas(name, "snow") && FoliagePlacement::nameHas(name, "concrete"));
 }
 
 /** getTerrainNameAt for every sample at once, kept as the one thing the build check asked of the name:

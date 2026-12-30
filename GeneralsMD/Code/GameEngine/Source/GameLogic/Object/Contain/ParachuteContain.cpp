@@ -446,7 +446,7 @@ UpdateSleepTime ParachuteContain::update( void )
 	Real waterZ;
 	if (!getObject()->isEffectivelyDead()
 			&& getObject()->getLayer() == LAYER_GROUND
-			&& TheTerrainLogic->isUnderwater(paraPos->x, paraPos->y, &waterZ)
+			&& TheTerrainLogic->isTooDeepToWade(paraPos->x, paraPos->y, &waterZ)
 			&& (paraPos->z - waterZ) < d->m_killWhenLandingInWaterSlop)
 	{
 		getObject()->kill();
@@ -554,8 +554,8 @@ void ParachuteContain::onRemoving( Object *rider )
 	
 	// if we land in the water, we die. alas.
 	const Coord3D* riderPos = rider->getPosition();
-	Real waterZ, terrainZ;
-	if (TheTerrainLogic->isUnderwater(riderPos->x, riderPos->y, &waterZ, &terrainZ)
+	Real waterZ;
+	if (TheTerrainLogic->isTooDeepToWade(riderPos->x, riderPos->y, &waterZ)
 			&& riderPos->z <= waterZ + d->m_killWhenLandingInWaterSlop
 			&& rider->getLayer() == LAYER_GROUND)
 	{

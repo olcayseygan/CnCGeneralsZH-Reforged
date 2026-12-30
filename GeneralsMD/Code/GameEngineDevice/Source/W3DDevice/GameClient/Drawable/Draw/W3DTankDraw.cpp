@@ -139,6 +139,15 @@ void W3DTankDraw::tossEmitters( void )
 }
 
 //-------------------------------------------------------------------------------------------------
+void W3DTankDraw::onLoadoutChanged( void )
+{
+	if (m_treadDebrisLeft == NULL && m_treadDebrisRight == NULL)
+		return;		// a wreck let them go
+	tossEmitters();
+	createEmitters();
+}
+
+//-------------------------------------------------------------------------------------------------
 //-------------------------------------------------------------------------------------------------
 void W3DTankDraw::createEmitters( void )
 {
@@ -148,10 +157,8 @@ void W3DTankDraw::createEmitters( void )
 		sysTemplate = TheParticleSystemManager->findTemplate(getW3DTankDrawModuleData()->m_treadDebrisNameLeft);
 		if (sysTemplate)
 		{
-			m_treadDebrisLeft = TheParticleSystemManager->createParticleSystem( sysTemplate );
+			m_treadDebrisLeft = createDust(sysTemplate);
 			m_treadDebrisLeft->attachToDrawable(getDrawable());
-			// important: mark it as do-not-save, since we'll just re-create it when we reload.
-			m_treadDebrisLeft->setSaveable(FALSE);
 			// they come into being stopped.
 	  	m_treadDebrisLeft->stop();
 		}
@@ -162,10 +169,8 @@ void W3DTankDraw::createEmitters( void )
 		sysTemplate = TheParticleSystemManager->findTemplate(getW3DTankDrawModuleData()->m_treadDebrisNameRight);
 		if (sysTemplate)
 		{
-			m_treadDebrisRight = TheParticleSystemManager->createParticleSystem( sysTemplate );
+			m_treadDebrisRight = createDust(sysTemplate);
 			m_treadDebrisRight->attachToDrawable(getDrawable());
-			// important: mark it as do-not-save, since we'll just re-create it when we reload.
-			m_treadDebrisRight->setSaveable(FALSE);
 			// they come into being stopped.
 	  	m_treadDebrisRight->stop();
 		}
@@ -346,8 +351,8 @@ void W3DTankDraw::onRenderObjRecreated(void)
 //-------------------------------------------------------------------------------------------------
 Bool W3DTankDraw::canDrawInJob() const
 {
-	// a new model has its treads looked up in the asset manager's meshes
-	return getRenderObject() == m_prevRenderObj && W3DModelDraw::canDrawInJob();
+	// a new model has its treads looked up in the asset manager's meshes, and stale dust is made anew
+	return getRenderObject() == m_prevRenderObj && !isDustStale() && W3DModelDraw::canDrawInJob();
 }
 
 //-------------------------------------------------------------------------------------------------
@@ -381,7 +386,13 @@ void W3DTankDraw::doDrawModule(const Matrix3D* transformMtx)
 	// if tank is moving, kick up dust and debris
 	Real velMag = vel->x*vel->x + vel->y*vel->y;		// only care about moving on the ground
 
-	if (velMag > DEBRIS_THRESHOLD && !getDrawable()->isDrawableEffectivelyHidden() && !getFullyObscuredByShroud())
+	if (isDustStale())
+	{
+		m_isDustSnow = !m_isDustSnow;
+		tossEmitters();
+		createEmitters();
+	}
+	if (velMag > DEBRIS_THRESHOLD && !getDrawable()->isDrawableEffectivelyHidden() && !getFullyObscuredByShroud() && !isWading())
 		startMoveDebris();
 	else
 		stopMoveDebris();

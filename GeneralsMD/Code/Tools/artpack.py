@@ -21,16 +21,19 @@ pristine bones: fire points, barrels, turrets, docks, exits, garrison points (W3
 validateCachedBones). So a model goes in only when, against the retail model of its name:
   - the retail pivots come first, in retail's order, with the same names, parents and the same bits
     of translation and rotation (a rotation negated whole counts as the same);
-  - no pivot name appears twice, and an added pivot is ROOTTRANSFORM or WHEEL_L/R<n>;
+  - no pivot name appears twice, and an added pivot is ROOTTRANSFORM, WHEEL_L/R<n>,
+    a final PWPROPS under the root or ADDED_<three digits> for drawing. Added pivots past index zero
+    must answer no logic lookup;
   - the hierarchy and the HLOD's skeleton keep retail's names (a bare retail mesh may gain an HLOD
     over a hierarchy of its own name);
   - no sub-object the bone lookup falls back to changes under a name an INI or the code asks for
     (the words of every bone, turret, runway and muzzle key and every Bone:<name> in INIZH.big,
     the patch archives and the fork's INI masters, or a two-digit run of one);
-  - every animation chunk is retail's byte for byte, a NaN for a NaN in a plain animation's floats,
-    which covers an animation-only file too.
-A model retail does not have is refused: a player without the batch would have none. A model that
-fails is left out and named; the rest of the batch still ships.
+  - retail animations stay in order, including in animation-only files. With equal counts a plain
+    channel may change NaN encoding. Extra drawing animations require an exact retail byte prefix
+    among animation chunks and no INI reference to their hierarchy.animation names.
+A model absent from retail may supply meshes to other models if no INI names it. A player without
+the batch then needs no such model for a logic lookup. Failed models are left out and named.
 
 --fork-masters <folder> (Code\\Data\\Art\\W3D) names the fork's own models, which the build copies
 loose into Run\\Art\\W3D, where every player has them and the INI checksum hashes them. A batch may
@@ -46,7 +49,10 @@ archive would win silently) and one a loose file under Run\\Art shadows (the arc
 read). The retail archives are read from the output's folder (Patch*.big first, then the rest in
 name order) and from the base game folder, ZH_Generals beside it by default.
 
-The one exception is the base art, ReforgedTextures, ReforgedNormals and ReforgedTerrain: the game
+A batch sorted after ReforgedSkins.big may replace its files. Every player has those skins,
+so their models serve as retail for that comparison.
+
+The other exception is the base art, ReforgedTextures, ReforgedNormals and ReforgedTerrain: the game
 mounts those first and every batch over them (ArchiveFileSystem::reforgedMountsBefore), so a batch
 may replace a name they hold when it says so. --override-base names those paths: a folder (each file
 by its path from the Art or Data folder above it, so the staged Art\\Textures folder itself will do),
@@ -58,6 +64,7 @@ import os
 import re
 import struct
 import sys
+from collections.abc import Iterable, Set
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import bigfile  # noqa: E402
@@ -67,10 +74,7 @@ W3D_HIERARCHY, W3D_HIERARCHY_HEADER, W3D_PIVOTS, PIVOT_SIZE = 0x100, 0x101, 0x10
 W3D_HLOD, W3D_HLOD_HEADER, W3D_HLOD_SUB_OBJECT = 0x700, 0x701, 0x704
 W3D_HLOD_LISTS = (0x702, 0x705, 0x706)                     # LOD arrays, aggregates, proxies
 W3D_ANIMATIONS = (0x200, 0x280, 0x2C0)                     # plain, compressed, morph
-# The only bones a rebuild may add: the root an HLOD needs over a model that was a bare mesh, and road
-# wheels the client turns. Neither is a name any INI or the logic asks for (the lookup check below
-# refuses one that is).
-ADDED_BONE = re.compile(r"ROOTTRANSFORM|WHEEL_[LR]\d+")
+ADDED_BONE = re.compile(r"ROOTTRANSFORM|WHEEL_[LR]\d+|ADDED_\d{3}")
 # The Strategy Center's hidden prop meshes need a static bone retail's root, FAN01, FAN02 lack. As the
 # last pivot under the root with no channel it moves no other bone and no INI or code asks for it.
 PROP_PIVOT = "PWPROPS"
@@ -181,12 +185,25 @@ def lookup_name(name, lookups):
     return name in lookups or (re.fullmatch(r".*\d\d", name) is not None and name[:-2] in lookups)
 
 
-def model_problems(new, old, stem, lookups=frozenset()):
+def animation_name(kind: int, body: bytes) -> str:
+    headers = [body[start:end] for tag, start, end in chunks(body, 0, len(body)) if tag == kind + 1]
+    if len(headers) != 1 or len(headers[0]) < 36:
+        return ""
+    animation, hierarchy = cstr(headers[0][4:20]), cstr(headers[0][20:36])
+    return hierarchy + "." + animation if hierarchy and animation else ""
+
+
+def model_problems(new: bytes, old: bytes | None, stem: str, lookups: Set[str] = frozenset(),
+                   ini_names: Set[str] | None = None) -> list[str]:
     """Why the rebuilt model would not play like the retail one, empty when it would. The logic reads
     a model's pristine bones (W3DModelDraw's validateCachedBones): the hierarchy's pivots, posed by an
     animation at its first or last frame, found by name, and a sub-object's bone when no pivot has the
     name. So the retail pivots have to come first in the same order with the same bits, the skeleton
     and the animations have to be retail's, and nothing new may answer a name the logic asks for."""
+    if ini_names is None:
+        ini_names = lookups
+    if old is None:
+        return ["a model retail does not have"] if stem.upper() in ini_names else []
     n, o = parse(new), parse(old)
     problems = []
     if o["hierarchy"] is not None and n["hierarchy"] != o["hierarchy"]:
@@ -238,7 +255,13 @@ def model_problems(new, old, stem, lookups=frozenset()):
     if changed:
         problems.append("changes sub-object %s, a name the logic asks for" % ", ".join(changed))
 
-    if len(n["anims"]) != len(o["anims"]) or not all(k1 == k2 and same_animation(k1, a1, a2)
+    if len(n["anims"]) > len(o["anims"]):
+        original = [old[start - 8:end] for kind, start, end in chunks(old, 0, len(old)) if kind in W3D_ANIMATIONS]
+        rebuilt = [new[start - 8:end] for kind, start, end in chunks(new, 0, len(new)) if kind in W3D_ANIMATIONS]
+        extra = [animation_name(*entry) for entry in n["anims"][len(original):]]
+        if rebuilt[:len(original)] != original or not all(extra) or ini_names.intersection(extra):
+            problems.append("animation is not retail's")
+    elif len(n["anims"]) != len(o["anims"]) or not all(k1 == k2 and same_animation(k1, a1, a2)
                                                        for (k1, a1), (k2, a2) in zip(n["anims"], o["anims"])):
         problems.append("animation is not retail's")
     return problems
@@ -473,22 +496,41 @@ BONE_KEY = re.compile(r"\s*\w*(bone|turret|runway|muzzle)\w*\s*=", re.I)
 BONE_WORD = re.compile(r"bone\s*:\s*(\w+)", re.I)
 
 
-def ini_lookups(archives, folders):
-    """Every name an INI or the logic's own code can ask a model for, upper case: the words of every
-    bone key in every .ini the retail archives and the fork's masters hold, and the names the logic
-    writes in the code."""
+def ini_lookups(archives: Iterable[str], folders: Iterable[str]) -> frozenset[str]:
+    return ini_references(archives, folders)[0]
+
+
+def ini_references(archives: Iterable[str], folders: Iterable[str],
+                   batches: Iterable[str] = ()) -> tuple[frozenset[str], frozenset[str]]:
+    """Keep bone lookups separate from all names that can reference a model or animation."""
+    names = set()
     words = set(CODE_BONES)
-    texts = [read_member(w) for a in archives for p, w in index_of(a).items() if p.endswith(".ini")]
-    for folder in folders:
-        for root, _dirs, files in os.walk(folder):
-            texts += [open(os.path.join(root, f), "rb").read() for f in files if f.lower().endswith(".ini")]
-    for text in texts:
+
+    def collect(text: bytes, include_bones: bool) -> None:
         for line in text.decode("latin-1").splitlines():
             line = line.split(";")[0].split("//")[0]
-            words.update(w.upper() for w in BONE_WORD.findall(line))
-            if BONE_KEY.match(line):
-                words.update(w.upper() for w in line.partition("=")[2].split())
-    return frozenset(words)
+            for token in re.findall(r"[\w-]+(?:\.[\w-]+)*", line.upper()):
+                names.add(token)
+                if "." in token:
+                    names.update(token.split("."))
+                    names.add(token.removesuffix(".W3D"))
+            if include_bones:
+                words.update(w.upper() for w in BONE_WORD.findall(line))
+                if BONE_KEY.match(line):
+                    words.update(w.upper() for w in line.partition("=")[2].split())
+
+    for sources, include_bones in ((archives, True), (batches, False)):
+        for archive in sources:
+            for path, where in index_of(archive).items():
+                if path.endswith(".ini"):
+                    collect(read_member(where), include_bones)
+    for folder in folders:
+        for root, _dirs, files in os.walk(folder):
+            for name in files:
+                if name.lower().endswith(".ini"):
+                    with open(os.path.join(root, name), "rb") as source:
+                        collect(source.read(), True)
+    return frozenset(words), frozenset(names)
 
 
 # getPristineBonePositions and friends called with a literal in GameLogic (DockUpdate, ChinookAIUpdate,
@@ -556,6 +598,42 @@ def base_clashes(members, held, allowed):
     return [p for p in clash if p in allowed], [p for p in clash if p not in allowed]
 
 
+def replaces_skins(output: str, archive: str) -> bool:
+    return archive.lower() == "reforgedskins.big" and output.lower() > archive.lower()
+
+
+def retail_sources(run: str, base: str, output: str) -> tuple[dict[str, tuple[str, int, int]], list[str]]:
+    # retail as the game resolves it: the patch archives overwrite (last in name order wins), the
+    # rest of the root keeps its first claim, the base game fills what is left
+    root = [n for n in bigs(run) if not n.lower().startswith("reforged")]
+    retail = {}
+    order = [n for n in reversed(root) if n.lower().startswith("patch")] + [n for n in root if not n.lower().startswith("patch")]
+    for n in order:
+        for path, where in index_of(os.path.join(run, n)).items():
+            retail.setdefault(path, where)
+    base_bigs = bigs(base)
+    if not any(n.lower() == "w3d.big" for n in base_bigs):
+        sys.exit("no W3D.big in %s: pass the base game folder with --base" % base)
+    for n in base_bigs:
+        for path, where in index_of(os.path.join(base, n)).items():
+            retail.setdefault(path, where)
+
+    archives = [os.path.join(run, name) for name in root] + [os.path.join(base, name) for name in base_bigs]
+    for archive in bigs(run):
+        if replaces_skins(output, archive):
+            for path, where in index_of(os.path.join(run, archive)).items():
+                retail.setdefault(path, where)      # the logic reads retail's copy of a name both hold
+    return retail, archives
+
+
+def pack_lookups(run: str, output: str, archives: list[str]) -> tuple[frozenset[str], frozenset[str]]:
+    folders = [os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "Data", "INI"),
+               os.path.join(run, "Data", "INI")]
+    batches = [os.path.join(run, name) for name in bigs(run)
+               if name.lower().startswith("reforged") and name.lower() != output.lower()]
+    return ini_references(archives, folders, batches)
+
+
 def pack(staged, output, base, allowed=frozenset(), masters=None):
     masters = masters or {}
     run = os.path.dirname(os.path.abspath(output))
@@ -574,24 +652,13 @@ def pack(staged, output, base, allowed=frozenset(), masters=None):
                 path = top + SEP + os.path.relpath(full, root).replace(os.sep, SEP)
                 members[path.lower()], spelled[path.lower()] = full, path
 
-    # retail as the game resolves it: the patch archives overwrite (last in name order wins), the
-    # rest of the root keeps its first claim, the base game fills what is left
-    root = [n for n in bigs(run) if not n.lower().startswith("reforged")]
-    retail = {}
-    order = [n for n in reversed(root) if n.lower().startswith("patch")] + [n for n in root if not n.lower().startswith("patch")]
-    for n in order:
-        for path, where in index_of(os.path.join(run, n)).items():
-            retail.setdefault(path, where)
-    base_bigs = bigs(base)
-    if not any(n.lower() == "w3d.big" for n in base_bigs):
-        sys.exit("no W3D.big in %s: pass the base game folder with --base" % base)
-    for n in base_bigs:
-        for path, where in index_of(os.path.join(base, n)).items():
-            retail.setdefault(path, where)
+    retail, archives = retail_sources(run, base, name)
 
     clashes, overridden = [], []
     for n in bigs(run):
         if not n.lower().startswith("reforged") or n.lower() == name.lower():
+            continue
+        if replaces_skins(name, n):
             continue
         if n.lower() in BASE_ART:
             over, refused_here = base_clashes(members, index_of(os.path.join(run, n)), allowed)
@@ -612,12 +679,10 @@ def pack(staged, output, base, allowed=frozenset(), masters=None):
     if clashes:
         sys.exit("refused, these names are already somewhere that wins or loses against this archive:\n  " + "\n  ".join(clashes))
 
-    if not any(n.lower() == "inizh.big" for n in root):
+    if not any(os.path.basename(n).lower() == "inizh.big" and os.path.dirname(n) == run for n in archives):
         sys.exit("no INIZH.big beside %s: the bone names the INIs ask for come from it" % output)
     # a user's own map.ini can name a bone too; that is the one source left out
-    lookups = ini_lookups([os.path.join(run, n) for n in root] + [os.path.join(base, n) for n in base_bigs],
-                          [os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "Data", "INI"),
-                           os.path.join(run, "Data", "INI")])
+    lookups, ini_names = pack_lookups(run, name, archives)
     refused = {}
     for path, full in members.items():
         if not path.endswith(".w3d"):
@@ -629,12 +694,9 @@ def pack(staged, output, base, allowed=frozenset(), masters=None):
             # a fork master is what every player has and what the CRC hashes, retail copy or none
             with open(masters[path], "rb") as f:
                 problems = fork_master_problems(data, f.read(), stem, lookups)
-        elif path not in retail:
-            # the batch is optional to the network: a model only it has would be missing for a player
-            # without it while his INI names the same object
-            problems = ["a model retail does not have"]
         else:
-            problems = model_problems(data, read_member(retail[path]), stem, lookups)
+            original = read_member(retail[path]) if path in retail else None
+            problems = model_problems(data, original, stem, lookups, ini_names)
         if problems:
             refused[path] = problems
 
@@ -653,8 +715,10 @@ def pack(staged, output, base, allowed=frozenset(), masters=None):
     bigfile.write_archive(output, kept)
     w3d = sum(p.lower().endswith(".w3d") for p, _ in kept)
     forked = sum(p.lower() in masters for p, _ in kept)
-    print("%d models (%d replace a retail one, %d a fork master), %d other files" % (
-        w3d, w3d - forked, forked, len(kept) - w3d))
+    additional = sum(path.lower().endswith(".w3d") and path.lower() not in masters and path.lower() not in retail
+                     for path, _ in kept)
+    print("%d models (%d replace a retail or skins model, %d a fork master, %d new), %d other files" % (
+        w3d, w3d - forked - additional, forked, additional, len(kept) - w3d))
     for path in sorted(refused):
         print("left out %s: %s" % (path, "; ".join(refused[path])))
     for line in overridden:
@@ -708,6 +772,18 @@ def selfcheck():
     lookups = frozenset(["FIREPOINT", "MUZZLE", "BARREL", "EXITSTART", "ROOTTRANSFORM"])
     check = lambda new, old=retail: model_problems(new, old, "AVTANK", lookups)  # noqa: E731
     assert check(retail) == []
+    added = model(bones + [("ADDED_003", "TURRET", (0, 1, 0))])
+    assert model_problems(added, model(bones), "AVTANK") == []
+    assert model_problems(added, model(bones), "AVTANK", {"ADDED_003"}) == ["adds bone ADDED_003"]
+    night = chunk(0x200, chunk(0x201, struct.pack("<I16s16sII", 1, b"NIGHT", b"AVTANK", 1, 30)), True)
+    assert check(retail + night) == []
+    assert model_problems(retail + night, retail, "AVTANK", lookups, {"AVTANK.NIGHT"}) == ["animation is not retail's"]
+    assert check(night + retail) == ["animation is not retail's"]
+    assert check(retail.replace(nan, quiet) + night) == ["animation is not retail's"]
+    assert replaces_skins("ReforgedUSA.big", "ReforgedSkins.big")
+    assert not replaces_skins("ReforgedGLA.big", "ReforgedSkins.big")
+    assert model_problems(b"", None, "LIBRARY", lookups) == []
+    assert model_problems(b"", None, "LIBRARY", lookups, {"LIBRARY"}) == ["a model retail does not have"]
     # what today's batches do: road wheels, a quieted NaN in a channel, a new LOD mesh, a renamed one
     assert check(model(bones + [("WHEEL_L01", "ROOT", (0, 1, 0))], subs=[("BARREL", "TURRET"), ("HULL_L1", "ROOT")],
                        anim=curve + quiet)) == []
@@ -843,7 +919,12 @@ def selfcheck():
         with open(os.path.join(tmp, "Object.ini"), "w") as f:
             f.write("Object X\n  Geometry = BOX\n  ExitBone = ExitStart ; the door\n  WeaponFireFXBone = PRIMARY Muzzle\n"
                     "  PristineParticleSystem1 = bone:Smoke01 OnlyOnce:Yes\n  Turret = TURRET01\nEnd\n")
-        found = ini_lookups([], [tmp])
+            f.write("Model = Library.W3D ; Ignored\nAnimation = AvTank.Night\n")
+        found, references = ini_references([], [tmp])
+        assert {"LIBRARY", "AVTANK.NIGHT"} <= references and "IGNORED" not in references
+        assert model_problems(retail + night, retail, "AVTANK", found, references)
+        assert model_problems(b"", None, "LIBRARY", found, references)
+        assert not model_problems(b"", None, "IGNORED", found, references)
         assert {"EXITSTART", "PRIMARY", "MUZZLE", "SMOKE01", "TURRET01", "DOCKSTART"} <= found and "BOX" not in found
         folder = os.path.join(tmp, "stage", "Art", "Textures")
         os.makedirs(folder)
@@ -858,6 +939,22 @@ def selfcheck():
         open(os.path.join(masters, "TRAltay.W3D"), "wb").close()
         open(os.path.join(masters, "notes.txt"), "wb").close()
         assert fork_masters(masters) == {"art\\w3d\\traltay.w3d": os.path.join(masters, "TRAltay.W3D")}
+        import contextlib
+        import io
+        with contextlib.redirect_stdout(io.StringIO()):
+            skin = os.path.join(tmp, "skin.w3d")
+            with open(skin, "wb") as stream:
+                stream.write(retail)
+            member = "art\\w3d\\avtank.w3d"
+            base = os.path.join(tmp, "ZH_Generals")
+            os.mkdir(base)
+            bigfile.write_archive(os.path.join(base, "W3D.big"), [])
+            bigfile.write_archive(os.path.join(tmp, "ReforgedSkins.big"), [(member, skin)])
+            later, _ = retail_sources(tmp, base, "ReforgedUSA.big")
+            earlier, _ = retail_sources(tmp, base, "ReforgedGLA.big")
+            assert member not in earlier and read_member(later[member]) == retail
+            assert not check(retail, read_member(later[member]))
+            assert check(model(bones), read_member(later[member]))
     print("artpack selfcheck OK")
 
 

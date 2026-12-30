@@ -3503,16 +3503,41 @@ Bool SuperweaponMissileSilenced( SpecialPowerType specialPowerType, Bool proRule
          && ( proRules || superweaponRestriction == SUPERWEAPONS_NONE );
 }
 
-Bool SuperweaponMissileSilencedInMatch( SpecialPowerType specialPowerType )
+Bool IsGeneralsPowerOfMissileType( SpecialPowerType specialPowerType, ScienceType requiredScience, Bool publicTimer )
 {
-  return SuperweaponMissileSilenced( specialPowerType, TheGameLogic->isProRules(),
-                                     TheGameLogic->getSuperweaponRestriction() );
+  return isNeutronMissile( specialPowerType ) && requiredScience != SCIENCE_INVALID && !publicTimer;
 }
 
-Bool ProRulesRefuseSpecialPower( const Player *player, SpecialPowerType specialPowerType )
+static Bool isGeneralsPowerOfMissileType( const SpecialPowerTemplate *power )
 {
-  return SuperweaponMissileSilencedInMatch( specialPowerType )
-         || ( TheGameLogic->isProRules() && ProRulesBanSpecialPower( specialPowerType, player->getRankLevel() ) );
+  return IsGeneralsPowerOfMissileType( power->getSpecialPowerType(), power->getRequiredScience(), power->hasPublicTimer() );
+}
+
+Bool IsSiloMissile( const SpecialPowerTemplate *power )
+{
+  return isNeutronMissile( power->getSpecialPowerType() ) && !isGeneralsPowerOfMissileType( power );
+}
+
+Bool SuperweaponMissileSilencedInMatch( const SpecialPowerTemplate *power )
+{
+  return !isGeneralsPowerOfMissileType( power )
+         && SuperweaponMissileSilenced( power->getSpecialPowerType(), TheGameLogic->isProRules(),
+                                        TheGameLogic->getSuperweaponRestriction() );
+}
+
+Bool ProRulesRefuseSpecialPower( const Player *player, const SpecialPowerTemplate *power )
+{
+  if ( isGeneralsPowerOfMissileType( power ) )
+    return FALSE;
+
+  return SuperweaponMissileSilencedInMatch( power )
+         || ( TheGameLogic->isProRules() && ProRulesBanSpecialPower( power->getSpecialPowerType(), player->getRankLevel() ) );
+}
+
+// rule 9
+Bool ProRulesIsSneakAttackTunnel( const AsciiString &templateName )
+{
+  return templateName.endsWithNoCase( "GLASneakAttackTunnelNetwork" );
 }
 
 // rule 16

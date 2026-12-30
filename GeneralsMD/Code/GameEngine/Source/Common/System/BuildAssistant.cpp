@@ -1243,7 +1243,8 @@ LegalBuildCode BuildAssistant::isLocationLegalToBuild( const Coord3D *worldPos,
 	// spots a frame and only the ones every other check passed should pay for a range query.
 	//
 	const Player *owner = builderObject ? builderObject->getControllingPlayer() : player;
-	if( TheGameLogic->isProRules() && owner && build->isKindOf( KINDOF_STRUCTURE ) )
+	if( TheGameLogic->isProRules() && owner && build->isKindOf( KINDOF_STRUCTURE )
+			&& !ProRulesIsSneakAttackTunnel( build->getName() ) )
 	{
 		PartitionFilterAcceptByKindOf structures( MAKE_KINDOF_MASK( KINDOF_STRUCTURE ), KINDOFMASK_NONE );
 		PartitionFilter *filters[] = { &structures, NULL };

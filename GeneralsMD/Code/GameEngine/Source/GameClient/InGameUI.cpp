@@ -1360,7 +1360,7 @@ void InGameUI::addSuperweapon(Int playerIndex, const AsciiString& powerName, Obj
 		return;
 
 	// Pro Rules or No Superweapons: a silo nobody may fire gets no countdown on everybody's screen and no "missile ready"
-	if (ProRulesRefuseSpecialPower(ThePlayerList->getNthPlayer(playerIndex), powerTemplate->getSpecialPowerType()))
+	if (ProRulesRefuseSpecialPower(ThePlayerList->getNthPlayer(playerIndex), powerTemplate))
 		return;
 
 	// srj sez: don't allow adding the same superweapon more than once. it can happen. not sure how. (srj)
@@ -10189,8 +10189,15 @@ void InGameUI::displayCantBuildMessage( LegalBuildCode lbc )
 
 		//---------------------------------------------------------------------------------------------
 		case LBC_TOO_CLOSE_TO_ENEMY:
-			TheInGameUI->message( "GUI:CantBuildTooCloseToEnemy" );
+		{
+			UnicodeString reason = InGameUI_proRulesBuildWarning( TheGameText->fetch( "GUI:ProRules" ),
+				TheGameText->fetch( "GUI:CantBuildTooCloseToEnemy" ) );
+			if( MatchMessages_on() )
+				MatchMessages_refuse( reason );
+			else
+				TheInGameUI->message( UnicodeString( u"%ls" ), reason.str() );
 			break;
+		}
 
 		//---------------------------------------------------------------------------------------------
 		case LBC_NO_CLEAR_PATH:

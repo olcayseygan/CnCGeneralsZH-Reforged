@@ -5984,8 +5984,9 @@ void Object::look()
 			Real shroudClearingRange = getShroudClearingRange();
 			if( !isKindOf( KINDOF_STRUCTURE ) && !isKindOf( KINDOF_DOZER ) )
 				shroudClearingRange = Object_armedShroudClearingRange( shroudClearingRange, getLargestWeaponRange() );
-			// night clears the fog less far (DayNightCycle.h); a reveal ability (INERT) opens its whole circle
-			if( !isKindOf( KINDOF_INERT ) )
+			// night clears the fog less far (DayNightCycle.h); a reveal ability opens its whole circle
+			const Bool revealMarker = Object_isRevealMarker( getTemplate() );
+			if( !revealMarker )
 				shroudClearingRange *= DayNight_sightScaleFor( getID(), TheGameLogic->getFrame() );
 
 			if( shroudClearingRange > 0.0f )
@@ -6035,9 +6036,9 @@ void Object::look()
 				m_partitionLastLook->m_where = eye;
 				m_partitionLastLook->m_forWhom = lookingMask;
 
-				// the spy satellite, the radar van scan, the spy drone and the superweapon pings are INERT:
+				// the spy satellite, the radar van scan, the spy drone and the superweapon pings:
 				// a reveal ability opens its whole circle, behind hills and buildings too
-				if( isKindOf( KINDOF_INERT ) )
+				if( revealMarker )
 				{
 					m_partitionLastLook->m_howFar = shroudClearingRange;
 					ThePartitionManager->doShroudReveal( eye.x, eye.y, shroudClearingRange, lookingMask );
@@ -6247,6 +6248,17 @@ Real Object_armedShroudClearingRange( Real clearingRange, Real largestWeaponRang
 		return clearingRange;
 
 	return min( clearingRange, largestWeaponRange * SIGHT_PER_WEAPON_RANGE );
+}
+
+//-------------------------------------------------------------------------------------------------
+/** EA marks its reveal abilities INERT.  A mod marks its own as a thing that stands still, touches
+	* nothing and cannot be hit: Rise of the Reds' Satellite Uplink, with a sight of 99999. */
+//-------------------------------------------------------------------------------------------------
+Bool Object_isRevealMarker( const ThingTemplate *tmpl )
+{
+	return tmpl->isKindOf( KINDOF_INERT )
+		|| ( tmpl->isKindOf( KINDOF_IMMOBILE ) && tmpl->isKindOf( KINDOF_NO_COLLIDE ) && tmpl->isKindOf( KINDOF_UNATTACKABLE )
+				&& !tmpl->isKindOf( KINDOF_STRUCTURE ) );
 }
 
 //-------------------------------------------------------------------------------------------------

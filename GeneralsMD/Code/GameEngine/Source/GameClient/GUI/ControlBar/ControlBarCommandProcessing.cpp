@@ -592,14 +592,14 @@ CBCommandStatus ControlBar::processCommandUI( GameWindow *control,
 				break;
 			}
 
-			// shift, control or both queue a whole batch with one click
-			Int wanted = getBuildBatchCount();
-
 			// gather the "factory" objects that could make the thing. With several factories
 			// selected (multi-select context) every one that can make it is a candidate, and each
 			// unit of the batch goes to the least loaded one, so the work spreads over all of them.
 			// A factory already at the nine-deep strip is left out, and with none able to take it
 			// the click does nothing: the button is already grey.
+			// NOT_QUEUEABLE is a building's own upgrade sold as a unit, Rise of the Reds' component
+			// tower: every selected building that is making nothing takes one
+			const Bool onePerBuilding = BitTest( commandButton->getOptions(), NOT_QUEUEABLE );
 			std::vector<Object *> factories;
 			std::vector<UnsignedInt> queued;		// real production count plus what this click already gave it
 			if( obj )
@@ -617,7 +617,8 @@ CBCommandStatus ControlBar::processCommandUI( GameWindow *control,
 					ProductionUpdateInterface *cpu = candidate ? candidate->getProductionUpdateInterface() : NULL;
 					if( cpu == NULL || TheBuildAssistant->canMakeUnit( candidate, whatToBuild ) != CANMAKE_OK )
 						continue;
-					if( cpu->getProductionCount() >= getQueueCap( cpu ) )
+					const UnsignedInt cap = ControlBar_buildCap( onePerBuilding, getQueueCap( cpu ) );
+					if( cpu->getProductionCount() >= cap )
 						continue;
 					factories.push_back( candidate );
 					queued.push_back( cpu->getProductionCount() );
@@ -625,6 +626,7 @@ CBCommandStatus ControlBar::processCommandUI( GameWindow *control,
 			}
 			if( factories.empty() )
 				break;
+			const Int wanted = ControlBar_buildCount( onePerBuilding, (Int)factories.size(), getBuildBatchCount() );
 
 			for( Int built = 0; built < wanted; built++ )
 			{
@@ -633,7 +635,7 @@ CBCommandStatus ControlBar::processCommandUI( GameWindow *control,
 				for( Int i = 0; i < (Int)factories.size(); i++ )
 				{
 					ProductionUpdateInterface *fpu = factories[ i ]->getProductionUpdateInterface();
-					const UnsignedInt cap = fpu ? getQueueCap( fpu ) : 0;
+					const UnsignedInt cap = fpu ? ControlBar_buildCap( onePerBuilding, getQueueCap( fpu ) ) : 0;
 					if( queued[ i ] >= cap )
 						continue;
 					if( best < 0 || queued[ i ] < queued[ best ] )

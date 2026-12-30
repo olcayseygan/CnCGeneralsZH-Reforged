@@ -517,6 +517,16 @@ static void pressBeside( Int )
 // The drop-down boxes.  One list is open at a time, drawn after everything else.
 //-------------------------------------------------------------------------------------------------
 
+Bool RoomOffersTakeover( Bool skirmish, Bool computers, Bool directStrike )
+{
+	return skirmish && computers && !directStrike;
+}
+
+Bool RoomShowsPersona( const GameSlot &slot, Bool directStrike )
+{
+	return !directStrike && !slot.isTakeover();
+}
+
 static std::vector<Choice> choicesOf( Int combo )
 {
 	std::vector<Choice> choices;
@@ -528,6 +538,8 @@ static std::vector<Choice> choicesOf( Int combo )
 	switch (combo)
 	{
 		case COMBO_LEVEL:
+			if (RoomOffersTakeover( s_facts.isSkirmish, takesComputers(), isDirectStrike() ))
+				add( SLOT_TAKEOVER, levelWords( SLOT_TAKEOVER ) );
 			add( SLOT_EASY_AI, levelWords( SLOT_EASY_AI ) );
 			add( SLOT_MED_AI, levelWords( SLOT_MED_AI ) );
 			add( SLOT_BRUTAL_AI, levelWords( SLOT_BRUTAL_AI ) );
@@ -1000,7 +1012,7 @@ static void drawSeat( const IRegion2D &row, Int seat )
 	else
 	{
 		homeWords( levelWords( SlotPickOf( &slot ) ), body, left, yIn( row, NAME_AT ), UIStyle::INK, HOME_LEFT, right - homePx( (Real)clears ) - left );
-		if (!isDirectStrike())		// its bot has one way to play
+		if (RoomShowsPersona( slot, isDirectStrike() ))
 			army = joined( army, WIDE_DOT, personaWords( slot.getAIPersonality() ) );
 		if (s_facts.hosting)
 			drawMark( right - homePx( (Real)READY_IN ), middle, HOME_MARK_BACK, UIStyle::MUTED );
@@ -1420,8 +1432,9 @@ static void drawSeatCard( Int beside )
 	Real y = PAD;
 	if (computer)
 	{
-		drawCombo( homeIn( box, PAD, y, isDirectStrike() ? PAD + wide : half - 4, y + at.control ), COMBO_LEVEL, levelWords( SlotPickOf( &slot ) ), TRUE );
-		if (!isDirectStrike())
+		const Bool hasPersona = RoomShowsPersona( slot, isDirectStrike() );
+		drawCombo( homeIn( box, PAD, y, hasPersona ? half - 4 : PAD + wide, y + at.control ), COMBO_LEVEL, levelWords( SlotPickOf( &slot ) ), TRUE );
+		if (hasPersona)
 			drawCombo( homeIn( box, half + 4, y, PAD + wide, y + at.control ), COMBO_PERSONA, personaWords( slot.getAIPersonality() ), TRUE );
 		y += at.control + at.controlGap;
 	}

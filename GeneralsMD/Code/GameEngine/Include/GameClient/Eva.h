@@ -126,6 +126,7 @@ public:
 	std::vector<EvaSideSounds>	m_evaSideSounds;
 	
 	EvaCheckInfo();
+	Int findSideSounds( const AsciiString &side, Int modIndex ) const;
 
 	static const FieldParse s_evaEventInfo[];		///< the parse table for INI definition
 	const FieldParse *getFieldParse( void ) const { return s_evaEventInfo; }

@@ -390,6 +390,13 @@ struct BuildPlanNumber
 	* comes back sorted by builder and step. */
 void InGameUI_numberBuildPlans( std::vector<BuildPlanNumber>& plans );
 
+inline UnicodeString InGameUI_proRulesBuildWarning( UnicodeString rules, const UnicodeString &reason )
+{
+	rules.concat( u" - " );
+	rules.concat( reason );
+	return rules;
+}
+
 // ------------------------------------------------------------------------------------------------
 /** Basic functionality common to all in-game user interfaces */
 // ------------------------------------------------------------------------------------------------ 

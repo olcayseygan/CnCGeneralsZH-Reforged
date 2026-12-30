@@ -1743,8 +1743,10 @@ Bool ActionManager::canDoSpecialPowerAtLocation( const Object *obj, const Coord3
 				// The Sneak Attack puts a building on the ground, and the only thing checked here was
 				// the shroud, so it could be dropped on water, on a cliff or inside another building.
 				const ThingTemplate *referenceThing = mod->getReferenceThingTemplate();
+				// Contra supplies no ReferenceObject for the tunnel.
 				if( referenceThing == NULL )
-					return FALSE;
+					return ActionManager_canSneakAttackWithoutReference(
+						ThePartitionManager->getShroudStatusForPlayer( obj->getControllingPlayer()->getPlayerIndex(), loc ) );
 
 				return TheBuildAssistant->isLocationLegalToBuild(
 					loc, referenceThing, referenceThing->getPlacementViewAngle(),

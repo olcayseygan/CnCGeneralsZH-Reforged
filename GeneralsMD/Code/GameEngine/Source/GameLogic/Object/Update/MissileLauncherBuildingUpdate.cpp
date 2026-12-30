@@ -243,7 +243,7 @@ UpdateSleepTime MissileLauncherBuildingUpdate::update( void )
 		return UPDATE_SLEEP_NONE;
 
 	// a silenced missile is no special power at all: the doors stay shut for the whole match
-	if (SuperweaponMissileSilencedInMatch(d->m_specialPowerTemplate->getSpecialPowerType()))
+	if (SuperweaponMissileSilencedInMatch(d->m_specialPowerTemplate))
 		return UPDATE_SLEEP_FOREVER;
 
 	if (!m_specialPowerModule)

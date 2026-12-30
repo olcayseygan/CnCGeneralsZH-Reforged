@@ -269,6 +269,8 @@ Bool ProRulesBanThing( const AsciiString &templateName );
 Bool ProRulesExemptSuperweapon( const AsciiString &templateName );
 Bool ProRulesBanRider( const AsciiString &riderTemplateName );
 
+class SpecialPowerTemplate;
+
 // Rule 15: nobody fires a Carpet Bomb below this rank.
 enum { PRO_RULES_CARPET_BOMB_RANK = 3 };
 
@@ -278,19 +280,26 @@ Bool ProRulesBanUpgrade( const AsciiString &upgradeName );
 Bool ProRulesBanSpecialPower( SpecialPowerType specialPowerType, Int rankLevel );
 // the one above asked about the match being played, and about the player's own rank; it also
 // refuses a missile SuperweaponMissileSilencedInMatch silences
-Bool ProRulesRefuseSpecialPower( const Player *player, SpecialPowerType specialPowerType );
+Bool ProRulesRefuseSpecialPower( const Player *player, const SpecialPowerTemplate *power );
 
 // The silo's missile under Pro Rules or under the lobby's No Superweapons: the silo stands for its
 // upgrades and the missile is no special power at all (SpecialPowerModule::getSpecialPower), so it
 // is never armed, listed, counted down, announced or fired.  Both read game setup only, the same on
 // every machine.
 Bool SuperweaponMissileSilenced( SpecialPowerType specialPowerType, Bool proRules, Int superweaponRestriction );
-Bool SuperweaponMissileSilencedInMatch( SpecialPowerType specialPowerType );
+Bool SuperweaponMissileSilencedInMatch( const SpecialPowerTemplate *power );
+// A mod gives a general's power any free type: Rise of the Reds' Bulldog turret has the nuke
+// general's missile.  Bought with a science and counted down for nobody, it is no silo's missile.
+Bool IsGeneralsPowerOfMissileType( SpecialPowerType specialPowerType, ScienceType requiredScience, Bool publicTimer );
+// Its launch is the nuke everybody is warned of and a computer player scatters from.
+Bool IsSiloMissile( const SpecialPowerTemplate *power );
 
 // Rule 9: no foundation this close to an enemy building, edge to edge.  The same 300 world units
 // the derrick cluster rules measure with, which is also more than a Patriot or a Stinger Site
 // reaches on the ground, so a scaffold wall cannot be laid under an enemy's own defences.
 enum { PRO_RULES_ENEMY_STRUCTURE_CLEARANCE = 300 };
+// The Sneak Attack is a general's power meant for the enemy's base, not a scaffold: rule 9 leaves it out.
+Bool ProRulesIsSneakAttackTunnel( const AsciiString &templateName );
 
 // Rule 16: a player may have this many Patriots, Gatling Cannons and Stinger Sites around one cluster
 // of oil derricks.  A cluster is every derrick reachable from another in steps no longer than the

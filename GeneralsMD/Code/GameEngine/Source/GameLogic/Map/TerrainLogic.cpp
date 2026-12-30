@@ -974,7 +974,7 @@ Real Bridge::getBridgeHeight(const Coord3D *pLoc, Coord3D* normal)
 	const Real factor = 1000.0f;
 	Vector3 bottom(pLoc->x, pLoc->y, 0);
 	Vector3 top(pLoc->x, pLoc->y, factor);
-	Real t;
+	Real t = 0.0f;	// a vertical plane has no intersection and leaves t untouched
 	plane.Compute_Intersection(bottom, top, &t);
 	if (normal) {
 		normal->x = plane.N.X;

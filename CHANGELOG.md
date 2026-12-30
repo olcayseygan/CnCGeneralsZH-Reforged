@@ -348,6 +348,8 @@ Scrap makes a Quad Cannon stronger against ground targets, at every rank. The gu
 
 Soldiers no longer stop at the end of a bridge and turn on the spot. Where the bridge begins over its own bank, the route led them onto the first stretch and had no next step for them there. Forty Rangers sent back over the long bridge of Golden Oasis all arrive now, where not one of them did.
 
+You can command two armies in a skirmish again. Choose Human from the second army's difficulty list to control it alongside your own.
+
 A jet that emptied its missiles close to its own runway flies straight home. It used to turn round where the approach begins, come out beside the line instead of on it, and circle there twice before it landed. Now it goes a little further out before it turns. Raptors, Auroras, MiGs and Stealth Fighters circled on half of such returns and circle on none.
 
 A mod's weapons get the bonuses that mod wrote for them. They were read with Zero Hour's table instead, so The End of Days' THAAD never fired a missile, even with its radar truck deployed beside it. With the radar up it brought down four Comanches in ten seconds.
@@ -413,6 +415,10 @@ Units on attack move no longer stop to shoot an Oil Derrick that will never come
 You can talk to a computer ally in a skirmish. The loading screen told you to type "money" to him, and Enter opened no chat to type it in. It opens now whenever a computer player fights on your side.
 
 Rise of the Reds' Russia and Europe have their general's powers. Both name a tray of the mod's own, which we do not read, so the powers you had bought had no button anywhere on the screen. They stand in the usual tray now, and so do those of any other side a mod adds.
+
+In Rise of the Reds, Russia and Europe have their own announcers again. Commando Insertion no longer triggers a Particle Cannon warning. Field Promotion reaches every eligible soldier in its circle, and Europe's Satellite Uplink reveals the whole map, even behind hills. You can deploy the Bulldog turret with superweapons off and upgrade all selected idle component towers in one click. Older mod replays may play out differently.
+
+A Sneak Attack may come up beside an enemy building under Pro Rules again. The rule that keeps foundations 300 away from an enemy's walls had caught the tunnel too; the tunnels your workers dig still keep their distance, and the red ghost now names Pro Rules as the reason. In Contra the Sneak Attack works again, on any ground you have scouted. Older replays with a Sneak Attack may play out differently.
 
 `speed` in the console works during a match again. In a skirmish or a mission `speed 300` runs the game at three times the original's pace and `speed reset` gives it back, so you can hurry through the quiet minutes. A rated match against the computer keeps its speed.
 

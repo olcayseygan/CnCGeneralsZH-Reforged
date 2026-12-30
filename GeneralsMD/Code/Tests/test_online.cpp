@@ -1637,6 +1637,14 @@ TEST(online_adapter_skins_owned_saved_and_refused)
 	CHECK( owned == 0 && TankSkin_localLoadout() == 0 );
 	rig.feed( "{\"t\":\"skins.ok\",\"owned\":[1],\"skins\":[1]}" );		// a late answer for the account that left
 	CHECK( TankSkin_localLoadout() == 0 );
+
+	// -wearskins is put on before the session is built and belongs to no account, so nobody's leaving takes it off
+	TankSkin_setLocalLoadout( "2" );
+	OnlineSession::get().forgetAccount();
+	CHECK( TankSkin_localLoadout() == two );
+	// the next account's own replace it, none included
+	rig.feed( "{\"t\":\"auth.ok\",\"id\":8,\"nick\":\"Kim\",\"token\":\"t\",\"ticket\":\"00112233445566778899aabbccddeeff\"}" );
+	CHECK( TankSkin_localLoadout() == 0 );
 }
 
 /* Play vs AI's lines: auth.ok's Bot ELO on the card, ai.start carrying the build, ai.ready handed out

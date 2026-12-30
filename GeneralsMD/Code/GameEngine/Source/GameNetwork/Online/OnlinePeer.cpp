@@ -160,7 +160,7 @@ OnlineSession &OnlineSession::get()
 
 OnlineSession::OnlineSession() :
 	connection( NULL ), capture( NULL ), status( ONLINE_OFF ), relayPort( 0 ), testMode( FALSE ), failRetry( 0 ),
-	noticeSerial( 0 ), maintenanceRefused( FALSE ), modsRefused( FALSE ), relayTicketFresh( FALSE ), rejoinSerial( 0 ), cardSerial( 0 ), ladderState( ONLINE_LADDER_FAILED ), armiesState( ONLINE_LADDER_FAILED ), historySerial( 0 ), revealing( FALSE ),
+	noticeSerial( 0 ), maintenanceRefused( FALSE ), modsRefused( FALSE ), authed( FALSE ), relayTicketFresh( FALSE ), rejoinSerial( 0 ), cardSerial( 0 ), ladderState( ONLINE_LADDER_FAILED ), armiesState( ONLINE_LADDER_FAILED ), historySerial( 0 ), revealing( FALSE ),
 	revealSerial( 0 ), aiSpeed( 100 ), aiVerdictSerial( 0 ), friendsOn( FALSE ), friendsSerial( 0 ), invitesSerial( 0 ), friendErrorSerial( 0 ),
 	teamOn( FALSE ), partyNickOn( FALSE ), partyRoomsOn( FALSE ), aodModeOn( FALSE ), kothModeOn( FALSE ), partyLeader( 0 ), partySerial( 0 ), partyLinesSaid( 0 ), teamReady( FALSE ), teamQueueSize( 0 ), partyScriptInvited( FALSE ), partyScriptStarted( FALSE ), coopOn( FALSE ), missionsSerial( 0 ), missionLive( FALSE ), profileSerial( 0 ), clanLinesSaid( 0 ), peer( NULL ), buddy( NULL ), ps( NULL )
 {
@@ -199,6 +199,8 @@ void OnlineSession::connectionGone()
 
 void OnlineSession::forgetAccount()
 {
+	if (authed)
+		TankSkin_setLocalLoadout( "" );		// the next account brings its own; without one it is -wearskins'
 	authed = FALSE;
 	peerLoggedIn = FALSE;
 	serverAcks = FALSE;		// no answer comes for this account's report any more
@@ -209,7 +211,6 @@ void OnlineSession::forgetAccount()
 	token.clear();
 	memset( ticket, 0, sizeof(ticket) );
 	vip = 0;
-	TankSkin_setLocalLoadout( "" );		// the next account brings its own
 	skinsOwned = 0;
 	skinsState = ONLINE_SKINS_READY;
 	skinsError.clear();

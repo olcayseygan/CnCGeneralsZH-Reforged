@@ -48,7 +48,7 @@ Generals' powers have skins too, on the page of your side's Command Center, the 
 
 A healthy MiG on full burner used to have the flare in the middle of its belly, because EA hung it on a part the model does not have. It burns in the engines now.
 
-These effects are not for sale and not a gift for signing up. They drop: an online match that pays you XP, won or lost, can leave you one you do not own, one time in five, and never later than the eighth match. Every skin and effect now has a grade, Common, Uncommon, Rare, Mythical, Legendary or Immortal, and its color is the frame around its card, so gold on a card means the same thing on every page. The higher the grade, the rarer the drop.
+These effects are not for sale and not a gift for signing up. They drop: an online match that pays you XP, won or lost, can leave you one you do not own. A fifteen-minute match against an even opponent does it about one time in five. A longer match, a harder opponent and a win raise that, a short or an easy one lowers it, and a dry spell ends for certain after eight such matches. Every skin and effect now has a grade, Common, Uncommon, Rare, Mythical, Legendary or Immortal, and its color is the frame around its card, so gold on a card means the same thing on every page. The higher the grade, the rarer the drop, but a Legendary is never more than 25 drops away.
 
 When one falls, the end screen gives way to a crate. Your army brings it: a Chinook lowers it on its sling for the USA, a supply truck brakes hard and throws it off the bed for China, and for the GLA a Worker carries it in on his back, drops it and stands there catching his breath. It shakes, and every shake lights the next grade, so a crate still shaking after the third is one to hold your breath for. Then it bursts, the card spins out and lands beside its name, and one press puts it on your unit there and then. Escape takes you past it.
 
@@ -135,6 +135,14 @@ After dark a lit window was yellow paint: it lit the street below it, but the gl
 A lit building also lights the ground round it, and ray traced shadows no longer put that light out: a tank parked beside a War Factory throws a shadow away from the lit wall. A USA Cold Fusion Reactor lights its yard green and an Airfield its apron in cold white, where every building used to give the same warm yellow. Windows next to a street lamp or a fire keep their halo with ray tracing on too.
 
 It follows the Glow setting, so Off turns it off. Over that same town at night the graphics card took 7.95 ms a frame before and 7.96 after. Direct3D 11 only: Classic graphics, Direct3D 9, Mac and Linux keep the painted windows.
+
+## The three armies, modeled again
+
+A Paladin was a handful of flat faces with the hatches, the tracks and the tools painted on. The buildings, vehicles, aircraft and soldiers of the USA, China and the GLA have been modeled again part by part, and what used to be paint is now metal, cloth and brick that catches the light. They are the same units: the same outline, the same colors, the same guns, so you know every one of them at a glance from the usual height. An upgrade still bolts its part on, and the skins for these units are painted anew to fit them.
+
+A building under fire keeps its new model too. Holes open in the roof, soot spreads from them over the walls, and it burns where it always burned. In winter the snow lies on whatever faces the sky, on a whole roof and a broken one alike.
+
+They are the Detailed unit & building models on the launcher's Add-ons page, and they change nothing but the picture: with them or without them you share a room, a match and a replay with everybody else.
 
 ## You can see the sunlight in the air
 

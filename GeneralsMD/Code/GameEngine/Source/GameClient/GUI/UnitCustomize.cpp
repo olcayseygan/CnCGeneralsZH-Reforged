@@ -66,7 +66,7 @@ struct WornSlot
 	UnicodeString name( void ) const { return skinSlotName( slot, ability ); }
 };
 
-static AsciiString s_template, s_unit;				///< whose model stands there, and what the skins' table calls it: empty without skins
+static AsciiString s_template;								///< whose model stands there
 static Bool s_isBuilding = FALSE;							///< it has no stage, so the page shows the effect's picture
 static UnicodeString s_name;
 static std::vector<WornSlot> s_slots;
@@ -160,22 +160,27 @@ void unitCustomizeSetUnit( const AsciiString &templateName, const UnicodeString 
 {
 	s_template = templateName;
 	s_name = UIStyle::capitals( name );
-	s_unit = TheDisplay->getSkinUnit( templateName );
+	std::vector<AsciiString> units;
+	TheDisplay->getSkinUnits( templateName, units );
 	const ThingTemplate *thing = TheThingFactory->findTemplate( templateName, FALSE );
 	s_isBuilding = thing && thing->isKindOf( KINDOF_STRUCTURE );
 	s_slots.clear();
 	for (Int slot = 0; slot < TANK_SKIN_SLOTS; ++slot)
 	{
-		WornSlot worn;
-		worn.slot = (TankSkinSlot)slot;
 		// one fire skin burns on every building, whatever else the table calls it
-		worn.unit = s_isBuilding && slot == TANK_SKIN_FIRE ? AsciiString( "Buildings" ) : s_unit;
-		TankSkin_ofUnit( worn.unit, worn.slot, worn.ids );
-		if (worn.ids.empty())
-			continue;
-		worn.ability = TheControlBar->findCommandButton( TankSkin_abilityButton( worn.ids[ 0 ] ) );
-		worn.ids.insert( worn.ids.begin(), 0 );
-		s_slots.push_back( worn );
+		const Bool isEveryBuildings = s_isBuilding && slot == TANK_SKIN_FIRE;
+		for (const AsciiString &unit : isEveryBuildings ? std::vector<AsciiString>( 1, "Buildings" ) : units)
+		{
+			WornSlot worn;
+			worn.slot = (TankSkinSlot)slot;
+			worn.unit = unit;
+			TankSkin_ofUnit( worn.unit, worn.slot, worn.ids );
+			if (worn.ids.empty())
+				continue;
+			worn.ability = TheControlBar->findCommandButton( TankSkin_abilityButton( worn.ids[ 0 ] ) );
+			worn.ids.insert( worn.ids.begin(), 0 );
+			s_slots.push_back( worn );
+		}
 	}
 	s_isOpen = s_isOpen && unitCustomizeHasSkins();
 	if (s_isOpen)
@@ -269,25 +274,27 @@ static UnicodeString earnedWords( Int id )
 		: TheGameText->fetch( earned.isEmpty() ? "GUI:OnlineSkinsOpenSite" : earned.str() );
 }
 
-/// a look is its model alive in the card, an engine's or an ability's flame a picture taken of it on the stage
-/// (Tools/engine_effect_art.py, building_effect_art.py), with the ability's own button in its corner
+/// a look is its model alive in the card, and so is the plain card of an effect nobody took a picture of without a skin; an engine's
+/// flame and any other effect are a picture taken of it (Tools/engine_effect_art.py, building_effect_art.py, skin_effect_art.py),
+/// with an ability's own button in the corner
 static void drawSkin( const OnlineBoard &board, const WornSlot &slot, Int id, Real left, Real top, Real right, Real bottom, Bool isLit )
 {
 	static const Color GROUND = GameMakeColor( 0x09, 0x0b, 0x13, 0xff ), HOUSE = GameMakeColor( 0x2a, 0x6e, 0xd8, 0xff );
 	static const Real TURN = 0.06f;			// the front quarter toward the eye, so the side and the roof show
 	static const Real UNLIT = 0.45f;
 	const char *const HAULING = "CARRYING";		// the Worker's crate, which his stance hides
-	if (slot.slot == TANK_SKIN_LOOK)
+	AsciiString plain;
+	plain.format( "ReforgedEffect%s", slot.unit.str() );
+	const Image *effect = slot.slot == TANK_SKIN_LOOK ? NULL : id ? skinEffectPicture( id ) : TheMappedImageCollection->findImageByName( plain );
+	if (effect)
+		board.picture( effect, left, top, right, bottom, isLit ? 1.0f : UNLIT );
+	else
 	{
 		const IRegion2D at = board.at( left, top, right, bottom );
 		homeFill( at, GROUND );
-		TheDisplay->drawModelPreview( s_template, id, HOUSE, at.lo.x, at.lo.y, at.hi.x - at.lo.x, at.hi.y - at.lo.y, TURN, !isLit,
-			s_unit == "Worker" ? HAULING : NULL );
-		return;
+		TheDisplay->drawModelPreview( s_template, slot.slot == TANK_SKIN_LOOK ? id : 0, HOUSE, at.lo.x, at.lo.y, at.hi.x - at.lo.x, at.hi.y - at.lo.y,
+			TURN, !isLit, slot.unit == "Worker" ? HAULING : NULL );
 	}
-	AsciiString plain;
-	plain.format( "ReforgedEffect%s", slot.unit.str() );
-	board.picture( id ? skinEffectPicture( id ) : TheMappedImageCollection->findImageByName( plain ), left, top, right, bottom, isLit ? 1.0f : UNLIT );
 	if (slot.ability == NULL)
 		return;
 	static const Real ICON_SHARE = 0.36f, ICON_TALL = 0.8f;			// of the picture's width, and an EA button's 60 by 48
@@ -434,7 +441,10 @@ static void drawCard( const OnlineBoard &board, const WornSlot &slot, Int id, Re
 		homeLock( lock.x, lock.y );
 	}
 	const Real room = wide - 2 * PAD;
-	board.words( left + PAD, top + NAME, skinName( id ), TEXT_CARD, isMine ? UIStyle::INK : UIStyle::MUTED, TRUE, HOME_LEFT, room );
+	const UnicodeString name = skinName( id );
+	// a long name is written smaller before it is shortened
+	const Int nameSize = homeUnits( homeWidth( name, homeFont( TEXT_CARD, TRUE ) ) ) > room ? TEXT_STATE : TEXT_CARD;
+	board.words( left + PAD, top + NAME, name, nameSize, isMine ? UIStyle::INK : UIStyle::MUTED, TRUE, HOME_LEFT, room );
 	const UnicodeString state = isWorn ? TheGameText->fetch( "GUI:UnitEquipped" ) : isMine ? UIStyle::capitals( TheGameText->fetch( "GUI:OnlineSkinsOwned" ) )
 		: earnedWords( id );
 	board.words( left + PAD, top + STATE, state, TEXT_STATE, isWorn ? UIStyle::ACTIVE : UIStyle::MUTED, FALSE, HOME_LEFT, room );

@@ -87,6 +87,8 @@ namespace
 		Bool dressesEffects() const { return dressesBeams() || fall != TANK_SKIN_FALLS_PLAINLY || screen != SKIN_SCREEN_PLAIN || !( effectLists.empty() && burns.empty() && lamps.empty() && covers.empty() && marks.empty() && wrecks.empty() && shadow.picture.isEmpty() ); }
 		Bool dressesBeams() const { return beam.strands > 0 || beam.width != 1.0f || beam.light != 1.0f || beam.flicker != 0.0f || beam.end.isNotEmpty()
 			|| !beam.beats.empty() || beam.core.strength > 0.0f || beam.round.strength > 0.0f; }
+		/// one that goes by the names on its Weapon line
+		Bool dressesWhatItNames() const { return slot == TANK_SKIN_ABILITY || slot == TANK_SKIN_EFFECT; }
 		/// an effect all of the player's units and buildings have, for it names none of them
 		Bool dressesAll() const { return slot == TANK_SKIN_EFFECT && models.empty() && weapons.empty(); }
 		Bool burnsOrGlows() const { return !( burns.empty() && lamps.empty() ); }
@@ -579,14 +581,15 @@ void INI::parseSkinDefinition( INI *ini )
 			|| !( skin.changesSomething() || ( isEffect && skin.hasTint() ) ) )
 		throw INI_INVALID_DATA;
 	const Bool isAbility = skin.slot == TANK_SKIN_ABILITY, isTinted = isAbility || dressesBuildings( skin );
-	if( isAbility == skin.buttons.empty() || ( isTinted != skin.hasTint() && !isEffect ) )
+	const Bool mayGoUntinted = isEffect || ( isAbility && skin.dressesEffects() );
+	if( isAbility == skin.buttons.empty() || ( isTinted != skin.hasTint() && !mayGoUntinted ) )
 	{
-		DEBUG_LOG(( "Skin %d: an Ability skin has a Button and a Tint, a Steam or a Fire a Tint, an Effect may, one of another slot neither\n", id ));
+		DEBUG_LOG(( "Skin %d: an Ability skin has a Button, and a Tint or an FX or a Beam, a Steam or a Fire a Tint, an Effect may, one of another slot neither\n", id ));
 		throw INI_INVALID_DATA;
 	}
-	if( skin.dressesEffects() && ( !isEffect || ( skin.burnsOrGlows() && skin.models.empty() && !skin.weapons.empty() ) ) )
+	if( skin.dressesEffects() && ( !skin.dressesWhatItNames() || ( skin.burnsOrGlows() && skin.models.empty() && !skin.weapons.empty() ) ) )
 	{
-		DEBUG_LOG(( "Skin %d: only an Effect skin has an FX, a Burn, a Lamp, a Cover, a Mark, a Shadow, a Screen, a Fall or a Beam, and a Burn or a Lamp of a skin with a Weapon needs the Models it is on\n", id ));
+		DEBUG_LOG(( "Skin %d: only an Effect or an Ability skin has an FX, a Burn, a Lamp, a Cover, a Mark, a Shadow, a Screen, a Fall or a Beam, and a Burn or a Lamp of a skin with a Weapon needs the Models it is on\n", id ));
 		throw INI_INVALID_DATA;
 	}
 	const Bool goesByObject = !( skin.covers.empty() && skin.wrecks.empty() ) || skin.fall != TANK_SKIN_FALLS_PLAINLY;
@@ -777,7 +780,7 @@ void TankSkin_effectsOf( SkinLoadout loadout, const AsciiString &name, std::vect
 	for( size_t i = 0, count = skinsFor( loadout ); i < count; ++i )
 	{
 		const SkinDef &skin = theSkins[i];
-		if( skin.slot != TANK_SKIN_EFFECT || !loadout[ skin.id ] )
+		if( !skin.dressesWhatItNames() || !loadout[ skin.id ] )
 			continue;
 		if( isListed( skin.weapons, name.str() ) )
 			ids.insert( ids.begin(), skin.id );
@@ -939,7 +942,7 @@ Int TankSkin_forButton( SkinLoadout loadout, const AsciiString &button )
 Int TankSkin_forWeapon( SkinLoadout loadout, const AsciiString &weapon )
 {
 	return skinWorn( loadout, [&]( const SkinDef &skin ) {
-		return ( skin.slot == TANK_SKIN_ABILITY || skin.slot == TANK_SKIN_EFFECT ) && isListed( skin.weapons, weapon.str() );
+		return skin.dressesWhatItNames() && isListed( skin.weapons, weapon.str() );
 	} );
 }
 
@@ -952,7 +955,7 @@ Int TankSkin_forParticles( SkinLoadout loadout, const AsciiString &particles )
 Int TankSkin_forParticlesOf( SkinLoadout loadout, const AsciiString &object, const AsciiString &particles )
 {
 	return skinWorn( loadout, [&]( const SkinDef &skin ) {
-		return skin.slot == TANK_SKIN_EFFECT && isListed( skin.weapons, object.str() )
+		return skin.dressesWhatItNames() && isListed( skin.weapons, object.str() )
 			&& TankSkin_replacementParticles( skin.id, particles ) != NULL;
 	} );
 }
@@ -999,6 +1002,12 @@ AsciiString TankSkin_abilityParticles( Int id )
 	return skin && !skin->particles.empty() ? skin->particles[0].from : AsciiString::TheEmptyString;
 }
 
+Bool TankSkin_hasTint( Int id )
+{
+	const SkinDef *skin = findSkin( id );
+	return skin && skin->hasTint();
+}
+
 RGBColor TankSkin_tinted( Int id, const RGBColor &color )
 {
 	const Real OWN_HUE = 0.15f;
@@ -1036,6 +1045,20 @@ void TankSkin_ofUnit( const AsciiString &unit, TankSkinSlot slot, std::vector<In
 		if( theSkins[i].slot == slot && theSkins[i].unit.compareNoCase( unit ) == 0 )
 			ids.push_back( theSkins[i].id );
 	std::sort( ids.begin(), ids.end() );
+}
+
+void TankSkin_unitsOnPageOf( const AsciiString &object, const std::vector<AsciiString> &models, std::vector<AsciiString> &units )
+{
+	units.clear();
+	for( size_t i = 0; i < theSkins.size(); ++i )
+	{
+		const SkinDef &skin = theSkins[i];
+		Bool isOnPage = isListed( skin.weapons, object.str() );
+		for( size_t j = 0; !isOnPage && j < models.size(); ++j )
+			isOnPage = isListed( skin.models, models[j].str() );
+		if( isOnPage && !isListed( units, skin.unit.str() ) )
+			units.push_back( skin.unit );
+	}
 }
 
 Int TankSkin_worn( SkinLoadout loadout, const AsciiString &unit, TankSkinSlot slot )

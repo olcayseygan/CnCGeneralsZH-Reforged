@@ -26697,6 +26697,190 @@ SKIN:EffectSunLance
 "Lance solaire"
 END
 
+SKIN:LakePatrol
+"Ronde du lac"
+END
+
+SKIN:NightPatrol
+"Ronde de nuit"
+END
+
+SKIN:WhiteMuzzle
+"Bouche blanche"
+END
+
+SKIN:Comet
+"Comète"
+END
+
+SKIN:Rainforest
+"Forêt tropicale"
+END
+
+SKIN:SilverBullet
+"Balle d'argent"
+END
+
+SKIN:ConcreteRoad
+"Route en béton"
+END
+
+SKIN:IronLeaf
+"Feuille de fer"
+END
+
+SKIN:Foundry
+"Fonderie"
+END
+
+SKIN:ShootingEmber
+"Braise filante"
+END
+
+SKIN:SkyStorm
+"Orage céleste"
+END
+
+SKIN:Swallow
+"Hirondelle"
+END
+
+SKIN:NightBeetle
+"Scarabée noir"
+END
+
+SKIN:SandSwimmer
+"Nageur de sable"
+END
+
+SKIN:RedRust
+"Rouille rouge"
+END
+
+SKIN:Scorched
+"Calciné"
+END
+
+SKIN:RacingStripe
+"Bande de course"
+END
+
+SKIN:LineOfFire
+"Ligne de feu"
+END
+
+SKIN:Meltdown
+"Fusion du cœur"
+END
+
+SKIN:RainOfArrows
+"Pluie de traits"
+END
+
+SKIN:SecondSunrise
+"Seconde aube"
+END
+
+SKIN:LittleSuns
+"Petits soleils"
+END
+
+SKIN:LightLeak
+"Fuite lumineuse"
+END
+
+SKIN:RingedPlanet
+"Planète annelée"
+END
+
+SKIN:MeteorShower
+"Météorites"
+END
+
+SKIN:Burnout
+"Dérapage"
+END
+
+SKIN:Backblast
+"Flamme arrière"
+END
+
+SKIN:PatchedArmor
+"Tôle rapiécée"
+END
+
+SKIN:SunBleached
+"Ogive fanée"
+END
+
+SKIN:PressureFlame
+"Jet de flamme"
+END
+
+SKIN:RedTracers
+"Traçantes"
+END
+
+SKIN:ArcWelder
+"Soudure à l'arc"
+END
+
+SKIN:SandGeysers
+"Jets de sable"
+END
+
+SKIN:WhiteArmor
+"Blindage blanc"
+END
+
+SKIN:FlowingRainbow
+"Arc-en-ciel"
+END
+
+SKIN:RedSalvo
+"Salve rouge"
+END
+
+SKIN:PressureSpray
+"Jet puissant"
+END
+
+SKIN:BurningCraters
+"Cratères en feu"
+END
+
+SKIN:FuelMist
+"Brume d'essence"
+END
+
+SKIN:RunwayLights
+"Feux de piste"
+END
+
+SKIN:ArmorShards
+"Éclats d'acier"
+END
+
+SKIN:HeavyShell
+"Obus lourd"
+END
+
+SKIN:AmmoFire
+"Soute en feu"
+END
+
+SKIN:ScorchedEarth
+"Terre brûlée"
+END
+
+SKIN:BlackTail
+"Queue noire"
+END
+
+SKIN:TunnelLamps
+"Lampes de mine"
+END
+
 GUI:MvpUnits
 "Unités détruites"
 END

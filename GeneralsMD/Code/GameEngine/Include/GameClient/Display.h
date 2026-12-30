@@ -329,8 +329,8 @@ public:
 		* Opening the unit that is open is free; another takes its place and the land, the weather and the hour go
 		* on.  FALSE, with nothing drawn, when the unit has no art.  Wall clock only, no GameLogic. */
 	virtual Bool openUnitStage( const AsciiString &templateName, SkinLoadout skins = 0, TankSkinSlot shown = TANK_SKIN_LOOK ) { return FALSE; }
-	/// the unit SkinsReforged.ini has for the model a template is drawn with, empty when no skin dresses that
-	virtual AsciiString getSkinUnit( const AsciiString &templateName ) { return AsciiString::TheEmptyString; }
+	/// the units of SkinsReforged.ini whose skins belong on that template's page (TankSkin_unitsOnPageOf), none for most
+	virtual void getSkinUnits( const AsciiString &templateName, std::vector<AsciiString> &units ) { units.clear(); }
 	virtual void closeUnitStage( void ) {}
 
 	virtual void setCinematicText( AsciiString string ) { m_cinematicText = string; }

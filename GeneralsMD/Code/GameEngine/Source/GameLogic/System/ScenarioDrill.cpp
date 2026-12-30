@@ -4075,7 +4075,7 @@ static void observeCollectPowers( std::vector<ObservePower> &powers, Object *obj
 	{
 		SpecialPowerModuleInterface *power = (*module)->getSpecialPower();
 		const SpecialPowerTemplate *tmpl = power ? power->getSpecialPowerTemplate() : NULL;
-		if (tmpl == NULL || ProRulesRefuseSpecialPower( owner, tmpl->getSpecialPowerType() ))
+		if (tmpl == NULL || ProRulesRefuseSpecialPower( owner, tmpl ))
 			continue;
 		const ScienceType science = own ? power->getRequiredScience() : tmpl->getRequiredScience();
 		if (science != SCIENCE_INVALID && !owner->hasScience( science ))
@@ -4131,7 +4131,7 @@ static void observeAppendPublicTimers( std::string &out )
 		{
 			SpecialPowerModuleInterface *power = (*module)->getSpecialPower();
 			const SpecialPowerTemplate *tmpl = power ? power->getSpecialPowerTemplate() : NULL;
-			if (tmpl == NULL || !tmpl->hasPublicTimer() || ProRulesRefuseSpecialPower( owner, tmpl->getSpecialPowerType() ))
+			if (tmpl == NULL || !tmpl->hasPublicTimer() || ProRulesRefuseSpecialPower( owner, tmpl ))
 				continue;
 			if (tmpl->getRequiredScience() != SCIENCE_INVALID && !owner->hasScience( tmpl->getRequiredScience() ))
 				continue;

@@ -72,7 +72,7 @@
 	* player - ends in one of the four do calls. */
 static Bool proRulesRefuse( const Object *object, const SpecialPowerTemplate *specialPowerTemplate )
 {
-	return ProRulesRefuseSpecialPower( object->getControllingPlayer(), specialPowerTemplate->getSpecialPowerType() );
+	return ProRulesRefuseSpecialPower( object->getControllingPlayer(), specialPowerTemplate );
 }
 
 //-------------------------------------------------------------------------------------------------
@@ -165,7 +165,7 @@ SpecialPowerModule::SpecialPowerModule( Thing *thing, const ModuleData *moduleDa
 //-------------------------------------------------------------------------------------------------
 SpecialPowerModuleInterface* SpecialPowerModule::getSpecialPower()
 {
-	return SuperweaponMissileSilencedInMatch( getSpecialPowerTemplate()->getSpecialPowerType() ) ? NULL : this;
+	return SuperweaponMissileSilencedInMatch( getSpecialPowerTemplate() ) ? NULL : this;
 }
 
 //-------------------------------------------------------------------------------------------------
@@ -595,8 +595,7 @@ void SpecialPowerModule::aboutToDoSpecialPower( const Coord3D *location )
 	// every seat hears a launch, below, and a computer player gets the same word: who fired, never where
 	const SpecialPowerType launchType = getSpecialPowerModuleData()->m_specialPowerTemplate->getSpecialPowerType();
 	if( launchType == SPECIAL_PARTICLE_UPLINK_CANNON || launchType == SUPW_SPECIAL_PARTICLE_UPLINK_CANNON || launchType == LAZR_SPECIAL_PARTICLE_UPLINK_CANNON ||
-			launchType == SPECIAL_NEUTRON_MISSILE || launchType == NUKE_SPECIAL_NEUTRON_MISSILE || launchType == SUPW_SPECIAL_NEUTRON_MISSILE ||
-			launchType == SPECIAL_SCUD_STORM )
+			IsSiloMissile( getSpecialPowerModuleData()->m_specialPowerTemplate ) || launchType == SPECIAL_SCUD_STORM )
 	{
 		for( Int i = 0; i < ThePlayerList->getPlayerCount(); ++i )
 			ThePlayerList->getNthPlayer( i )->noteStrikeLaunched( getObject()->getControllingPlayer() );
@@ -651,7 +650,7 @@ void SpecialPowerModule::aboutToDoSpecialPower( const Coord3D *location )
         TheEva->setShouldPlay(EVA_SuperweaponLaunched_Enemy_ParticleCannon);
       }
     }
-    else if( type == SPECIAL_NEUTRON_MISSILE || type == NUKE_SPECIAL_NEUTRON_MISSILE || type == SUPW_SPECIAL_NEUTRON_MISSILE )
+    else if( IsSiloMissile( getSpecialPowerModuleData()->m_specialPowerTemplate ) )
     {
       if ( localPlayer == getObject()->getControllingPlayer() )
       {

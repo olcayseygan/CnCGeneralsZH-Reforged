@@ -1864,7 +1864,7 @@ CommandAvailability ControlBar::getCommandAvailability( const CommandButton *com
 												 ("The special power in the command '%s' is NULL\n", command->getName().str()) );
 
 			// a silo whose missile is silenced has no such power at all, and no fire button
-			if( SuperweaponMissileSilencedInMatch( command->getSpecialPowerTemplate()->getSpecialPowerType() ) )
+			if( SuperweaponMissileSilencedInMatch( command->getSpecialPowerTemplate() ) )
 				return COMMAND_HIDDEN;
 
 			// get special power module from the object to execute it
@@ -1884,7 +1884,7 @@ CommandAvailability ControlBar::getCommandAvailability( const CommandButton *com
 			}
 
 			// Pro Rules: the power is there and the button stays dead
-			if( ProRulesRefuseSpecialPower( obj->getControllingPlayer(), command->getSpecialPowerTemplate()->getSpecialPowerType() ) )
+			if( ProRulesRefuseSpecialPower( obj->getControllingPlayer(), command->getSpecialPowerTemplate() ) )
 				return COMMAND_RESTRICTED;
 
 			if( mod->isReady() == FALSE )

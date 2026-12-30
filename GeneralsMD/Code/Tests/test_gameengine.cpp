@@ -230,6 +230,8 @@ static int GetSystemMetrics( int which )
 #include "GameClient/Drawable.h"
 #include "Common/BuildAssistant.h"
 #include "GameLogic/Object.h"
+#include "GameLogic/Module/CrateCollide.h"
+#include "GameClient/Eva.h"
 #define DEFINE_WEAPONBONUSCONDITION_NAMES	// TheWeaponBonusNames, for weapon_bonus_names_*
 #include "GameLogic/Weapon.h"
 #include "GameLogic/Module/EMPUpdate.h"
@@ -916,6 +918,124 @@ TEST(modfactions_keep_a_mods_own_weapon_bonuses)
 	}
 	delete TheWritableGlobalData;
 	TheWritableGlobalData = savedData;
+}
+
+// Rise of the Reds' Field Promotion is a crate every soldier in its circle takes in one tick; the game's own
+// crates still pay the first alone.
+TEST(modfactions_a_mods_crate_pays_every_unit_that_touches_it)
+{
+	CHECK( bootOnce() );
+	const ModNamespace savedNames = TheModNamespace;
+	CrateCollideModuleData ownCrate;
+	CHECK( !ownCrate.m_allowMultiplePickup );
+	TheModNamespace.scanLine( 0, "Object ModCrate" );
+	TheModNamespace.finishScan( 0 );
+	TheModNamespace.setActive( 0 );
+	CrateCollideModuleData modCrate;
+	CHECK( modCrate.m_allowMultiplePickup );
+	TheModNamespace = savedNames;
+}
+
+// a mod's Eva.ini adds lines for its own sides and leaves the game's lines and timing as they were
+TEST(modfactions_a_mods_announcer_speaks_for_its_own_sides)
+{
+	CHECK( bootOnce() );
+	Eva *savedEva = TheEva;
+	TheEva = NEW Eva;
+	writeFile( TEST_INI,
+		"EvaEvent SUPERWEAPONLAUNCHED_ENEMY_PARTICLECANNON\r\n"
+		"  Priority = 5\r\n"
+		"  TimeBetweenChecksMS = 7000\r\n"
+		"  ExpirationTimeMS = 2000\r\n"
+		"  SideSounds\r\n"
+		"    Side = AmericaLaserGeneral\r\n"
+		"    Sounds = EvaUSA_ParticleCannon\r\n"
+		"  End\r\n"
+		"End\r\n" );
+	CHECK( loadIni( TEST_INI ) );
+	writeFile( TEST_INI,
+		"EvaEvent SUPERWEAPONLAUNCHED_ENEMY_PARTICLECANNON\r\n"
+		"  Priority = 99\r\n"
+		"  TimeBetweenChecksMS = 100\r\n"
+		"  ExpirationTimeMS = 300\r\n"
+		"  SideSounds\r\n"
+		"    Side = AmericaLaserGeneral\r\n"
+		"    Sounds = EvaRussia_CommandoInsertion\r\n"
+		"  End\r\n"
+		"End\r\n" );
+	const ModNamespace savedNames = TheModNamespace;
+	TheModNamespace.scanLine( 0, "DialogEvent EvaRussia_CommandoInsertion" );
+	TheModNamespace.finishScan( 0 );
+	TheModNamespace.setActive( 0 );
+	CHECK( loadIni( TEST_INI ) );
+	TheModNamespace = savedNames;
+	remove( TEST_INI );
+
+	const EvaCheckInfo *warning = TheEva->getEvaCheckInfo( "SUPERWEAPONLAUNCHED_ENEMY_PARTICLECANNON" );
+	CHECK( warning != NULL );
+	if( warning )
+	{
+		CHECK_EQ( (Int)warning->m_priority, 5 );
+		CHECK_EQ( warning->m_framesBetweenChecks.raw(), 7000u );
+		CHECK_EQ( warning->m_framesToExpire.raw(), 2000u );
+		CHECK_EQ( (Int)warning->m_evaSideSounds.size(), 2 );
+		CHECK_EQ( warning->findSideSounds( "AmericaLaserGeneral", 0 ), 1 );
+		CHECK_EQ( warning->findSideSounds( "AmericaLaserGeneral", -1 ), 0 );
+		CHECK_EQ( warning->findSideSounds( "AmericaLaserGeneral", 1 ), 0 );
+		CHECK_EQ( warning->findSideSounds( "UnknownSide", 0 ), -1 );
+		if( warning->m_evaSideSounds.size() == 2 )
+		{
+			const std::vector<AsciiString> &stock = warning->m_evaSideSounds[ 0 ].m_soundNames;
+			const std::vector<AsciiString> &mod = warning->m_evaSideSounds[ 1 ].m_soundNames;
+			CHECK( stock.size() == 1 && stock[ 0 ] == "EvaUSA_ParticleCannon" );
+			CHECK( mod.size() == 1 && mod[ 0 ] == "M1~EvaRussia_CommandoInsertion" );
+		}
+	}
+	delete TheEva;
+	TheEva = savedEva;
+}
+
+TEST(component_towers_take_one_upgrade_per_idle_building)
+{
+	const UnsignedInt queues[] = { 0, 1, 0, 3, 0 };
+	Int eligible = 0;
+	for( UnsignedInt queued : queues )
+		if( queued < ControlBar_buildCap( TRUE, 9 ) )
+			++eligible;
+	CHECK_EQ( eligible, 3 );
+	CHECK_EQ( ControlBar_buildCount( TRUE, eligible, 1 ), 3 );
+	CHECK_EQ( ControlBar_buildCount( TRUE, eligible, 10 ), 3 );
+	CHECK_EQ( ControlBar_buildCount( TRUE, 0, 1 ), 0 );
+	CHECK_EQ( ControlBar_buildCap( TRUE, 0 ), 0u );
+	CHECK_EQ( ControlBar_buildCap( FALSE, 9 ), 9u );
+	CHECK_EQ( ControlBar_buildCount( FALSE, eligible, 10 ), 10 );
+}
+
+// what stands still, touches nothing and cannot be hit is a power's marker and sees through hills; a building is not
+TEST(a_reveal_powers_marker_is_told_from_a_building)
+{
+	CHECK( bootOnce() );
+	if( TheThingFactory == NULL )
+		TheThingFactory = NEW ThingFactory;
+	writeFile( TEST_INI,
+		"Object RevealMarkerProbe\r\n"
+		"  KindOf = NO_COLLIDE IMMOBILE UNATTACKABLE\r\n"
+		"End\r\n"
+		"Object RevealInertProbe\r\n"
+		"  KindOf = INERT\r\n"
+		"End\r\n"
+		"Object RevealBuildingProbe\r\n"
+		"  KindOf = NO_COLLIDE IMMOBILE UNATTACKABLE STRUCTURE\r\n"
+		"End\r\n"
+		"Object RevealSoldierProbe\r\n"
+		"  KindOf = NO_COLLIDE UNATTACKABLE INFANTRY\r\n"
+		"End\r\n" );
+	CHECK( loadIni( TEST_INI ) );
+	remove( TEST_INI );
+	CHECK( Object_isRevealMarker( TheThingFactory->findTemplate( "RevealMarkerProbe" ) ) );
+	CHECK( Object_isRevealMarker( TheThingFactory->findTemplate( "RevealInertProbe" ) ) );
+	CHECK( !Object_isRevealMarker( TheThingFactory->findTemplate( "RevealBuildingProbe" ) ) );
+	CHECK( !Object_isRevealMarker( TheThingFactory->findTemplate( "RevealSoldierProbe" ) ) );
 }
 
 /* Data\INI\BalanceReforged.ini is loaded INI_LOAD_MULTIFILE after Weapon.ini: a Weapon block in it
@@ -30478,6 +30598,14 @@ TEST(the_superweapon_rule_is_a_mode_with_one_exception)
 	CHECK( !SuperweaponMissileSilenced( SPECIAL_PARTICLE_UPLINK_CANNON, TRUE, SUPERWEAPONS_NONE ) );
 	CHECK( !SuperweaponMissileSilenced( SPECIAL_SCUD_STORM, TRUE, SUPERWEAPONS_NONE ) );
 	CHECK( !SuperweaponMissileSilenced( SPECIAL_CLUSTER_MINES, FALSE, SUPERWEAPONS_NONE ) );
+
+	// a mod's general's power of the missile's type is not the silo's missile (Rise of the Reds' Bulldog turret)
+	const ScienceType anyScience = (ScienceType)1;
+	CHECK( IsGeneralsPowerOfMissileType( NUKE_SPECIAL_NEUTRON_MISSILE, anyScience, FALSE ) );
+	CHECK( !IsGeneralsPowerOfMissileType( NUKE_SPECIAL_NEUTRON_MISSILE, SCIENCE_INVALID, FALSE ) );
+	CHECK( !IsGeneralsPowerOfMissileType( NUKE_SPECIAL_NEUTRON_MISSILE, SCIENCE_INVALID, TRUE ) );
+	CHECK( !IsGeneralsPowerOfMissileType( NUKE_SPECIAL_NEUTRON_MISSILE, anyScience, TRUE ) );
+	CHECK( !IsGeneralsPowerOfMissileType( SPECIAL_CLUSTER_MINES, anyScience, FALSE ) );
 
 	// a player with no template at all - the civilian seat - is nobody's exception
 	CHECK_EQ( SuperweaponBuildCap( SUPERWEAPONS_NONE, AsciiString::TheEmptyString ), (Int)SUPERWEAPON_CAP_BANNED );

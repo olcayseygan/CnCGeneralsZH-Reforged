@@ -416,6 +416,8 @@ You can talk to a computer ally in a skirmish. The loading screen told you to ty
 
 Rise of the Reds' Russia and Europe have their general's powers. Both name a tray of the mod's own, which we do not read, so the powers you had bought had no button anywhere on the screen. They stand in the usual tray now, and so do those of any other side a mod adds.
 
+In Rise of the Reds, Russia and Europe have their own announcers again. Commando Insertion no longer triggers a Particle Cannon warning. Field Promotion reaches every eligible soldier in its circle, and Europe's Satellite Uplink reveals the whole map, even behind hills. You can deploy the Bulldog turret with superweapons off and upgrade all selected idle component towers in one click. Older mod replays may play out differently.
+
 `speed` in the console works during a match again. In a skirmish or a mission `speed 300` runs the game at three times the original's pace and `speed reset` gives it back, so you can hurry through the quiet minutes. A rated match against the computer keeps its speed.
 
 A jet that came home nose to tail with its runway could fly straight on, off the map, and never turn round.

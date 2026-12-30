@@ -174,6 +174,7 @@ else()
   # SDL3 and miniaudio are the platform layer everywhere but Windows (decision 3).
   list(APPEND VENDORED
     ${CMAKE_CURRENT_SOURCE_DIR}/Libraries/Source/SDL3/CMakeLists.txt
+    ${CMAKE_CURRENT_SOURCE_DIR}/Libraries/Source/SDL_shadercross/src/SDL_shadercross.c
     ${CMAKE_CURRENT_SOURCE_DIR}/Libraries/Source/miniaudio/miniaudio.c)
   set(VENDOR_HINT "Run Tools/vendor.sh (build-macos.sh and build-linux.sh do it for you).")
 endif()
@@ -201,6 +202,17 @@ file(STRINGS ${CMAKE_CURRENT_SOURCE_DIR}/Libraries/Source/Compression/LZHCompres
      REGEX "Zero Hour Reforged: altered")
 if(NOT _zh_lzhl_patched)
   message(FATAL_ERROR "LZH-Light lacks lzhl-clear-history.patch. ${VENDOR_HINT}")
+endif()
+
+# SDL_shadercross's one patch (Libraries/Source/shadercross-msl-storage-slots.patch).  Without it a
+# texture only read with Load shares another's slot in MSL.  vendor.sh applies it; Windows has no
+# SDL_shadercross.
+if(NOT ZH_PLATFORM_WINDOWS)
+  file(STRINGS ${CMAKE_CURRENT_SOURCE_DIR}/Libraries/Source/SDL_shadercross/src/SDL_shadercross.c _zh_shadercross_patched
+       REGEX "Zero Hour Reforged: altered")
+  if(NOT _zh_shadercross_patched)
+    message(FATAL_ERROR "SDL_shadercross lacks shadercross-msl-storage-slots.patch. ${VENDOR_HINT}")
+  endif()
 endif()
 
 # SdlUploadExtent.h reads a texture's create info from the start of SDL's handle.

@@ -104,9 +104,47 @@ std::vector<int> msl_indices(const std::string & msl, const char * kind)
 	return indices;
 }
 
-// Every texture has the sampler of its own index, and every index is one SDL binds.
-bool slots_kept(const std::string & msl, unsigned samplers, std::string & why)
+// Whether the program samples the texture at this index, rather than only reading it.
+bool msl_samples(const std::string & msl, int index)
 {
+	const size_t at = msl.find(" [[texture(" + std::to_string(index) + ")]]");
+	if (at == std::string::npos) return true;
+	const size_t start = msl.find_last_of(' ', at - 1) + 1;
+	const std::string name = msl.substr(start, at - start);
+	for (const char * call : { ".sample", ".gather" }) {
+		for (size_t use = msl.find(name + call); use != std::string::npos; use = msl.find(name + call, use + 1)) {
+			if (use == 0 || (!isalnum((unsigned char)msl[use - 1]) && msl[use - 1] != '_')) return true;
+		}
+	}
+	return false;
+}
+
+// The renderer declares every texture as a sampler slot, so each texture's index in MSL is its HLSL register(tN).
+bool registers_kept(const std::string & msl, const std::string & hlsl, std::string & why)
+{
+	for (size_t at = msl.find(" [[texture("); at != std::string::npos; at = msl.find(" [[texture(", at + 1)) {
+		const size_t start = msl.find_last_of(' ', at - 1) + 1;
+		const std::string name = msl.substr(start, at - start);
+		const int index = atoi(msl.c_str() + at + 11);
+		const std::string declaration = " " + name + " : register(t";
+		const size_t bind = hlsl.find(declaration);
+		if (bind == std::string::npos) {
+			why = name + " has no register in the HLSL";
+			return false;
+		}
+		const int slot = atoi(hlsl.c_str() + bind + declaration.size());
+		if (index != slot) {
+			why = name + " is texture " + std::to_string(index) + ", register t" + std::to_string(slot);
+			return false;
+		}
+	}
+	return true;
+}
+
+// Every texture is at its register, every sampled one has the sampler of its own index, no two share one, and every index is one SDL binds.
+bool slots_kept(const std::string & msl, const std::string & hlsl, unsigned samplers, std::string & why)
+{
+	if (!registers_kept(msl, hlsl, why)) return false;
 	const std::vector<int> textures = msl_indices(msl, "texture");
 	const std::vector<int> sampler_indices = msl_indices(msl, "sampler");
 	for (size_t i = 0; i < textures.size(); ++i) {
@@ -116,7 +154,7 @@ bool slots_kept(const std::string & msl, unsigned samplers, std::string & why)
 		}
 		bool paired = false;
 		for (size_t k = 0; k < sampler_indices.size(); ++k) paired = paired || sampler_indices[k] == textures[i];
-		if (!paired) {
+		if (!paired && msl_samples(msl, textures[i])) {
 			why = "texture " + std::to_string(textures[i]) + " has no sampler of its own index";
 			return false;
 		}
@@ -365,7 +403,9 @@ TEST(fft_water_vertex_and_pixel_compile_with_separate_texture_bindings)
 		const char *validator=getenv("ZH_SPIRV_VAL");
 		if(validator && *validator) CHECK(validate(validator,spirv,log));
 		CHECK(SDL3_Translate_SPIRV_To_MSL(spirv,isVertex,msl,log));
-		CHECK(slots_kept(msl,samplers,why));
+		const bool kept=slots_kept(msl,isVertex?vertex:pixel,samplers,why);
+		if(!kept) printf("FFT water stage%d: %s\n",stage,why.c_str());
+		CHECK(kept);
 	}
 }
 
@@ -754,7 +794,7 @@ TEST(every_generated_program_reaches_sdl3_gpu)
 		unsigned samplers = 0, uniform_buffers = 0;
 		SDL3_Shader_Slots(spirv, c.VertexStage, samplers, uniform_buffers);
 		std::string why;
-		if (slots_kept(msl, samplers, why)) {
+		if (slots_kept(msl, hlsl, samplers, why)) {
 			++t.slots_kept;
 		}
 		else {
@@ -1409,6 +1449,10 @@ TEST(shared_cloud_programs_compile_validate_and_translate)
 		CHECK(SDL3_Translate_SPIRV_To_MSL(spirv, program.second, msl, log));
 		unsigned samplers = 0, uniforms = 0;
 		SDL3_Shader_Slots(spirv, program.second, samplers, uniforms);
+		std::string why;
+		const bool kept = slots_kept(msl, program.first, samplers, why);
+		if (!kept) printf("shared cloud shader %d: %s\n", int(&program - programs.data()), why.c_str());
+		CHECK(kept);
 		CHECK_EQ(uniforms, program.first == HazardCloud::vertexShader() ? 0u : 1u);
 	}
 }
@@ -1470,8 +1514,9 @@ TEST(water_performance_tiers_compile_both_materials_and_preserve_shared_defaults
                 CHECK(SDL3_Translate_SPIRV_To_MSL(spirv, false, msl, error));
                 // Load-only textures need no sampler in Metal's entry point. Every
                 // surviving binding still uses the slot recorded by the SDL draw.
-                for (int slot : msl_indices(msl, "texture")) CHECK(slot >= 0 && unsigned(slot) < samplers);
-                for (int slot : msl_indices(msl, "sampler")) CHECK(slot >= 0 && unsigned(slot) < samplers);
+                const bool kept = slots_kept(msl, source, samplers, why);
+                if (!kept) printf("water tier %u/%u/%u program%d: %s\n",resolution,refraction,reflections,program,why.c_str());
+                CHECK(kept);
             }
             if(compiled && !reflections && refraction==WaterPerformanceSettings::Off) {
                 spvc_context context=NULL;CHECK(spvc_context_create(&context)==SPVC_SUCCESS);
@@ -1552,3 +1597,36 @@ TEST(direct3d11_modern_water_source_matches_the_upstream_baseline)
 	}
 }
 #endif // __linux__
+
+namespace {
+
+bool has(const std::string & text, const char * what)
+{
+	return text.find(what) != std::string::npos;
+}
+
+} // namespace
+
+TEST(sdl_compute_load_only_texture_keeps_its_slot_on_metal)
+{
+	const std::string hlsl =
+		"Texture2D Table : register(t1, space0);\n"
+		"Texture2D Image : register(t0, space0);\n"
+		"SamplerState Image_Sampler : register(s0, space0);\n"
+		"[[vk::image_format(\"rgba8\")]] RWTexture2D<float4> Result : register(u0, space1);\n"
+		"[numthreads(1, 1, 1)]\n"
+		"void main(uint3 id : SV_DispatchThreadID)\n"
+		"{\n"
+		"    Result[id.xy] = Table.Load(int3(id.xy, 0)) + Image.SampleLevel(Image_Sampler, float2(0, 0), 0);\n"
+		"}\n";
+	std::vector<unsigned char> spirv;
+	std::string log, msl;
+	const bool compiled = SDL3_Compile_HLSL_To_SPIRV(hlsl, SDL3_ShaderStage::Compute, spirv, log);
+	if (!compiled) printf("  compute HLSL -> SPIR-V failed:\n%s\n", log.c_str());
+	CHECK(compiled);
+	if (!compiled) return;
+	CHECK(SDL3_Translate_SPIRV_To_MSL(spirv, SDL3_ShaderStage::Compute, msl, log));
+	CHECK(has(msl, " Image [[texture(0)]]"));
+	CHECK(has(msl, " Table [[texture(1)]]"));
+}
+

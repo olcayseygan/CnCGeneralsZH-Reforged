@@ -1,0 +1,85 @@
+SDL_shadercross 1ff05bec, for Zero Hour Reforged.
+
+The MSL remap skipped the first num_separate_samplers separate images, taking them to be the sampled
+ones. A texture that is only read with Load and comes before those in the module got no resource binding,
+so SPIRV-Cross numbered it from 0, on top of the first texture. It now binds every separate image whose
+slot no sampler or storage image has taken. SDL_shadercross main had the same loops on 2026-12-29.
+
+diff --git a/src/SDL_shadercross.c b/src/SDL_shadercross.c
+index a4b2e70..848aa8d 100644
+--- a/src/SDL_shadercross.c
++++ b/src/SDL_shadercross.c
+@@ -876,6 +876,17 @@ static void SDL_ShaderCross_INTERNAL_DestroyTranspileContext(
+     SDL_free(context);
+ }
+ 
++// Zero Hour Reforged: altered - which slots already have a texture binding
++static bool SDL_ShaderCross_INTERNAL_HasBinding(const spvc_msl_resource_binding_2 *bindings, Uint32 count, unsigned int set, unsigned int binding)
++{
++    for (Uint32 i = 0; i < count; i += 1) {
++        if (bindings[i].desc_set == set && bindings[i].binding == binding) {
++            return true;
++        }
++    }
++    return false;
++}
++
+ static SPIRVTranspileContext *SDL_ShaderCross_INTERNAL_TranspileFromSPIRV(
+     spvc_backend backend,
+     unsigned shadermodel, // only used for HLSL
+@@ -1092,8 +1103,8 @@ static SPIRVTranspileContext *SDL_ShaderCross_INTERNAL_TranspileFromSPIRV(
+             return NULL;
+         }
+ 
+-        // We only want to iterate the images that don't have an associated sampler
+-        for (size_t i = num_separate_samplers; i < num_separate_images; i += 1) {
++        // Zero Hour Reforged: altered - a sampled image shares its sampler's slot, so any slot not taken yet is a storage image
++        for (size_t i = 0; i < num_separate_images; i += 1) {
+             if (!spvc_compiler_has_decoration(compiler, reflected_resources[i].id, SpvDecorationDescriptorSet) || !spvc_compiler_has_decoration(compiler, reflected_resources[i].id, SpvDecorationBinding)) {
+                 SDL_SetError("%s", "Shader resources must have descriptor set and binding index!");
+                 spvc_context_destroy(context);
+@@ -1108,6 +1119,7 @@ static SPIRVTranspileContext *SDL_ShaderCross_INTERNAL_TranspileFromSPIRV(
+             }
+ 
+             unsigned int binding_index = spvc_compiler_get_decoration(compiler, reflected_resources[i].id, SpvDecorationBinding);
++            if (SDL_ShaderCross_INTERNAL_HasBinding(textureBindings, numTextureBindings, descriptor_set_index, binding_index)) { continue; }
+ 
+             textureBindings[numTextureBindings].stage = executionModel;
+             textureBindings[numTextureBindings].desc_set = descriptor_set_index;
+@@ -1369,8 +1381,8 @@ static SPIRVTranspileContext *SDL_ShaderCross_INTERNAL_TranspileFromSPIRV(
+             return NULL;
+         }
+ 
+-        // We only want to iterate the images that don't have an associated sampler
+-        for (size_t i = num_separate_samplers; i < num_separate_images; i += 1) {
++        // Zero Hour Reforged: altered - a sampled image shares its sampler's slot, so any slot not taken yet is a storage image
++        for (size_t i = 0; i < num_separate_images; i += 1) {
+             if (!spvc_compiler_has_decoration(compiler, reflected_resources[i].id, SpvDecorationDescriptorSet) || !spvc_compiler_has_decoration(compiler, reflected_resources[i].id, SpvDecorationBinding)) {
+                 SDL_SetError("%s", "Shader resources must have descriptor set and binding index!");
+                 spvc_context_destroy(context);
+@@ -1388,6 +1400,7 @@ static SPIRVTranspileContext *SDL_ShaderCross_INTERNAL_TranspileFromSPIRV(
+             if (descriptor_set_index != 0) { continue; }
+ 
+             unsigned int binding_index = spvc_compiler_get_decoration(compiler, reflected_resources[i].id, SpvDecorationBinding);
++            if (SDL_ShaderCross_INTERNAL_HasBinding(textureBindings, numTextureBindings, descriptor_set_index, binding_index)) { continue; }
+ 
+             textureBindings[numTextureBindings].stage = executionModel;
+             textureBindings[numTextureBindings].desc_set = descriptor_set_index;
+@@ -1439,14 +1452,15 @@ static SPIRVTranspileContext *SDL_ShaderCross_INTERNAL_TranspileFromSPIRV(
+             return NULL;
+         }
+ 
+-        // We only want to iterate the images that don't have an associated sampler
+-        for (size_t i = num_separate_samplers; i < num_separate_images; i += 1) {
++        // Zero Hour Reforged: altered - a sampled image shares its sampler's slot, so any slot not taken yet is a storage image
++        for (size_t i = 0; i < num_separate_images; i += 1) {
+             unsigned int descriptor_set_index = spvc_compiler_get_decoration(compiler, reflected_resources[i].id, SpvDecorationDescriptorSet);
+ 
+             // Skip readonly textures
+             if (descriptor_set_index != 1) { continue; }
+ 
+             unsigned int binding_index = spvc_compiler_get_decoration(compiler, reflected_resources[i].id, SpvDecorationBinding);
++            if (SDL_ShaderCross_INTERNAL_HasBinding(textureBindings, numTextureBindings, descriptor_set_index, binding_index)) { continue; }
+ 
+             textureBindings[numTextureBindings].stage = executionModel;
+             textureBindings[numTextureBindings].desc_set = descriptor_set_index;

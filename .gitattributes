@@ -11,6 +11,9 @@ GeneralsMD/Code/Libraries/Source/lzhl-*.patch text eol=lf
 # So are SDL3's, and the same holds for its patches.
 GeneralsMD/Code/Libraries/Source/sdl3-*.patch text eol=lf
 
+# SDL_shadercross's sources are LF too.
+GeneralsMD/Code/Libraries/Source/shadercross-*.patch text eol=lf
+
 # And the GameSpy SDK's, which vendor.sh applies in Git Bash too.
 GeneralsMD/Code/Libraries/Source/gamespy-*.patch text eol=lf
 

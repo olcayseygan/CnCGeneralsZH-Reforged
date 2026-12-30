@@ -219,6 +219,12 @@ glslang's HLSL front end to SPIR-V for Vulkan, then SPIRV-Cross (through SDL_sha
 Programs are compiled ahead of need and cached. On Windows the generated
 HLSL for Direct3D 9 and 11 is byte-identical to what it was, apart from the generator fixes listed below.
 
+**Load-only textures on Metal.** SDL_shadercross 1ff05bec numbered a texture that is only read with `Load` from 0 on
+Metal when it came before the sampled ones, so it collided with the first texture there.
+`shadercross-msl-storage-slots.patch` fixes the numbering, and `test_shader_sdl` checks the MSL slots. Vulkan never had
+the fault. The patch also changes the MSL of the shared hazard cloud passes: read from the code, the old indices put two
+textures on one slot in passes 2 to 4. No one has run them on a Mac since the change.
+
 **Wide characters.** `WideChar` was `wchar_t`: 2 bytes on MSVC, 4 on Clang and GCC, which would change string
 CRCs, network messages and replays. It is now `char16_t` on every platform (`Lib/WideChar.h`), with the
 engine's own string functions in `Lib/WideCharFns.h` instead of the `wcs*` family. Non-ASCII in a literal is

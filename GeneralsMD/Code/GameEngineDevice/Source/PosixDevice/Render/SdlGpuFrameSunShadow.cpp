@@ -6,6 +6,12 @@
 #include <cstdio>
 #include <cstring>
 
+bool SdlGpuFrame::Supports_Sun_Shadow() const
+{
+	return SDL_GPUTextureSupportsFormat(GpuDevice, SDL_GPU_TEXTUREFORMAT_D32_FLOAT, SDL_GPU_TEXTURETYPE_2D,
+		SDL_GPU_TEXTUREUSAGE_DEPTH_STENCIL_TARGET | SDL_GPU_TEXTUREUSAGE_SAMPLER);
+}
+
 bool SdlGpuFrame::Sun_Shadow_Target(unsigned int size, SdlTarget &target, std::string &error)
 {
 	target = {};

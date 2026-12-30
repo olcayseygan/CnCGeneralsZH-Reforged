@@ -240,6 +240,7 @@ public:
 	unsigned int Depth_Usage() const;
 	/// Device capability selected at frame creation, including the R32F resolve target.
 	bool Supports_Scene_Depth() const { return DepthSampleable; }
+	bool Supports_Sun_Shadow() const;
 	// Independent normalized R32 depth: submits existing writers/readers first.
 	// No shared water snapshot or scene attachment is returned to the consumer.
 	bool Capture_Scene_Depth(const SdlTarget &source, SDL_GPUTexture *destination);

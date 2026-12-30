@@ -15,6 +15,7 @@
 **	You should have received a copy of the GNU General Public License
 **	along with this program.  If not, see <http://www.gnu.org/licenses/>.
 */
+// Modified 2026 by Jozef Tokarcik for the macOS/Linux port; see NOTICE.md and the git history.
 
 /*
 ** A render target between the scene and the swap chain, and full screen passes over it.
@@ -61,6 +62,7 @@ class DX11DeviceClass;
 
 #include "postprocess.h"
 #include "zhr_dlss.h"
+#include "Platform/SunShafts.h"
 
 class DX11DlssClass;
 
@@ -174,37 +176,8 @@ void DX11Post_Set_Atmosphere(const float horizon[3], const float tint[3], float 
 // Half size, blurred by distance and laid on the scene target before the particles.  Every number is
 // the game's (W3DShaderManager's pushSunShafts); strength zero, the default and what the tests start
 // from, is no pass at all.  Set every frame.
-enum { DX11_POST_SUN_SHAFT_WATER_AREAS = 8 };
-struct DX11PostSunShafts
-{
-	float Colour[3];				// the light the band gives back, the sun's colour (scaled so no channel passes one)
-	float Strength;					// the whole effect's weight; zero is no pass
-	float Ground;					// the world height the layer's floor and its density are measured from
-	float Top;						// how far above Ground the layer reaches
-	float Falloff;					// the height over which the density falls to a third
-	float Samples;					// steps through the layer, and taps out to Radius on each side of a surface
-	float Scale;					// what a world unit of dust at full density weighs (one over a full ray's)
-	float Band;						// the light a sunlit gap between two shadows gives back, of the sun's colour
-	float Dark;						// the light shaded dust takes off what is seen through it
-	float Slack;					// world units nearer the sun a neighbour's caster must stand to count as shade
-	float Side;						// the share of the band a sunlit border of one shadow only gives back
-	float Radius;					// world units across the bearing a shadow still lights a surface by it
-	float StreakWidth;				// world units across the bearing a streak's noise cell spans; nought, a flat half (their mean)
-	float StreakLength;				// world units along the bearing it spans
-	float DarkCap;					// the most the dimming takes, as a share of what the receivers' shadow takes
-	float ShadedMost;				// the most shaded dust a ray counts, in full rays
-	float Floor;					// the world height the layer starts at, the map's lowest ground
-	float NormalOffset;				// world units off a surface along its normal its own sun is read at
-	float TowardSun[2];				// the sun's bearing on the ground, of length one
-	float Glare;					// the glare toward that bearing at a shallow ray
-	float ShallowTop;				// how steep a ray (its share of straight down) still takes any glare
-	float ShallowSpan;				// how much steeper than full glare that is
-	// The water areas the layer stops at: a ray that ends under one of these surfaces inside its box
-	// (min x, min y, max x, max y) ends on the surface, since water writes no depth.
-	float WaterCount;
-	float WaterBoxes[DX11_POST_SUN_SHAFT_WATER_AREAS][4];
-	float WaterHeights[DX11_POST_SUN_SHAFT_WATER_AREAS];
-};
+typedef SunShafts::Settings DX11PostSunShafts;
+enum { DX11_POST_SUN_SHAFT_WATER_AREAS = SunShafts::WATER_AREAS };
 void DX11Post_Set_Sun_Shafts(const DX11PostSunShafts & shafts);
 
 // What the terrain draws past the playable map, for the Atmosphere's fade out there: border, how far the

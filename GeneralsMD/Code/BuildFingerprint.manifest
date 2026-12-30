@@ -2988,6 +2988,8 @@ GameEngineDevice/Source/PosixDevice/Render/SdlPostProcess.cpp
 GameEngineDevice/Source/PosixDevice/Render/SdlPostProcess.h
 GameEngineDevice/Source/PosixDevice/Render/SdlPostShader.cpp
 GameEngineDevice/Source/PosixDevice/Render/SdlPostShader.h
+GameEngineDevice/Source/PosixDevice/Render/SdlPostSunShafts.cpp
+GameEngineDevice/Source/PosixDevice/Render/SdlPostSunShafts.h
 GameEngineDevice/Source/PosixDevice/Render/SdlPresentMode.h
 GameEngineDevice/Source/PosixDevice/Render/SdlProgramCache.cpp
 GameEngineDevice/Source/PosixDevice/Render/SdlProgramCache.h
@@ -3195,6 +3197,7 @@ Libraries/Include/Platform/RenderWaterFoam.h
 Libraries/Include/Platform/SleepMilliseconds.h
 Libraries/Include/Platform/StrdupAsWindows.h
 Libraries/Include/Platform/SunShadow.h
+Libraries/Include/Platform/SunShafts.h
 Libraries/Include/Platform/SunSmoke.h
 Libraries/Include/Platform/WaterBedMaterial.h
 Libraries/Include/Platform/WaterBowLift.h
@@ -4488,12 +4491,14 @@ Tests/test_sdl_post.cpp
 Tests/test_sdl_program_cache.cpp
 Tests/test_sdl_reach.cpp
 Tests/test_sdl_storage.cpp
+Tests/test_sdl_sun_shafts.cpp
 Tests/test_selection_priority.inc
 Tests/test_shader_sdl.cpp
 Tests/test_single_player.inc
 Tests/test_smooth_motion.cpp
 Tests/test_string_shares.cpp
 Tests/test_sun_shadow_sorting.cpp
+Tests/test_sun_shafts.cpp
 Tests/test_supply_center_save.inc
 Tests/test_support.cpp
 Tests/test_team_glow.cpp

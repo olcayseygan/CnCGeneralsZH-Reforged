@@ -15,6 +15,7 @@
 **	You should have received a copy of the GNU General Public License
 **	along with this program.  If not, see <http://www.gnu.org/licenses/>.
 */
+// Modified 2026 by Jozef Tokarcik for the macOS/Linux port; see NOTICE.md and the git history.
 
 // Byte fingerprints came from HEAD f7e94b27 dx11post.cpp HLSL before extraction, independently
 // compiled as literal C++ strings. They were not generated from postshader.cpp.
@@ -32,6 +33,7 @@
 // its hue; every program carries the prologue, so all 21 moved together (2026-11-28, reviewed).
 // EASU, the render scale's upscale, was added and reviewed on 2026-12-20, and the same day the
 // one sample sharpen took its amount from BlurDirection.x, the Sharpening option.
+// The three SUN_SHAFTS baselines were taken from dx11post.cpp's literals before they moved here.
 #include "test_harness.h"
 #include "postshader.h"
 
@@ -73,6 +75,9 @@ TEST(postshader_sources_match_reviewed_program_baselines)
 		{ POST_SHADER_HEAT_SPLAT, 3167, UINT64_C(13194278196789512744) },
 		{ POST_SHADER_HEAT_HAZE, 1678, UINT64_C(5600505564467842153) },
 		{ POST_SHADER_EASU, 5871, UINT64_C(11557240194707651011) },
+		{ POST_SHADER_SUN_SHAFTS, 12998, UINT64_C(5743508361588580040) },
+		{ POST_SHADER_SUN_SHAFTS_BLUR, 6342, UINT64_C(3525213491527718388) },
+		{ POST_SHADER_SUN_SHAFTS_COMPOSITE, 7950, UINT64_C(1177136908330006738) },
 	};
 	CHECK_EQ(static_cast<unsigned>(POST_SHADER_COUNT), sizeof(baselines) / sizeof(baselines[0]));
 	for (const Baseline & baseline : baselines) {

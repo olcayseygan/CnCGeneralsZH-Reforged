@@ -15,6 +15,7 @@
 **	You should have received a copy of the GNU General Public License
 **	along with this program.  If not, see <http://www.gnu.org/licenses/>.
 */
+// Modified 2026 by Jozef Tokarcik for the macOS/Linux port; see NOTICE.md and the git history.
 
 // Exact shader model 4 HLSL shared by native backends. No resources or compiler are owned here.
 #ifndef POSTSHADER_H
@@ -48,6 +49,9 @@ enum PostShaderProgram
 	POST_SHADER_HEAT_SPLAT,
 	POST_SHADER_HEAT_HAZE,
 	POST_SHADER_EASU,
+	POST_SHADER_SUN_SHAFTS,
+	POST_SHADER_SUN_SHAFTS_BLUR,
+	POST_SHADER_SUN_SHAFTS_COMPOSITE,
 	POST_SHADER_COUNT
 };
 

@@ -219,6 +219,15 @@ glslang's HLSL front end to SPIR-V for Vulkan, then SPIRV-Cross (through SDL_sha
 Programs are compiled ahead of need and cached. On Windows the generated
 HLSL for Direct3D 9 and 11 is byte-identical to what it was, apart from the generator fixes listed below.
 
+**Sun shafts.** On Linux the post chain draws them after the ground haze and before the atmosphere fade, ahead of
+transparent draws and so ahead of bloom, tone mapping and FXAA. Windows draws them at the same point. Both
+renderers compile the same three shader bodies from `postshader.cpp` and take their settings, limits and constants
+from `Platform/SunShafts.h`. The pass reads the scene depth, the sun shadow map and the shroud. Low marches the
+ray in 6 steps and High in 12. The search for shade on each side of a sunlit surface takes half as many, at
+least 3. When the level, the sample count or the presence of a sun map changes,
+Linux prints `SdlPostSunShafts: level N, M samples, strength S`, or `SdlPostSunShafts: off (no sun map)`. The hidden
+`SunShafts*` tuning keys of `Options.ini` are read on Linux too. The Mac build does not draw them yet, and the Options row is greyed there.
+
 **Load-only textures on Metal.** SDL_shadercross 1ff05bec numbered a texture that is only read with `Load` from 0 on
 Metal when it came before the sampled ones, so it collided with the first texture there.
 `shadercross-msl-storage-slots.patch` fixes the numbering, and `test_shader_sdl` checks the MSL slots. Vulkan never had

@@ -1,5 +1,6 @@
 // Explicit main-scene post lifecycle. Other render targets and HUD retain their existing paths.
 #pragma once
+#include "Platform/SunShafts.h"
 #include <cstdint>
 struct IDirect3DDevice9;
 struct IDirect3DBaseTexture9;
@@ -26,12 +27,14 @@ struct Environment {
 	std::uint64_t MapIdentity = 0, MapGeneration = 0;
 	GroundHazeSettings Haze;
 	AtmosphereSettings Atmosphere;
+	SunShafts::Settings Shafts = {};
 	IDirect3DBaseTexture9 *Sky = nullptr, *Shroud = nullptr;
 	float ShroudRect[4] = {0,0,1,1};
 };
 // Copies values and retains texture references; consume once in the following display pass.
 void SetEnvironment(const Environment &);
 bool EnvironmentAvailable(); // stable hardware capability, independent of current scene
+bool SunShaftsAvailable();
 void Sky();
 struct Warp {
 	float CentreX, CentreY, Radius, Pull, RingRadius, RingWidth, RingStrength, RingSquash;
@@ -64,6 +67,7 @@ void SetHeatSplats(IDirect3DDevice9 *, const float *, unsigned);
 void BeginMain(IDirect3DDevice9 *, const Settings &);
 void SetEnvironment(IDirect3DDevice9 *, const Environment &);
 bool EnvironmentAvailable(IDirect3DDevice9 *);
+bool SunShaftsAvailable(IDirect3DDevice9 *);
 void Sky(IDirect3DDevice9 *);
 unsigned BeginView(IDirect3DDevice9 *, bool, float, float, bool);
 void EndView(IDirect3DDevice9 *, unsigned);

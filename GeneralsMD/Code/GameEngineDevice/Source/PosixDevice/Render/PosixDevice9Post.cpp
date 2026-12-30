@@ -14,6 +14,7 @@
 #include "Platform/RenderWaterFoam.h"
 #include "ffshader.h"
 #include "SdlPostAtmosphere.h"
+#include "SdlPostSunShafts.h"
 #include <cstring>
 #include <algorithm>
 #include <SDL3/SDL.h>
@@ -33,6 +34,9 @@ struct PosixDevice9::PostSession {
     explicit PostSession(SdlGpuFrame &frame) : Captures(frame) {}
     SdlSceneCaptureCache Captures;
     SdlPostAtmosphere Atmosphere;
+    SdlPostSunShafts Shafts;
+    int ShaftLevel = 0, ShaftSamples = 0;
+    bool ShaftsWithoutSun = false;
     RenderPost::Environment Environment;
     bool EnvironmentFresh = false, EnvironmentCurrent = false, EnvironmentReady = false;
     SdlMainViewSnapshot CurrentView, LastView, ViewStack[8], SoftView;
@@ -120,7 +124,7 @@ void PosixDevice9::Begin_Post(const RenderPost::Settings &settings)
         s.Settings.Count = 0;
     s.RequestedChain=s.Settings.Count!=0;
     if (!s.Settings.Count && (s.WorldAO || (s.EnvironmentCurrent &&
-        (s.Environment.Haze.Strength > 0 || s.Environment.Atmosphere.Strength > 0)))) { s.Settings.Count = 1; s.Settings.Chain[0] = DX11_POST_COPY; }
+        (s.Environment.Haze.Strength > 0 || s.Environment.Atmosphere.Strength > 0 || s.Environment.Shafts.Strength > 0)))) { s.Settings.Count = 1; s.Settings.Chain[0] = DX11_POST_COPY; }
     s.Settings.MainViewKey = ++s.Serial;
     // Every actual SDL scene attachment is created with SDL_GPU_SAMPLECOUNT_1.
     // The D3D9 requested multisample option is not an attachment capability.
@@ -317,19 +321,33 @@ void PosixDevice9::Post_Before_Transparent()
         SdlMainViewSnapshot depth;
         if (Read_Main_View(depth,true,SdlSceneCapturePhase::BeforeTransparent)) Post->SoftView=depth;
     }
+    SdlPostSunShaftMaps maps;
+    bool shafts = false;
+    if (Post && Post->InView && (Post->EnvironmentCurrent || Post->Classic)) {
+        PostSession &s = *Post;
+        const SunShafts::Settings off = {}, &settings = s.Classic ? off : s.Environment.Shafts;
+        shafts = settings.Strength > 0 && Read_Sun_Shaft_Maps(maps);
+        const int samples = int(settings.Samples);
+        const int level = !samples ? 0 : samples > 6 ? 2 : 1;
+        const bool withoutSun = settings.Strength > 0 && !shafts;
+        if (level != s.ShaftLevel || samples != s.ShaftSamples || withoutSun != s.ShaftsWithoutSun) {
+            s.ShaftLevel = level; s.ShaftSamples = samples; s.ShaftsWithoutSun = withoutSun;
+            if (withoutSun) std::fprintf(stderr, "SdlPostSunShafts: off (no sun map)\n");
+            else std::fprintf(stderr, "SdlPostSunShafts: level %d, %d samples, strength %.2f\n", level, samples, settings.Strength);
+        }
+    }
     if (!Post_Active() || !Post->InView) return;
     // A haze-only scene also needs preparation when the Atmosphere option did not
     // request the earlier sky hook. This performs no visible sky draw at strength0.
     if (Post->EnvironmentCurrent && !Post->EnvironmentReady) Post_Sky(false);
     const bool chainAO = Post->Processor.Needs_BeforePost_Depth();
-    if (!chainAO && !Post->EnvironmentReady) return;
+    if (!chainAO && !Post->EnvironmentReady && !shafts) return;
     SdlPostSceneInputs inputs;
     if (Read_Post_Inputs(SdlSceneCapturePhase::BeforeTransparent, inputs)) {
         if (chainAO) Post->Processor.Apply_Chain_AO(*Gpu, Post->Scene, inputs);
-        if (Post->EnvironmentReady) {
-            Post->Atmosphere.Apply_Ground_Haze(*Gpu, Post->Scene, inputs);
-            Post->Atmosphere.Apply_Atmosphere(*Gpu, Post->Scene, inputs);
-        }
+        if (Post->EnvironmentReady) Post->Atmosphere.Apply_Ground_Haze(*Gpu, Post->Scene, inputs);
+        if (shafts) Post->Shafts.Apply(*Gpu, Post->Scene, inputs, Post->Environment.Shafts, maps);
+        if (Post->EnvironmentReady) Post->Atmosphere.Apply_Atmosphere(*Gpu, Post->Scene, inputs);
     }
 }
 bool PosixDevice9::Read_Model_View(ModelView &view)
@@ -420,6 +438,11 @@ void PosixDevice9::Release_Post(bool teardown)
         if (!teardown) return;
         Gpu->Discard_Pending_Work_For_Teardown();
         if (!Post->Atmosphere.Release(*Gpu)) return;
+    }
+    if (!Post->Shafts.Release(*Gpu)) {
+        if (!teardown) return;
+        Gpu->Discard_Pending_Work_For_Teardown();
+        if (!Post->Shafts.Release(*Gpu)) return;
     }
     if (!Post->Distortion.Release(*Gpu)) {
         if(!teardown)return;
@@ -672,7 +695,16 @@ bool Ready(IDirect3DDevice9 *device) { return device && static_cast<PosixDevice9
 }
 
 bool PosixDevice9::Post_Environment_Available() const { return Gpu && Gpu->Supports_Scene_Depth(); }
+bool PosixDevice9::Post_Sun_Shafts_Available() const
+{
+#if defined(__linux__)
+    return Post_Environment_Available() && Gpu->Supports_Sun_Shadow();
+#else
+    return false; // macOS captures no sun map
+#endif
+}
 namespace RenderPost {
+bool SunShaftsAvailable(IDirect3DDevice9 *d) { return d && static_cast<PosixDevice9 *>(d)->Post_Sun_Shafts_Available(); }
 bool EnvironmentAvailable(IDirect3DDevice9 *d) { return d && static_cast<PosixDevice9 *>(d)->Post_Environment_Available(); }
 void SetEnvironment(IDirect3DDevice9 *d,const Environment &e) { if(d) static_cast<PosixDevice9 *>(d)->Set_Post_Environment(e); }
 void Sky(IDirect3DDevice9 *d) { if(d) static_cast<PosixDevice9 *>(d)->Post_Sky(); }

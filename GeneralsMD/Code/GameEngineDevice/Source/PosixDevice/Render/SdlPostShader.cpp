@@ -31,6 +31,7 @@ bool Sdl_Post_Pixel_Source(PostShaderProgram program, std::string &hlsl)
     case POST_SHADER_AO: case POST_SHADER_AO_SCENE: case POST_SHADER_WORLD_AO:
     case POST_SHADER_WORLD_AO_BLUR: case POST_SHADER_WORLD_AO_UPSAMPLE:
     case POST_SHADER_HAZE: case POST_SHADER_SKY: case POST_SHADER_ATMOSPHERE:
+    case POST_SHADER_SUN_SHAFTS: case POST_SHADER_SUN_SHAFTS_BLUR: case POST_SHADER_SUN_SHAFTS_COMPOSITE:
         break;
     default: hlsl.clear(); return false;
     }

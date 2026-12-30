@@ -6110,6 +6110,13 @@ bool EnvironmentAvailable() {
 	return EnvironmentAvailable(DX8Wrapper::_Get_D3D_Device());
 #endif
 }
+bool SunShaftsAvailable() {
+#if defined(_WIN32)
+	return Direct3D11_Present_Is_Enabled();
+#else
+	return SunShaftsAvailable(DX8Wrapper::_Get_D3D_Device());
+#endif
+}
 void SetEnvironment(const Environment &environment) {
 #if !defined(_WIN32)
 	SetEnvironment(DX8Wrapper::_Get_D3D_Device(), environment);

@@ -91,6 +91,7 @@ ADAPTED_UPSTREAM = {
 	CODE + "Libraries/Source/WWVegas/WW3D2/dx11runtime_posix.cpp": ["Libraries/Source/WWVegas/WW3D2/dx11runtime.cpp"],
 	CODE + "Libraries/Source/WWVegas/WW3D2/d3dx9posix.cpp": ["Libraries/Source/WWVegas/WW3D2/d3dx9runtime.cpp"],
 	CODE + "GameEngineDevice/Source/PosixDevice/Render/PosixDevice9Draw.cpp": ["Libraries/Source/WWVegas/WW3D2/dx11backend.cpp"],
+	CODE + "Libraries/Include/Platform/SunShafts.h": ["GameEngineDevice/Source/W3DDevice/GameClient/W3DShaderManager.cpp", "Libraries/Source/WWVegas/WW3D2/dx11post.cpp"],
 	CODE + "Tests/shader_cases.h": ["Tests/test_ffvertex.cpp", "Tests/test_ffshadercompile.cpp"],
 	CODE + "Tools/vendor.sh": ["Tools/vendor.ps1"],
 	CODE + "Tools/ffmpeg-build-posix.sh": ["Tools/ffmpeg-build.sh"],

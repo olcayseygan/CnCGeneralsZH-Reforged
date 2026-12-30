@@ -283,6 +283,7 @@ protected:
 
 #if defined(__linux__)
 #include <cstdint>
+#include "Platform/SunShafts.h"
 // Producer policy is independent of transient post-scene readiness. These pure
 // helpers also let fixtures exercise the decisions without a running game.
 namespace NativePostEnvironmentPolicy {
@@ -298,6 +299,12 @@ inline bool atmosphere(bool available, bool classic, bool requested, bool hasMap
 {
 	return available && !classic && requested && hasMap && hasSky && !authoredSkybox && !isometric;
 }
+inline bool shafts(int level, bool classic, bool shadowsOn, bool environmentAvailable)
+{
+	return level > 0 && !classic && shadowsOn && environmentAvailable;
+}
+// The hidden Options.ini SunShafts* keys, read as Windows reads them.
+SunShafts::Tuning shaftTuning();
 struct MapEpoch {
 	std::uint64_t Generation = 1;
 	const void *Map = nullptr, *Samples = nullptr;

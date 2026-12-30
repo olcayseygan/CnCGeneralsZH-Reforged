@@ -4,6 +4,7 @@
 #include "SdlConstants.h"
 #include "SdlPipelineCache.h"
 #include "SdlRenderMatrix.h"
+#include "SdlPostSunShafts.h"
 #include "engineshader.h"
 #include "Platform/SunShadow.h"
 #include "Platform/SunSmoke.h"
@@ -318,6 +319,16 @@ bool PosixDevice9::Sun_Owns_Scene_Shadows()
         && target.Colour == Sun->Scene.Colour && target.Depth == Sun->Scene.Depth
         && target.Width == Sun->Scene.Width && target.Height == Sun->Scene.Height
         && std::memcmp(&Viewport,&Sun->SceneViewport,sizeof(Viewport)) == 0;
+}
+
+bool PosixDevice9::Read_Sun_Shaft_Maps(SdlPostSunShaftMaps &maps)
+{
+    if (!Sun_Owns_Scene_Shadows()) return false;
+    maps.Sun = Sun->Target.Depth;
+    std::memcpy(maps.SunFromWorld, Sun->ViewProjection, sizeof(maps.SunFromWorld));
+    maps.Bias = Sun->Parameters[1];
+    maps.ShadowStrength = Sun->Parameters[2];
+    return true;
 }
 
 void PosixDevice9::Exclude_Sun_Receivers(bool exclude)

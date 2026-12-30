@@ -50,6 +50,11 @@ static void check_bindings()
             CHECK(hlsl.find("Extra.Sample(Extra_Sampler,") != std::string::npos);
         }
     }
+    for (PostShaderProgram program : {POST_SHADER_SUN_SHAFTS, POST_SHADER_SUN_SHAFTS_BLUR,
+            POST_SHADER_SUN_SHAFTS_COMPOSITE}) {
+        CHECK(Sdl_Post_Pixel_Source(program, hlsl));
+        CHECK(SDL3_Compile_HLSL_To_SPIRV(hlsl, false, spirv, error));
+    }
     CHECK(!Sdl_Post_Pixel_Source(POST_SHADER_HEAT_HAZE, hlsl)); CHECK(hlsl.empty());
     CHECK(!Sdl_Post_Pixel_Source(POST_SHADER_COUNT, hlsl)); CHECK(hlsl.empty());
 }

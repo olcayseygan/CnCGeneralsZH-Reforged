@@ -72,6 +72,7 @@ struct SdlVertexConstants;
 struct SdlPixelConstants;
 struct SdlWaterPixelConstants;
 struct SdlWaterVisualPixelConstants;
+struct SdlPostSunShaftMaps;
 
 /// AddRef and Release for one of the interfaces, counted as COM counts.
 template <class Interface>
@@ -188,6 +189,7 @@ public:
 		float texelsPerGap, float unitsPerDepth, float skyFill);
 	bool Sun_Receives_View();
 	bool Sun_Owns_Scene_Shadows();
+	bool Read_Sun_Shaft_Maps(SdlPostSunShaftMaps &maps);
 	bool Enter_Sun_Scene(bool eligible);
 	void Leave_Sun_Scene(bool eligible);
 	void Exclude_Sun_Receivers(bool exclude);
@@ -254,6 +256,7 @@ public:
 	void Refuse_Next_Foam_For_Test(unsigned flags) { FoamRefusalForTest = flags; }
 	void Set_Post_Environment(const RenderPost::Environment &);
 	bool Post_Environment_Available() const;
+	bool Post_Sun_Shafts_Available() const;
 	void Post_Sky(bool drawSky = true);
 	void Set_Post_Heat(const float *, unsigned);
 	void Set_Post_Warps(const RenderPost::Warp *, unsigned);

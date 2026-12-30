@@ -310,7 +310,7 @@ static GameWindow *		optionsTab[ OPTIONS_PAGE_COUNT ]	= { NULL };
 static NameKeyType		optionsTabID[ OPTIONS_PAGE_COUNT ] = { NAMEKEY_INVALID };
 
 // the screen's look, further down (menu package 8)
-static Bool lookLocked( GameWindow *control );
+Bool lookLocked( GameWindow *control );
 static Bool lookMergedModel( GameWindow *control );
 static void lookShowViews( void );
 static void lookRefreshRows( void );
@@ -2398,13 +2398,27 @@ static GameWindow *classicGraphicsCheckBox( void )
 	return findOptionWidget( *findOptionDef( "ClassicGraphics" ) );
 }
 
+Bool sunShaftsRowLive( Bool windows, Bool direct3D11, Bool rendererDraws, Bool classicTicked )
+{
+	return direct3D11 && ( windows || rendererDraws ) && !classicTicked;
+}
+
+static Bool sunShaftsSupported( Bool classicTicked )
+{
+#if defined(_WIN32)
+	return sunShaftsRowLive( TRUE, TheGlobalData->m_direct3D11, FALSE, classicTicked );
+#else
+	return sunShaftsRowLive( FALSE, TheGlobalData->m_direct3D11, RenderPost::SunShaftsAvailable(), classicTicked );
+#endif
+}
+
 /** The sun shafts read the sun's map, which Classic Graphics and Direct3D 9 never draw, so their box is
 	* greyed while the Classic box is ticked as well as under -d3d9, and follows the box when it is clicked. */
-static void showSunShaftsAvailable( void )
+void showSunShaftsAvailable( void )
 {
 	GameWindow *control = findOptionWidget( *findOptionDef( "SunShafts" ) );
 	if( control != NULL )
-		control->winEnable( TheGlobalData->m_direct3D11 && !GadgetCheckBoxIsChecked( classicGraphicsCheckBox() ) );
+		control->winEnable( sunShaftsSupported( GadgetCheckBoxIsChecked( classicGraphicsCheckBox() ) ) );
 }
 
 /** The row's control when the quality slider sets it, otherwise NULL.  It leaves a control the player
@@ -3021,7 +3035,7 @@ namespace
 	Bool s_lookAudioPreviewed = FALSE;
 }
 
-static Bool lookLocked( GameWindow *control );
+Bool lookLocked( GameWindow *control );
 static void lookShowViews( void );
 static void lookRefreshRows( void );
 static void lookLayoutRail( void );
@@ -4231,7 +4245,7 @@ static void lookRefreshRows( void )
 
 /// a control the player cannot change this time: hidden where the device lacks it, greyed by -d3d9
 /// or a match.  A row greyed by another row's choice is not, so the slider and Defaults still set it.
-static Bool lookLocked( GameWindow *control )
+Bool lookLocked( GameWindow *control )
 {
 	if( control == NULL )
 		return TRUE;
@@ -4240,7 +4254,7 @@ static Bool lookLocked( GameWindow *control )
 	return ( control->winIsHidden() && !lookMergedModel( control ) ) || !control->winGetEnabled();
 }
 
-static void lookBuildLocked( void )
+void lookBuildLocked( void )
 {
 	s_lookLocked.clear();
 	s_lookLockedBuilt = FALSE;
@@ -4251,7 +4265,7 @@ static void lookBuildLocked( void )
 		if( control == NULL )
 			continue;
 		// the sun shafts are greyed by the Classic box too, which the player can untick
-		const Bool locked = control == sunShafts ? !TheGlobalData->m_direct3D11 : lookLocked( control );
+		const Bool locked = control == sunShafts ? !sunShaftsSupported( FALSE ) : lookLocked( control );
 		if( locked )
 			s_lookLocked.insert( control );
 	}

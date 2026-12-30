@@ -4,7 +4,10 @@
 #include "W3DDevice/GameClient/W3DShaderManager.h"
 #include "Platform/RenderPost.h"
 #include <cstdio>
+#include <cstdlib>
 #include <limits>
+#include <string>
+#include <unistd.h>
 static unsigned checks=0,failures=0;
 #define CHECK(x) do{++checks;if(!(x)){++failures;std::printf("FAIL %u: %s\n",__LINE__,#x);}}while(0)
 int main()
@@ -51,6 +54,27 @@ int main()
     CHECK(empty.Haze.Strength==0 && empty.Atmosphere.Strength==0);
     CHECK(empty.ShroudRect[0]==0 && empty.ShroudRect[1]==0 && empty.ShroudRect[2]==1 && empty.ShroudRect[3]==1);
     CHECK(empty.Haze.Thickness==1 && empty.Haze.Reach==1 && empty.Haze.WaterHeight==-1.0e6f);
+    CHECK(empty.Shafts.Strength==0);
+
+    CHECK(shafts(1,false,true,true));
+    CHECK(shafts(2,false,true,true));
+    CHECK(!shafts(0,false,true,true));
+    CHECK(!shafts(2,true,true,true));
+    CHECK(!shafts(2,false,false,true));
+    CHECK(!shafts(2,false,true,false));
+
+    char directory[]="/tmp/zh_shaft_tuning_XXXXXX";
+    CHECK(mkdtemp(directory)!=nullptr);
+    const std::string options=std::string(directory)+"/Options.ini";
+    FILE *ini=std::fopen(options.c_str(),"w");CHECK(ini!=nullptr);
+    if(ini) {
+        std::fputs("SunShaftsBand = 0.05\nSunShaftsRadius = 5000\nSunShaftsDuskGain = -3\n",ini);std::fclose(ini);
+        setenv("ZH_USER_DATA_DIR",directory,1);
+        const SunShafts::Tuning tuned=shaftTuning();
+        CHECK(tuned.band==0.05f);CHECK(tuned.radius==60.0f);CHECK(tuned.duskGain==0.0f);CHECK(tuned.top==150.0f);
+        std::remove(options.c_str());
+    }
+    rmdir(directory);
 #endif
     std::printf("Native post environment producer policy: %u checks, %u failures\n",checks,failures);
     return failures?1:0;

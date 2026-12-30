@@ -39452,6 +39452,60 @@ TEST(save_box_columns_hold_mission_head)
 	CHECK_EQ( saveColumn( SAVE_SAVED ).right, 1152 );
 }
 
+extern Bool sunShaftsRowLive( Bool windows, Bool direct3D11, Bool rendererDraws, Bool classicTicked );
+
+TEST(options_menu_sun_shafts_row_follows_the_renderer_and_the_classic_box)
+{
+	CHECK( sunShaftsRowLive( FALSE, TRUE, TRUE, FALSE ) );
+	CHECK( !sunShaftsRowLive( FALSE, TRUE, TRUE, TRUE ) );
+	CHECK( !sunShaftsRowLive( FALSE, FALSE, TRUE, FALSE ) );
+	// macOS: the modern renderer is on, but it draws no shafts
+	CHECK( !sunShaftsRowLive( FALSE, TRUE, FALSE, FALSE ) );
+	// Windows does not ask the renderer
+	CHECK( sunShaftsRowLive( TRUE, TRUE, FALSE, FALSE ) );
+	CHECK( !sunShaftsRowLive( TRUE, TRUE, FALSE, TRUE ) );
+	CHECK( !sunShaftsRowLive( TRUE, FALSE, FALSE, FALSE ) );
+}
+
+#if defined(__linux__)
+#include "GameClient/GadgetCheckBox.h"
+
+extern void showSunShaftsAvailable( void );
+extern void lookBuildLocked( void );
+extern Bool lookLocked( GameWindow *control );
+
+// no device is up here, so the renderer reports no shafts
+TEST(options_menu_sun_shafts_row_stays_grey_without_the_renderers_shafts)
+{
+	CHECK( bootOnce() );
+	ProductionButtonFixture f;
+	GlobalData *saved = TheWritableGlobalData;
+	TheWritableGlobalData = NEW GlobalData;
+	TheWritableGlobalData->m_direct3D11 = TRUE;
+
+	const auto addRow = [ &f ]( const char *key ) -> GameWindow *
+	{
+		GameWindow *window = f.windows.winCreate( NULL, WIN_STATUS_ENABLED, 0, 0, 100, 20, NULL );
+		window->winSetWindowId( TheNameKeyGenerator->nameToKey( findOptionDef( key )->widgetName ) );
+		return window;
+	};
+	GameWindow *shafts = addRow( "SunShafts" ), *classic = addRow( "ClassicGraphics" );
+
+	static const Bool clicks[] = { FALSE, TRUE, FALSE };
+	for( Int i = 0; i < ARRAY_SIZE( clicks ); ++i )
+	{
+		GadgetCheckBoxSetChecked( classic, clicks[ i ] );
+		showSunShaftsAvailable();
+		CHECK( !shafts->winGetEnabled() );
+	}
+	lookBuildLocked();
+	CHECK( lookLocked( shafts ) );
+
+	delete TheWritableGlobalData;
+	TheWritableGlobalData = saved;
+}
+#endif
+
 #include "GameLogic/KothDirector.h"
 #include "GameLogic/DeathmatchDirector.h"
 

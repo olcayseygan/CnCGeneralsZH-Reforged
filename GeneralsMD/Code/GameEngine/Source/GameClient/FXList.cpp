@@ -497,9 +497,8 @@ private:
 EMPTY_DTOR(ViewShakeFXNugget)
 
 //-------------------------------------------------------------------------------------------------
-/** The picture drawn in toward the blast and then pushed out by a ring, for a nuke.  A client-only
-	* picture: it goes to the tactical view, which hands it to the Direct3D 11 post chain, and does
-	* nothing on a device without one. */
+/** The pressure wave of a blast, for a nuke.  A client-only picture: it goes to the tactical view,
+	* which hands it to the post chain, and does nothing on a device without one. */
 //-------------------------------------------------------------------------------------------------
 class ScreenDistortionFXNugget : public FXNugget
 {
@@ -627,6 +626,28 @@ private:
 	Real	m_radius;
 };  
 EMPTY_DTOR(TerrainScorchFXNugget)
+
+//-------------------------------------------------------------------------------------------------
+/** The pressure wave a particle system with a BlastWaveRadius sends out, timed and measured by its
+	* size: a shell's is short and faint, a bomb's longer and near the ScreenDistortion of the FX lists.
+	* It leaves with the flash, whatever InitialDelay the list gives the system. */
+static ScreenDistortionInfo blastWaveOf( Real radius )
+{
+	const Real SHORTEST_MSEC = 350.0f;
+	const Real MSEC_PER_UNIT = 3.5f;
+	const Real FAINTEST = 0.035f;
+	const Real STRENGTH_PER_UNIT = 0.0005f;
+	const Real WIDTH = 0.16f;
+
+	ScreenDistortionInfo wave;
+	wave.m_radius = radius;
+	wave.m_pullFrames.setRaw( 0 );
+	wave.m_waveFrames.setRaw( REAL_TO_UNSIGNEDINT( SHORTEST_MSEC + MSEC_PER_UNIT * radius ) );
+	wave.m_pullStrength = 0.0f;
+	wave.m_waveStrength = FAINTEST + STRENGTH_PER_UNIT * radius;
+	wave.m_waveWidth = WIDTH;
+	return wave;
+}
 
 //-------------------------------------------------------------------------------------------------
 class ParticleSystemFXNugget : public FXNugget
@@ -777,6 +798,9 @@ protected:
 		DEBUG_ASSERTCRASH(tmp, ("ParticleSystem %s not found\n",m_name.str()));
 		if (tmp)
 		{
+			if (tmp->getBlastWaveRadius() > 0.0f && TheTacticalView)
+				TheTacticalView->addScreenDistortion(primary, blastWaveOf(tmp->getBlastWaveRadius()));
+
 			for (Int i = 0; i < m_count; i++ )
 			{
 				ParticleSystem *sys = TheParticleSystemManager->createWornParticleSystem(tmp, FXSkinScope::worn());
@@ -1684,7 +1708,7 @@ static const FieldParse TheFXListFieldParse[] =
 };
 
 //-------------------------------------------------------------------------------------------------
-FXList::FXList() : m_markRadius(0.0f), m_splashRadius(0.0f), m_craterRadius(0.0f)
+FXList::FXList() : m_markRadius(0.0f), m_splashRadius(0.0f), m_diggingRadius(0.0f)
 {
 }
 
@@ -1705,7 +1729,7 @@ void FXList::clear()
 	m_nuggets.clear();
 	m_markRadius = 0.0f;
 	m_splashRadius = 0.0f;
-	m_craterRadius = 0.0f;
+	m_diggingRadius = 0.0f;
 }
 
 //-------------------------------------------------------------------------------------------------
@@ -1738,26 +1762,23 @@ void FXList::noteBlastByName(const char *name)
 	}
 	m_markRadius = burns && !scorches ? radius : 0.0f;
 	m_splashRadius = isBlast || scorches ? radius : 0.0f;
-	// A crater under a shell, a missile or a bomb ("Detonation") or anything that shakes the view
-	// normally or scorches; a machine gun's "HitsGround", a gattling's "Impacts" and a prop's 10 do not.
-	// Radius 10 (a tank shell) digs 8, capped at 24 so a nuke's is still a hole and not a pit.
-	const Real CRATER_FROM_RADIUS = 12.0f;
-	const Bool digs = burns && (scorches || radius >= CRATER_FROM_RADIUS || strstr(name, "Detonation") != NULL);
-	m_craterRadius = digs ? min(0.8f * radius, 24.0f) : 0.0f;
+	// how large a hole that digs, or that it digs none, is the ground's to say (GroundMarks::craterRadius)
+	m_diggingRadius = burns ? radius : 0.0f;
 }
 
 //-------------------------------------------------------------------------------------------------
 void FXList::leaveBlastMark(const Coord3D *at) const
 {
-	if ((m_markRadius <= 0.0f && m_craterRadius <= 0.0f) || !TheGlobalData->m_groundMarks)
+	if (m_diggingRadius <= 0.0f || !TheGlobalData->m_groundMarks)
 		return;
 	// any higher is a blast in the air or on a roof, and nothing of it lands
 	const Real MAX_HEIGHT_OVER_GROUND = 15.0f;
-	if (at->z - TheTerrainLogic->getGroundHeight(at->x, at->y) > MAX_HEIGHT_OVER_GROUND)
-		return;
-	if (m_craterRadius > 0.0f)
-		TheGameClient->addCrater(at, m_craterRadius);
-	if (m_markRadius <= 0.0f)
+	// unless it is as big as a Daisy Cutter (120), whose gas goes off forty up
+	const Real REACH_DOWN = 0.5f;
+	const Real height = at->z - TheTerrainLogic->getGroundHeight(at->x, at->y);
+	if (height <= max(MAX_HEIGHT_OVER_GROUND, REACH_DOWN * m_diggingRadius))
+		TheGameClient->addCrater(at, m_diggingRadius);
+	if (m_markRadius <= 0.0f || height > MAX_HEIGHT_OVER_GROUND)
 		return;
 	// which burn by where it fell, not the client's random stream: a run with the option on plays
 	// every other client-random effect as a run with it off does

@@ -140,8 +140,8 @@ public:
 		// just use default destructor. ~ScorchTextureClass(void);
 };
 
-/// Battle Marks' crater: a bowl lit from the map's sun, made in code (GroundMarks::craterTexel) and drawn
-/// as twice its grey times the ground, so 128 changes nothing.
+/// Battle Marks' crater: a bowl of dug earth lit from the map's sun, made in code (GroundMarks::craterEarth)
+/// and painted over the ground by its alpha.
 class CraterTextureClass : public TextureClass
 {
 	W3DMPO_GLUE(CraterTextureClass)
@@ -150,7 +150,7 @@ protected:
 
 public:
 		CraterTextureClass(void);
-		/// Draws the bowl again if the sun moved since; sun is the unit vector toward it.
+		/// Lights the bowl again if the sun has moved enough to see; sun is the unit vector toward it.
 		void bake(const Vector3 &sun);
 
 private:

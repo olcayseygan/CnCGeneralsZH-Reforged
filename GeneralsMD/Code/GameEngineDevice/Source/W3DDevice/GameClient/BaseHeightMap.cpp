@@ -240,12 +240,14 @@ void BaseHeightMapRenderObjClass::drawScorches(void)
 //=============================================================================
 // BaseHeightMapRenderObjClass::drawCraters
 //=============================================================================
-/** Battle Marks' craters, after the scorches so a burn on one is shaded by it.  The buffer is filled
-	* when a crater is added and never in between, so a frame with craters costs one draw. */
+/** Battle Marks' craters, after the scorches: the blast that burnt the ground also threw it open.  The
+	* buffer is filled when a crater is added and never in between, so a frame with craters costs one draw.
+	* ponytail: on the flat ground, which only another TerrainLOD in GameData.ini gives, the shroud is laid
+	* before them as before the scorches, so both show in the fog there; renderBibs has the way out. */
 //=============================================================================
 void BaseHeightMapRenderObjClass::drawCraters(void)
 {
-	if (m_craters.empty() || Is_Hidden()) {
+	if (Is_Hidden()) {
 		return;
 	}
 	if (!groundMarksOn()) {
@@ -253,8 +255,11 @@ void BaseHeightMapRenderObjClass::drawCraters(void)
 		m_cratersBuilt = FALSE;
 		return;
 	}
+	// made with the map's first frame and not at its first big blast, which has enough to draw
 	if (!m_craterTexture) {
 		m_craterTexture = NEW CraterTextureClass;
+	} else if (m_craters.empty()) {
+		return;
 	}
 	Vector3 sun(-TheGlobalData->m_terrainLightPos[0].x, -TheGlobalData->m_terrainLightPos[0].y, -TheGlobalData->m_terrainLightPos[0].z);
 	if (sun.Length2() <= 0.0f) {
@@ -262,6 +267,9 @@ void BaseHeightMapRenderObjClass::drawCraters(void)
 	}
 	sun.Normalize();
 	m_craterTexture->bake(sun);
+	if (m_craters.empty()) {
+		return;
+	}
 
 	// the ground under them moved (a foundation flattened, the other shape picked): lie on the new one
 	if (m_cratersRevision != m_drawnRevision) {
@@ -284,13 +292,23 @@ void BaseHeightMapRenderObjClass::drawCraters(void)
 			m_cratersBuilt = FALSE;	// a device gone away: try again next frame
 			return;
 		}
+		struct Triangle { UnsignedShort corners[3]; };
+		Triangle *const firstTriangle = (Triangle *)ib;
 		for (Int i = 0; i < m_craters.held(); ++i) {
 			// newest first, so when the pair is full it is the oldest that go without
 			const GroundMarks::Crater &crater = m_craters.newest(i);
-			// which shape and how far turned by where it is, so a spot always looks the same
+			if (crater.radius <= 0.0f) {
+				continue;	// a bigger one dug over it
+			}
+			// ponytail: one 16-bit pair holds about 30 craters of radius 16 but only 5 of a nuke's 53 on the
+			// subdivided ground, so the second half of it goes to craters already paling.  A second pair (as
+			// the scorches have) if a match with many superweapons loses too many.
+			const Real room = 2.0f * (1.0f - (Real)m_craterIndices / MAX_SCORCH_INDEX);
+			const Real strength = min(GroundMarks::craterStrength(i), room);
+			const Int diffuse = (REAL_TO_INT(255.0f * strength) << 24) | 0x00FFFFFF;
+			// which shape by where it is, so a spot always looks the same
 			const UnsignedInt spot = GroundMarks::craterSpotHash(crater.x, crater.y);
 			const Int shape = (Int)(spot % GroundMarks::CRATER_VARIANTS);
-			const Real turn = (Real)((spot >> 8) & 1023) * (2.0f * PI / 1024.0f);
 			// in uv before the divide a disc is one unit; its slot starts (SLOT - DISC)/2 texels before it
 			const Int slotsPerRow = GroundMarks::CRATER_TEXTURE_SIDE / GroundMarks::CRATER_SLOT_SIDE;
 			const Real disc = (Real)GroundMarks::CRATER_DISC_SIDE;
@@ -299,15 +317,12 @@ void BaseHeightMapRenderObjClass::drawCraters(void)
 			const Real vOffset = ((shape / slotsPerRow) * GroundMarks::CRATER_SLOT_SIDE + margin) / disc;
 			// the disc carries the thrown dirt past the bowl, and each blast is a little bigger or smaller
 			const Real drawRadius = crater.radius * GroundMarks::CRATER_DRAW_SCALE * (0.85f + 0.3f * GroundMarks::craterUnit(spot >> 20));
-			if (writeGroundDisc(vb, ib, m_craterVertices, m_craterIndices, Vector3(crater.x, crater.y, 0.0f),
-					drawRadius, uOffset, vOffset, GroundMarks::CRATER_TEXTURE_SIDE / disc,
-					0xFFFFFFFF, (Real)cos(turn), (Real)sin(turn)) < 0) {
-				// ponytail: one 16-bit pair holds about 55 craters of radius 12 but only 13 of radius 24 on the
-				// subdivided ground; past that an older big one is left out and smaller ones still go in.  A
-				// second pair (as the scorches have) if barrages of big ones lose too many.
-				continue;
-			}
+			// one that finds no room is left out, and smaller ones after it still go in
+			writeGroundDisc(vb, ib, m_craterVertices, m_craterIndices, Vector3(crater.x, crater.y, 0.0f),
+				drawRadius, uOffset, vOffset, GroundMarks::CRATER_TEXTURE_SIDE / disc, diffuse);
 		}
+		// drawn the other way round, so a fresh crater's earth lies on an old one's and never under it
+		std::reverse(firstTriangle, (Triangle *)ib);
 	}
 	if (m_craterIndices == 0) {
 		return;
@@ -316,7 +331,17 @@ void BaseHeightMapRenderObjClass::drawCraters(void)
 	DX8Wrapper::Set_Texture(0, m_craterTexture);
 	DX8Wrapper::Set_Index_Buffer(m_indexCrater, 0);
 	DX8Wrapper::Set_Vertex_Buffer(m_vertexCrater);
+	// the light flat ground stands in, the hour's own colour with it
+	Vector3 light(TheGlobalData->m_terrainAmbient[0].red, TheGlobalData->m_terrainAmbient[0].green, TheGlobalData->m_terrainAmbient[0].blue);
+	for (Int i = 0; i < TheGlobalData->m_numGlobalLights; ++i) {
+		const RGBColor &diffuse = TheGlobalData->m_terrainDiffuse[i];
+		light += max(0.0f, -TheGlobalData->m_terrainLightPos[i].z) * Vector3(diffuse.red, diffuse.green, diffuse.blue);
+	}
+	const unsigned oldTextureFactor = DX8Wrapper::Get_DX8_Render_State(D3DRS_TEXTUREFACTOR);
+	DX8Wrapper::Set_DX8_Render_State(D3DRS_TEXTUREFACTOR,
+		DX8Wrapper::Convert_Color(Vector3(min(light.X, 1.0f), min(light.Y, 1.0f), min(light.Z, 1.0f)), 1.0f));
 	DX8Wrapper::Draw_Triangles(0, m_craterIndices/3, 0, m_craterVertices);
+	DX8Wrapper::Set_DX8_Render_State(D3DRS_TEXTUREFACTOR, oldTextureFactor);
 }
 #endif
 
@@ -2198,8 +2223,7 @@ void BaseHeightMapRenderObjClass::updateScorches(void)
 // BaseHeightMapRenderObjClass::writeGroundDisc
 //=============================================================================
 Int BaseHeightMapRenderObjClass::writeGroundDisc(VertexFormatXYZDUV1 *&curVb, UnsignedShort *&curIb, Int &bufferVertices, Int &bufferIndices,
-	const Vector3 &loc, Real radius, Real uOffset, Real vOffset, Real uvDivisor, Int vertexDiffuse,
-	Real turnCos, Real turnSin)
+	const Vector3 &loc, Real radius, Real uOffset, Real vOffset, Real uvDivisor, Int vertexDiffuse)
 {
 		Real amtToFloat = 0;
 		amtToFloat = MAP_HEIGHT_SCALE/10;
@@ -2244,11 +2268,8 @@ Int BaseHeightMapRenderObjClass::writeGroundDisc(VertexFormatXYZDUV1 *&curVb, Un
 				theZ = amtToFloat+drawnHalfZ(x2, y2);
 				Real X = (x2 - 2*border)*(0.5f*MAP_XY_FACTOR);
 				Real Y = (y2 - 2*border)*(0.5f*MAP_XY_FACTOR);
-				// unturned (1, 0) these are the scorches' old sums exactly: 1*d - 0*e is d
-				const Real d = (X - loc.X)/(2*radius);
-				const Real e = (Y - loc.Y)/(2*radius);
-				curVb->u1 = (uOffset + 0.5f + (turnCos*d - turnSin*e)) / uvDivisor;
-				curVb->v1 = (vOffset + 0.5f + (turnSin*d + turnCos*e)) / uvDivisor;
+				curVb->u1 = (uOffset + 0.5f + (X - loc.X)/(2*radius)) / uvDivisor;
+				curVb->v1 = (vOffset + 0.5f + (Y - loc.Y)/(2*radius)) / uvDivisor;
 				curVb->x = X;
 				curVb->y = Y;
 				curVb->z = theZ;
@@ -2316,7 +2337,7 @@ void BaseHeightMapRenderObjClass::addGroundMark(const Vector3 &location, Real ra
 }
 
 //=============================================================================
-// BaseHeightMapRenderObjClass::addCrater
+// BaseHeightMapRenderObjClass::foliageHit
 //=============================================================================
 void BaseHeightMapRenderObjClass::foliageHit(const Vector3 &location, Real radius, Bool fire)
 {
@@ -2335,11 +2356,22 @@ void BaseHeightMapRenderObjClass::foliageHit(const Vector3 &location, Real radiu
 		m_grassBuffer->blast(location, GRASS_BLAST_SHARE * radius);
 }
 
-void BaseHeightMapRenderObjClass::addCrater(const Vector3 &location, Real radius)
+//=============================================================================
+// BaseHeightMapRenderObjClass::addCrater
+//=============================================================================
+void BaseHeightMapRenderObjClass::addCrater(const Vector3 &location, Real blastRadius)
 {
 #ifdef DO_SCORCH
-	if (groundMarksOn() && !TheTerrainLogic->isUnderwater(location.X, location.Y)
-			&& m_craters.add(location.X, location.Y, radius)) {
+	const Real radius = GroundMarks::craterRadius(blastRadius);
+	const Coord3D at = { location.X, location.Y, location.Z };
+	if (radius <= 0.0f || !groundMarksOn() || TheTerrainLogic->isUnderwater(location.X, location.Y)
+			|| TheTerrainLogic->getHighestLayerForDestination(&at) != LAYER_GROUND) {
+		return;	// too small to dig, or it fell in water or on a bridge or a wall
+	}
+	if (!isInSight(location.X, location.Y)) {
+		const UnseenScorch crater = { location, blastRadius, SCORCH_1, TRUE };
+		keepUntilSeen(crater);
+	} else if (m_craters.add(location.X, location.Y, radius)) {
 		m_cratersBuilt = FALSE;
 		DEBUG_LOG(("CRATER: frame %d at (%.0f,%.0f) radius %.1f, %d held\n", TheGameLogic->getFrame(),
 			location.X, location.Y, radius, m_craters.held()));
@@ -2454,13 +2486,18 @@ void BaseHeightMapRenderObjClass::addScorchOnceSeen(const Vector3 &location, Rea
 	if (isInSight(location.X, location.Y)) {
 		addScorch(location, radius, type);
 	} else {
-		// no more than the ground holds once they are seen, the oldest out first
-		if (m_unseenScorches.size() >= MAX_SCORCH_MARKS) {
-			m_unseenScorches.erase(m_unseenScorches.begin());
-		}
-		const UnseenScorch scorch = { location, radius, type };
-		m_unseenScorches.push_back(scorch);
+		const UnseenScorch scorch = { location, radius, type, FALSE };
+		keepUntilSeen(scorch);
 	}
+}
+
+void BaseHeightMapRenderObjClass::keepUntilSeen(const UnseenScorch &scorch)
+{
+	// no more than the ground holds once they are seen, the oldest out first
+	if (m_unseenScorches.size() >= MAX_SCORCH_MARKS) {
+		m_unseenScorches.erase(m_unseenScorches.begin());
+	}
+	m_unseenScorches.push_back(scorch);
 }
 
 //=============================================================================
@@ -2843,7 +2880,10 @@ void BaseHeightMapRenderObjClass::stepTrees(void)
 		FoliagePlacement::settleSites(m_unseenScorches, [](const UnseenScorch &scorch) {
 			return isInSight(scorch.location.X, scorch.location.Y) ? FoliagePlacement::SITE_KNOWN : FoliagePlacement::SITE_UNSEEN;
 		}, [this](const UnseenScorch &scorch) {
-			addScorch(scorch.location, scorch.radius, scorch.type);
+			if (scorch.dug)
+				addCrater(scorch.location, scorch.radius);
+			else
+				addScorch(scorch.location, scorch.radius, scorch.type);
 		});
 		if (m_grassBuffer)
 			m_grassBuffer->clearSeenBlasts();

@@ -477,16 +477,16 @@ TEST(dx11post_a_warp_bends_the_edge_its_ring_crosses_and_clearing_it_gives_the_f
 	unsigned char * picture = new unsigned char[SURFACE_SIZE * SURFACE_SIZE * BYTES_A_PIXEL];
 	fill_diagonal(picture);
 
-	// The blast sits in the dark half and its ring touches the diagonal square on, where pushing
+	// The blast sits in the dark half and its front touches the diagonal square on, where pushing
 	// the picture outward moves the edge rather than sliding it along itself.
-	DX11PostWarp warp;
+	DX11PostWarp warp = {};
 	warp.CentreX = 0.3f;
 	warp.CentreY = 0.7f;
 	warp.Radius = 0.4f;
-	warp.Pull = 0.0f;
+	warp.Seed = 1.7f;
 	warp.RingRadius = 0.28f;
 	warp.RingWidth = 0.05f;
-	warp.RingStrength = 0.1f;
+	warp.RingStrength = 1.0f;
 	warp.RingSquash = 1.0f;
 	DX11Post_Set_Warps(&warp, 1);
 
@@ -509,6 +509,52 @@ TEST(dx11post_a_warp_bends_the_edge_its_ring_crosses_and_clearing_it_gives_the_f
 	CHECK(result != NULL);
 	if (result != NULL) {
 		CHECK_EQ(0u, differing_pixels(picture, result, pitch));
+		delete [] result;
+	}
+	delete [] picture;
+}
+
+// The radii and strengths of the shocks travel in fields other passes use, so this also proves that
+// the warp pass gets its own.
+TEST(dx11post_a_big_blasts_shock_is_a_thin_bright_line_with_nothing_ahead_of_it)
+{
+	DeviceFixture fixture;
+	if (!fixture.Create()) {
+		printf("skip: no Direct3D 11 device on this machine\n");
+		return;
+	}
+
+	unsigned char * picture = new unsigned char[SURFACE_SIZE * SURFACE_SIZE * BYTES_A_PIXEL];
+	fill_flat(picture, DARK_LEVEL);
+
+	DX11PostWarp warp = {};
+	warp.CentreX = 0.5f;
+	warp.CentreY = 0.5f;
+	warp.Radius = 1.0f;
+	warp.Seed = 1.7f;
+	warp.RingSquash = 1.0f;
+	warp.ShockRadius = 0.4f;
+	warp.ShockStrength = 1.0f;
+	DX11Post_Set_Warps(&warp, 1);
+
+	const DX11PostEffect chain[] = { DX11_POST_COPY };
+	unsigned pitch = 0;
+	unsigned char * result = run_chain(fixture, chain, 1, picture, pitch);
+	DX11Post_Set_Warps(NULL, 0);
+	CHECK(result != NULL);
+	if (result != NULL) {
+		unsigned bright = 0;
+		for (unsigned y = 0; y < SURFACE_SIZE; ++y) {
+			for (unsigned x = 0; x < SURFACE_SIZE; ++x) {
+				const unsigned level = pixel_level(result, pitch, x, y);
+				CHECK(level >= DARK_LEVEL);
+				bright += (level > DARK_LEVEL + 40u) ? 1u : 0u;
+			}
+		}
+		CHECK(bright > SURFACE_SIZE);
+		CHECK(bright < SURFACE_SIZE * SURFACE_SIZE / 4u);
+		CHECK_EQ(DARK_LEVEL, pixel_level(result, pitch, SURFACE_SIZE / 2, SURFACE_SIZE / 2));
+		CHECK_EQ(DARK_LEVEL, pixel_level(result, pitch, 0, 0));
 		delete [] result;
 	}
 	delete [] picture;

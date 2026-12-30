@@ -175,12 +175,12 @@ void W3DGameClient::addGroundMark(const Coord3D *pos, Real radius, Int type)
 }
 
 //-------------------------------------------------------------------------------------------------
-void W3DGameClient::addCrater(const Coord3D *pos, Real radius)
+void W3DGameClient::addCrater(const Coord3D *pos, Real blastRadius)
 {
 	const Coord3D at = *pos;
-	LOGIC_AFTER_TICK( [=]() { addCrater( &at, radius ); } );
+	LOGIC_AFTER_TICK( [=]() { addCrater( &at, blastRadius ); } );
 	if (TheTerrainRenderObject)
-		TheTerrainRenderObject->addCrater(Vector3(pos->x, pos->y, pos->z), radius);
+		TheTerrainRenderObject->addCrater(Vector3(pos->x, pos->y, pos->z), blastRadius);
 }
 
 //-------------------------------------------------------------------------------------------------

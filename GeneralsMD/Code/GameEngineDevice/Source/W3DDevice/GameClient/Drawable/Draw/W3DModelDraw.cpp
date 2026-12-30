@@ -36,6 +36,7 @@
 
 #define NO_DEBUG_CRC
 
+#include "Common/ArchiveFileSystem.h"
 #include "Common/crc.h"
 #include "Common/CRCDebug.h"
 #include "Common/EarlyCommandLine.h"
@@ -105,6 +106,7 @@
 #include <cctype>
 #include <random>
 #include <string>
+#include <unordered_map>
 
 /// Models whose headlights were showing the last time the drawables were drawn.  A render pass
 /// draws them only when the logic clock has moved (W3DView::update), which with the frame rate
@@ -3358,13 +3360,6 @@ static bool isWreckShaderOn()
 	return !isRefused && RenderEffects::DissolveAvailable();
 }
 
-/// Off without -shaderbuildings: the derived hurt files have to be in the game's data first, or the soot lands on sheets painted burnt.
-static bool isBuildingShaderTried()
-{
-	static const bool isAsked = findEarlyCommandLineOption( L"-shaderbuildings" ) != NULL;
-	return isAsked && RenderEffects::DissolveAvailable();
-}
-
 /** How the last blow left the turret: the same on the hulk and on every thrown piece, since both ask
 	* with the dead machine's number.  Never the simulation's dice, which this must not move. */
 struct TurretFate
@@ -3414,13 +3409,11 @@ static const ShaderWreck *findShaderWreck( const AsciiString &model )
 	return NULL;
 }
 
-/** The one model trial (-shaderbuildings): a side's building is drawn from its whole file and from
-	* one derived file for each way it is hurt.  The snow and the soot are the shader's, and a hurt one's
-	* night is its own hidden panes and lamps.  The name says all of it: the side's letter, a B, the
-	* building, and after the last _ the part (A1) with the state among it, D, E or R for the hurt, N for
-	* night and S for snow, in any order.
-	* ponytail: read off EA's names alone, so a mod whose building is named so and has no snowless file
-	* draws nothing; ask the asset manager for the file first if this leaves the trial. */
+/** One model for a building: a side's building is drawn from its whole file and from one derived file
+	* for each way it is hurt.  The snow and the soot are the shader's, and a hurt one's night is its own
+	* hidden panes and lamps.  The name says all of it: the side's letter, a B, the building, and after
+	* the last _ the part (A1) with the state among it, D, E or R for the hurt, N for night and S for
+	* snow, in any order.  Only a file out of an archive packed for this is drawn so (isPackedWhole). */
 static const char SIDE_LETTERS[] = "ANU";
 static const char HURT_LETTERS[] = "DER";
 /// Painted with their snow, and without a snowless twin to draw instead.
@@ -3471,13 +3464,32 @@ struct BuildingState
 	std::string drawn;			///< the file it is drawn from
 	char hurt = 0;					///< one of HURT_LETTERS where the shader has to burn the paint
 	bool isNight = false;		///< whether the lamps in that hurt file burn
-	bool takesSnow = false;
+	bool takesSnow = false;	///< the shader's snow, so false for a building that keeps the look it was painted with
 };
-static BuildingState readBuildingState( const char *modelName )
+
+/** Whether the model comes out of an archive packed with whole buildings, which holds Art\WholeBuildings_<side's
+	* letter>.txt.  EA's hurt file, a mod's and one from an archive older than that are painted burnt already,
+	* and soot over them would burn them twice. */
+static bool isPackedWhole( const std::string &model )
+{
+	static thread_local std::unordered_map<std::string, bool> answers;		// asked of every building on the screen, every frame
+	const auto known = answers.find( model );
+	if( known != answers.end() )
+		return known->second;
+	const std::string mark = std::string( "Art\\WholeBuildings_" ) + (char)toupper( (unsigned char)model[0] ) + ".txt";
+	const AsciiString archive = TheArchiveFileSystem->getArchiveFilenameForFile( AsciiString( mark.c_str() ) );
+	const bool isWhole = archive.isNotEmpty()
+		&& archive == TheArchiveFileSystem->getArchiveFilenameForFile( AsciiString( ("Art\\W3D\\" + model + ".w3d").c_str() ) );
+	answers[model] = isWhole;
+	return isWhole;
+}
+
+/// The state its name spells, wherever its file comes from.
+static BuildingState spellBuildingState( const char *modelName )
 {
 	BuildingState state;
 	state.snowless = state.drawn = modelName;
-	if( !isBuildingShaderTried() || !*modelName || !strchr( SIDE_LETTERS, toupper( (unsigned char)modelName[0] ) )
+	if( !*modelName || !strchr( SIDE_LETTERS, toupper( (unsigned char)modelName[0] ) )
 		|| toupper( (unsigned char)modelName[1] ) != 'B' || startsWithAny( modelName, STATES_WITH_OWN_SNOW ) )
 		return state;
 	state.takesSnow = true;
@@ -3505,12 +3517,22 @@ static BuildingState readBuildingState( const char *modelName )
 	return state;
 }
 
+static BuildingState readBuildingState( const char *modelName )
+{
+	BuildingState state = spellBuildingState( modelName );
+	if( state.takesSnow && isWreckShaderOn() && isPackedWhole( state.drawn ) )
+		return state;
+	BuildingState asPainted;
+	asPainted.snowless = asPainted.drawn = modelName;
+	return asPainted;
+}
+
 /// The model a state is drawn with, which is the one its skin is looked up for.
 static AsciiString drawnModelName( const AsciiString &stateModel )
 {
 	if( const ShaderWreck *wreck = findShaderWreck( stateModel ) )
 		return AsciiString( wreck->machine );
-	return isBuildingShaderTried() ? AsciiString( readBuildingState( stateModel.str() ).drawn.c_str() ) : stateModel;
+	return AsciiString( readBuildingState( stateModel.str() ).drawn.c_str() );
 }
 
 /** A state's animation as the drawn model's file has it.  A hurt file brings the day's and the night's,
@@ -3519,10 +3541,12 @@ static HAnimClass *getDrawnAnimHandle( const W3DAnimationInfo &info )
 {
 	const char *name = info.getName().str();
 	const char *dot = strchr( name, '.' );
-	if( dot == NULL || !isBuildingShaderTried() )
+	if( dot == NULL )
 		return info.getAnimHandle();
-	const std::string stateModel( name, dot );
-	const std::string drawn = readBuildingState( stateModel.c_str() ).drawn + '.' + readBuildingState( dot + 1 ).snowless;
+	const BuildingState building = readBuildingState( std::string( name, dot ).c_str() );
+	if( !building.takesSnow )
+		return info.getAnimHandle();
+	const std::string drawn = building.drawn + '.' + spellBuildingState( dot + 1 ).snowless;
 	if( drawn == name )
 		return info.getAnimHandle();
 	return W3DAnimationInfo( AsciiString( drawn.c_str() ), info.isIdleAnim(), info.getDistanceCovered() ).getAnimHandle();
@@ -3542,8 +3566,6 @@ UnsignedInt shaderPaint( const Drawable *draw, const RenderObjClass &model )
 	const Bool isSnowy = TheGlobalData->m_weather == WEATHER_SNOWY;
 	if( draw == NULL || draw->isKindOf( KINDOF_STRUCTURE ) )
 	{
-		if( !isBuildingShaderTried() )
-			return 0;
 		const BuildingState building = readBuildingState( bareModelName( model ) );
 		const UnsignedInt soot = building.hurt == 0 ? 0 : (building.hurt == 'D' ? DRAW_PAINT_SOOT : DRAW_PAINT_SOOT_RUIN);
 		return soot | (isSnowy && building.takesSnow ? DRAW_PAINT_SNOW_BUILDING : 0);

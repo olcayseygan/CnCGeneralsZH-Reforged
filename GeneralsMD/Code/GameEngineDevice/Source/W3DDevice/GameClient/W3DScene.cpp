@@ -1956,7 +1956,7 @@ static void handBlastLights(RefRenderObjListClass &dynamicLights, const CameraCl
 		slot[4] = night.red / base[0]; slot[5] = night.green / base[1]; slot[6] = night.blue / base[2];
 		slot[7] = night.inner;
 		slot[8] = slot[4] * night.ambient; slot[9] = slot[5] * night.ambient; slot[10] = slot[6] * night.ambient;
-		slot[11] = 0.0f;
+		slot[11] = -night.hull;	// below nought is no room but where a traced ray ends (dx11raylights.cpp)
 	}
 	for (size_t i = 0; i < nearest.size() && count < BLAST_LIGHT_SLOTS; ++i)
 	{

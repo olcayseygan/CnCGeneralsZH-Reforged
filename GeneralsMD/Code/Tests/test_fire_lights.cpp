@@ -183,10 +183,29 @@ TEST(a_building_lights_past_its_walls_and_never_glows_and_a_lamp_does)
 	CHECK(house.inner < 50.0f);
 	CHECK(house.z > 0.0f && house.z < 50.0f);
 	CHECK_EQ(house.glowSize, 0.0f);
+	// a traced ray ends past the corners, half diagonal 50, and short of the light's own reach
+	CHECK(house.hull >= 50.0f - 0.01f && house.hull < house.reach);
 	const NightLights::Light lamp = NightLights::lamp(0.0f, 0.0f, 30.0f, 30.0f);
+	CHECK_EQ(lamp.hull, 0.0f);
 	CHECK(lamp.glowSize > 0.0f);
 	CHECK(lamp.z < 30.0f);
 	CHECK(lamp.reach >= 70.0f);
+}
+
+TEST(a_reactor_lights_green_an_airfield_cold_and_any_other_building_warm)
+{
+	const NightLights::Light warm = NightLights::building(0.0f, 0.0f, 0.0f, 40.0f, 30.0f, 50.0f);
+	NightLights::Light reactor = warm, airfield = warm, barracks = warm;
+	NightLights::colourByModel("ABPWRPLANT_DNS", reactor);
+	NightLights::colourByModel("ABArFrcCmd_N", airfield);
+	NightLights::colourByModel("ABBarracks_N", barracks);
+	CHECK(reactor.green > reactor.red && reactor.green > reactor.blue);
+	CHECK(airfield.blue > airfield.red);
+	CHECK_EQ(barracks.red, warm.red);
+	CHECK_EQ(barracks.green, warm.green);
+	CHECK_EQ(barracks.blue, warm.blue);
+	NightLights::colourByModel("AB", barracks);	// shorter than any name in the table
+	CHECK_EQ(barracks.green, warm.green);
 }
 
 TEST(lamp_props_come_on_one_by_one_through_the_dusk)

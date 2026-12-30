@@ -3761,6 +3761,8 @@ void W3DModelDraw::handleClientTurretPositioning()
 {
 	if (!m_curState || !(m_curState->m_validStuff & ModelConditionInfo::TURRETS_VALID))
 		return;
+	if (m_renderObject && isShaderWreck(*getDrawable(), *m_renderObject))
+		return;	// its turret is gone or lies where the blow left it (hideLostParts)
 
 	for (int tslot = 0; tslot < MAX_TURRETS; ++tslot)
 	{
@@ -3855,6 +3857,8 @@ void W3DModelDraw::handleClientRecoil()
 	{
 		return;
 	}
+	if (m_renderObject && isShaderWreck(*getDrawable(), *m_renderObject))
+		return;	// as in handleClientTurretPositioning
 
 	const W3DModelDrawModuleData* d = getW3DModelDrawModuleData();
 

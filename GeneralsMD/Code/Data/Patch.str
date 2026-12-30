@@ -11891,6 +11891,22 @@ SKIN:TunnelLamps
 "Tunnel Lamps"
 END
 
+SKIN:MineMonster
+"Mine Monster"
+END
+
+SKIN:SandbagArmor
+"Sandbag Armor"
+END
+
+SKIN:MineRoller
+"Mine Roller"
+END
+
+SKIN:ReserveFuel
+"Reserve Fuel"
+END
+
 SKIN:EarnedDrop
 "MATCH DROP"
 END

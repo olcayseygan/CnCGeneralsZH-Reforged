@@ -26817,6 +26817,22 @@ SKIN:TunnelLamps
 "Лампы туннеля"
 END
 
+SKIN:MineMonster
+"Шахтный монстр"
+END
+
+SKIN:SandbagArmor
+"Мешки с песком"
+END
+
+SKIN:MineRoller
+"Минный каток"
+END
+
+SKIN:ReserveFuel
+"Запас топлива"
+END
+
 GUI:MvpUnits
 "Уничтожено юнитов"
 END

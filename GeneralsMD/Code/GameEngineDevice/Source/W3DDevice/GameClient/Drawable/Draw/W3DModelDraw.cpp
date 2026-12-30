@@ -4558,6 +4558,7 @@ static Bool nightLightOf(RenderObjClass* robj, const Drawable* draw, const Model
 	AABoxClass box = robj->Get_Bounding_Box();
 	light = NightLights::building(box.Center.X, box.Center.Y, box.Center.Z - box.Extent.Z,
 		box.Extent.X, box.Extent.Y, 2.0f * box.Extent.Z);
+	NightLights::colourByModel(model, light);
 	return TRUE;
 }
 
@@ -4671,15 +4672,6 @@ Int W3DModelDraw::pickNightLights(const CameraClass& camera, NightLights::Light*
 		}
 	}
 
-	// While this frame's rays trace the slots' lights (the Ray Traced shadow level), a building's light,
-	// which sits inside the building, would be stopped by its own walls on every ray: the buildings
-	// (the lights with no card) sit it out and the lamps keep theirs.
-#ifdef _WIN32
-	const Bool traced = Direct3D11_Ray_Shade_Waiting();
-#else
-	const Bool traced = FALSE;
-#endif
-
 	const Vector3 eye = camera.Get_Position();
 	static std::vector< std::pair<Real, const NightLights::Light*> > nearest;
 	nearest.clear();
@@ -4692,8 +4684,6 @@ Int W3DModelDraw::pickNightLights(const CameraClass& camera, NightLights::Light*
 			if (light.glowSize > 0.0f && s_nightGlows.size() < NightLights::MAX_GLOWS
 				&& !camera.Cull_Sphere(SphereClass(Vector3(light.glowX, light.glowY, light.glowZ), light.glowSize)))
 				s_nightGlows.push_back(light);
-			if (traced && light.glowSize <= 0.0f)
-				continue;
 			const Vector3 at(light.x, light.y, light.z);
 			if (camera.Cull_Sphere(SphereClass(at, light.reach)))
 				continue;

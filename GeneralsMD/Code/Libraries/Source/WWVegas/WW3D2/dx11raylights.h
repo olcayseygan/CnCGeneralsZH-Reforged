@@ -5,8 +5,8 @@
 ** building lights the ground in front of it.  Here the opaque scene's receivers stand down for them
 ** (Upload_Pixel_Constants sends no lights while Ray_Lights_Pending) and, once the opaque world but
 ** the batched trees is down, one compute pass works the same lights out per pixel from the scene's depth with a shadow
-** ray to each through the ray grid (dx11raygrid.h), then multiplies the gain onto the scene and
-** clamps it as the programs' saturate did.  The pass is DX11BackendClass::Trace_Ray_Lights, whose
+** ray to each through the ray grid (dx11raygrid.h), then multiplies the gain onto the scene, up to
+** white as the programs' saturate did.  The pass is DX11BackendClass::Trace_Ray_Lights, whose
 ** half of the class is in dx11raylights.cpp; this holds its programs, textures and queries.
 **
 ** Distributed under the repository's GPL-3.0 terms; see LICENSE.md.
@@ -85,9 +85,7 @@ private:
 	ID3D11ComputeShader * Trace;	///< one ray a thread, over the queue
 	ID3D11ComputeShader * Shade;	///< the lights each pixel keeps
 	ID3D11PixelShader * Multiply;	///< the gain onto the scene, through LightBlend
-	ID3D11PixelShader * Clamp;		///< then white under a MIN blend, where a light reached
 	ID3D11BlendState * LightBlend;
-	ID3D11BlendState * ClampBlend;
 	ID3D11Buffer * ConstantBuffer;
 	ID3D11Buffer * Jobs;
 	ID3D11UnorderedAccessView * JobsWrite;

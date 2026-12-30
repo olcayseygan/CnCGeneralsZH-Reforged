@@ -26,6 +26,7 @@
 #pragma once
 
 #include <math.h>
+#include <string.h>
 
 namespace FireLights {
 
@@ -287,19 +288,25 @@ struct Light {
 	float x, y, z, reach, inner;
 	float red, green, blue;		///< the facing surface's light
 	float ambient;						///< of that, on every surface it reaches whichever way it faces
+	float hull;								///< how far round it its own building's walls reach, where a traced ray to it ends; 0 for none
 	float glowX, glowY, glowZ, glowSize;	///< the lamp's own card; size 0 for none
 	unsigned int id;					///< the drawable's, so its second draw module adds no second light
 };
 
-inline bool sameNoCase(const char *a, const char *b)
+inline bool startsWithNoCase(const char *a, const char *front)
 {
-	for (; *a && *b; ++a, ++b) {
+	for (; *front; ++a, ++front) {
 		const char ca = (*a >= 'A' && *a <= 'Z') ? (char)(*a + 32) : *a;
-		const char cb = (*b >= 'A' && *b <= 'Z') ? (char)(*b + 32) : *b;
+		const char cb = (*front >= 'A' && *front <= 'Z') ? (char)(*front + 32) : *front;
 		if (ca != cb)
 			return false;
 	}
-	return *a == *b;
+	return true;
+}
+
+inline bool sameNoCase(const char *a, const char *b)
+{
+	return strlen(a) == strlen(b) && startsWithNoCase(a, b);
 }
 
 /// A night model with its windows lit: EA's are named with a last suffix that holds an N (_N, _DN,
@@ -346,6 +353,7 @@ inline Light lamp(float cx, float cy, float top, float height)
 	light.inner = 8.0f;
 	light.red = 0.9f; light.green = 0.66f; light.blue = 0.36f;
 	light.ambient = 0.25f;
+	light.hull = 0.0f;
 	light.glowX = cx; light.glowY = cy; light.glowZ = top - 1.0f;
 	const float size = height * 0.35f;
 	light.glowSize = size < 10.0f ? 10.0f : (size > 40.0f ? 40.0f : size);
@@ -355,7 +363,8 @@ inline Light lamp(float cx, float cy, float top, float height)
 
 /// A building whose windows are lit, out of its model's world box: inside it a little above the
 /// ground, so its own walls and roof face away and only the ground round it and what stands there
-/// take the light.  No card: the windows glow by themselves (selflit.h).
+/// take the light.  A traced ray would meet those walls first, so it ends at the hull, the circle round
+/// the building's corners.  No card: the windows glow by themselves (selflit.h).
 inline Light building(float cx, float cy, float bottom, float halfX, float halfY, float height)
 {
 	Light light;
@@ -366,9 +375,26 @@ inline Light building(float cx, float cy, float bottom, float halfX, float halfY
 	light.inner = half * 0.6f;
 	light.red = 0.85f; light.green = 0.55f; light.blue = 0.22f;
 	light.ambient = 0.08f;
+	light.hull = half;
 	light.glowX = light.glowY = light.glowZ = light.glowSize = 0.0f;
 	light.id = 0;
 	return light;
+}
+
+/// The buildings whose own lamps are not a warm window's: the USA reactor's green rods and shutters and
+/// the Airfield's cold floodlights.  A model by the front of its name, so all its night states count.
+inline void colourByModel(const char *model, Light &light)
+{
+	static const struct { const char *front; float red, green, blue; } COLOURS[] = {
+		{ "ABPwrPlant", 0.50f, 0.80f, 0.20f },
+		{ "ABArFrcCmd", 0.62f, 0.70f, 0.80f },
+	};
+	for (const auto &colour : COLOURS) {
+		if (startsWithNoCase(model, colour.front)) {
+			light.red = colour.red; light.green = colour.green; light.blue = colour.blue;
+			return;
+		}
+	}
 }
 
 /// A searchlight: a white pool where its beam comes down, and a card on the lamp.
@@ -380,6 +406,7 @@ inline Light spot(float x, float y, float ground, float headX, float headY, floa
 	light.inner = 15.0f;
 	light.red = 0.8f; light.green = 0.8f; light.blue = 0.85f;
 	light.ambient = 0.2f;
+	light.hull = 0.0f;
 	light.glowX = headX; light.glowY = headY; light.glowZ = headZ; light.glowSize = 18.0f;
 	light.id = 0;
 	return light;

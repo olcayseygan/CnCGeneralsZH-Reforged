@@ -57,13 +57,15 @@ $env:ZH_UNATTENDED = "1"	# every game this starts is unattended: no box may wait
 Add-Type -AssemblyName System.Drawing
 $run = Join-Path $PSScriptRoot "GeneralsMD\Run"
 # A user data folder of its own with reforged-look.ini as its Options.ini: the renderers are compared on
-# the Reforged picture, and the player's file, or none, would be some other picture.  Less the rows
-# only Direct3D 11 draws, which the -d3d9 shot lacks and this would count as the backend's error.
+# the Reforged picture, and the player's file, or none, would be some other picture.  The rows only
+# Direct3D 11 draws are written as off, since the -d3d9 shot lacks them and this would count them as the
+# backend's error.  Leaving a row out is not off: a missing one takes its default, on for the last four.
+$direct3D11Only = 'WaterFoam', 'TeamGlow', 'CloudStyle', 'ReforgedWater', 'TerrainRelief', 'SnowCover', 'KeepWrecks'
 $shots = Join-Path $env:TEMP "dx11check_userdata"
 $env:ZH_USER_DATA_DIR = $shots
 $null = New-Item -ItemType Directory -Force $shots
-Get-Content (Join-Path $PSScriptRoot "reforged-look.ini") | Where-Object { $_ -notmatch '^(WaterFoam|TeamGlow|CloudStyle) ' } |
-  Set-Content (Join-Path $shots "Options.ini")
+$sharedRows = Get-Content (Join-Path $PSScriptRoot "reforged-look.ini") | Where-Object { ($_ -split ' ')[0] -notin $direct3D11Only }
+$sharedRows + ($direct3D11Only | ForEach-Object { "$_ = 0" }) | Set-Content (Join-Path $shots "Options.ini")
 $tmp = Join-Path $env:TEMP "dx11check"
 if (-not (Test-Path $tmp)) { $null = New-Item -ItemType Directory $tmp }
 

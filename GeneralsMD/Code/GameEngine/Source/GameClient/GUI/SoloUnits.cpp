@@ -335,9 +335,9 @@ static void closeStage( void )
 
 static void openStage( void )
 {
-	if (s_units[ s_unit ].unitClass == CLASS_BUILDING)
+	if (s_units[ s_unit ].unitClass == CLASS_BUILDING && unitCustomizeIsOpen())
 	{
-		closeStage();		// a building stands still in the page itself (drawStill)
+		closeStage();		// what dresses a building is shown as a picture there
 		return;
 	}
 	homeSetStage( HOME_STAGE_UNIT );
@@ -646,21 +646,12 @@ static void drawUnitGround( void )
 	homeHeadFrame();
 }
 
-/// for a building, its model turning slowly, and for a unit without art of its own, the Angry Mob, its portrait
-static void drawStill( const OnlineBoard &board, const ShownUnit &unit )
+/// the portrait of what has no model of its own, the Angry Mob
+static void drawPortrait( const OnlineBoard &board, const ShownUnit &unit )
 {
-	enum { STILL_LEFT = 760, STILL_TOP = 250, STILL_RIGHT = 1410, STILL_FOOT = 770, TURN_MS = 24000 };
-	static const Color HOUSE = GameMakeColor( 0x2a, 0x6e, 0xd8, 0xff );
+	enum { STILL_LEFT = 760, STILL_TOP = 250, STILL_RIGHT = 1410, STILL_FOOT = 770 };
 	homeHead( FALSE );
-	if (unit.unitClass != CLASS_BUILDING)
-	{
-		board.picture( unit.portrait, STILL_LEFT, STILL_TOP, STILL_RIGHT, STILL_FOOT );
-		return;
-	}
-	drawUnitGround();
-	const IRegion2D at = board.at( STILL_LEFT, STILL_TOP, STILL_RIGHT, STILL_FOOT );
-	TheDisplay->drawModelPreview( unit.thing->getName(), 0, HOUSE, at.lo.x, at.lo.y, at.hi.x - at.lo.x, at.hi.y - at.lo.y,
-		(Real)( Clock_Milliseconds() % TURN_MS ) / TURN_MS, FALSE );
+	board.picture( unit.portrait, STILL_LEFT, STILL_TOP, STILL_RIGHT, STILL_FOOT );
 }
 
 static void drawName( const OnlineBoard &board, const ShownUnit &unit )
@@ -819,7 +810,7 @@ static void drawUnit( const OnlineBoard &board )
 	if (s_hasStage)
 		drawUnitGround();
 	else
-		drawStill( board, unit );
+		drawPortrait( board, unit );
 	drawName( board, unit );
 	drawWords( board, s_card.words, WORDS_LEFT, WORDS_TOP, WORDS_ROOM );
 	PointedSkill pointed = {};

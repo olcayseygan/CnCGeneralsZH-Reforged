@@ -5531,6 +5531,18 @@ void Object::onDie( DamageInfo *damageInfo )
 
 	FogOrder_structureGone( this );
 
+	// for the wreck's look alone: the drawing reads it, logic never does.  Here and not in the slow death,
+	// which a crushed machine has none of.  A hulk dies too, of its own lifetime, and keeps the blow its
+	// machine took
+	if( getDrawable() && !isKindOf( KINDOF_HULK ) )
+	{
+		Drawable::KillingBlow blow;
+		blow.machine = getID();
+		blow.share = damageInfo->out.m_actualDamageDealt / max( m_body->getMaxHealth(), 1.0f );
+		blow.frame = TheGameLogic->getFrame();
+		getDrawable()->setKillingBlow( blow );
+	}
+
 	//
 	// FIRST, call our die modules - unless nothing has been built here yet, in which case they are
 	// exactly what must not run: the die modules are the explosion, the collapse and the rubble of a

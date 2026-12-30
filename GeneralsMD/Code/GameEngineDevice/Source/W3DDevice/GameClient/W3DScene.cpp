@@ -1136,7 +1136,10 @@ static unsigned chooseDrawEffect( const Drawable *draw, Bool translucentPass, fl
 const UnsignedInt WRECK_PATTERNS = 4;
 const Real WRECK_PATTERN_APART = 37.0f;
 // how long a wreck stays too warm for the snow; only one the Wrecks Stay option keeps gets there
-const Real WRECK_COLD_AFTER_SECONDS = 25.0f;
+const UnsignedInt WRECK_COLD_AFTER_SECONDS = 25;
+// the snow settles in steps, since wrecks that wear as much are one instanced draw: by the second, the
+// wrecks of a fight in the snow were a draw each
+const UnsignedInt WRECK_SNOW_STEP_SECONDS = 5;
 
 //=============================================================================
 /** The looks that leave the paint to be seen, for the snow and the soot on it; the stealth ones and
@@ -1261,12 +1264,13 @@ void RTS3DScene::renderOneObject(RenderInfoClass &rinfo, RenderObjClass *robj, I
 		{
 			// where no look is drawn (the mirror, a filter's target) the soot alone keeps it from standing there new
 			rinfo.drawEffect = RenderEffects::TakesDrawEffect( DRAW_EFFECT_WRECK ) ? DRAW_EFFECT_WRECK : DRAW_PAINT_SOOT_RUIN;
-			// whole seconds, and nought where the look reads nothing: wrecks of one look are one instanced draw
+			// nought where the look reads nothing, for the same instancing
 			const Bool takesSnow = ( shaderPaint( draw, *robj ) & DRAW_PAINT_SNOWS ) != 0;
-			const Real sinceDeath = (Real)( ( TheGameLogic->getFrame() - draw->getKillingBlow().frame ) / LOGICFRAMES_PER_SECOND );
+			const UnsignedInt sinceDeath = ( TheGameLogic->getFrame() - draw->getKillingBlow().frame ) / LOGICFRAMES_PER_SECOND;
+			const UnsignedInt snowedFor = min( sinceDeath / WRECK_SNOW_STEP_SECONDS * WRECK_SNOW_STEP_SECONDS, WRECK_COLD_AFTER_SECONDS );
 			const Real burntAway = max( (Real)draw->getDissolveForDraw(), 0.0f );
 			rinfo.drawEffectParameters[0] = burntAway;
-			rinfo.drawEffectParameters[1] = takesSnow ? min( sinceDeath / WRECK_COLD_AFTER_SECONDS, 1.0f ) : 0.0f;
+			rinfo.drawEffectParameters[1] = takesSnow ? (Real)snowedFor / WRECK_COLD_AFTER_SECONDS : 0.0f;
 			rinfo.drawEffectParameters[2] = burntAway > 0.0f ? robj->Get_Transform().Get_Translation().Z : 0.0f;
 			rinfo.drawEffectParameters[3] = (float)( draw->getID() % WRECK_PATTERNS ) * WRECK_PATTERN_APART;
 		}

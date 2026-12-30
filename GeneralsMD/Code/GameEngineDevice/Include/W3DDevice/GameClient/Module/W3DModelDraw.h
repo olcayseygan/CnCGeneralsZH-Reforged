@@ -654,14 +654,14 @@ private:
 /// the skin this machine sees in that slot of draw's object when it shows this model, 0 for none; the debris asks too
 Int ownerSkin( const Drawable *draw, const AsciiString &modelName, TankSkinSlot slot = TANK_SKIN_LOOK );
 
-/// whether this is a hulk lying as its machine's own model, whose paint DRAW_EFFECT_WRECK burns
-Bool isShaderWreck( const Drawable &draw, const RenderObjClass &model );
+/// whether this model of the drawable's is a machine lying as its own wreck, whose paint DRAW_EFFECT_WRECK burns
+Bool isShaderWreck( Drawable &draw, const RenderObjClass &model );
 
 /// what the weather and the hurt lay on this model's paint, as DRAW_PAINT_* flags; no drawable for a building's ghost in the fog
 UnsignedInt shaderPaint( const Drawable *draw, const RenderObjClass &model );
 
-/// whether this thrown piece is the turret of a machine whose last blow was too light to tear it off its shader wreck
-Bool isTurretPieceKept( const Drawable &piece, const AsciiString &modelName );
+/// whether this thrown piece is a part its shader wreck still has: a turret the last blow was too light to tear off
+Bool isPieceStillOnWreck( const Drawable &piece, const AsciiString &modelName );
 
 #endif // __W3DModelDraw_H_
 

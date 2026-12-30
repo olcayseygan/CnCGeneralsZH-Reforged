@@ -36225,7 +36225,7 @@ TEST(effect_skins_dress_what_they_name_and_wait_for_their_conditions)
 		"Skin 50\n  Unit = Crusader\n  Slot = Effect\n  Model = AVLeopard\n  Weapon = CrusaderTankGun AmericaTankCrusader\n"
 		"  FX = WeaponFX_A WeaponFX_B\n  Particle = TreadDirt OwnChips\n  Burn = Ground OwnMist 0 0 1\n  Burn = TURRET OwnSparks 0 0 4 MOVING !DAMAGED\n"
 		"  Burn = Ground OwnDust 0 0 0 Low\n  Burn = Ground OwnHum 0 0 0 Upgrade_ZhrTestNuclear\n"
-		"  Burn = Ground OwnHum 0 0 0 Upgrade_ZhrTestNobodyHas\n  Lamp = Model FFCC40 6 0 0 12 2 0.5 0\n  Beam = 0.5 1 0.25\n  Strands = 2 0.4 1.5 3 1\n  Dashes = 4 60\n  BeamEnd = OwnHum\n"
+		"  Burn = Ground OwnHum 0 0 0 Upgrade_ZhrTestNobodyHas\n  Lamp = Model FFCC40 6 0 0 12 2 0.5 0\n  Beam = 0.5 1 0.25\n  Strands = 2 0.4 1.5 3 1\n  StrandColors = FF0000 00FF00 0000FF\n  Dashes = 4 60\n  BeamEnd = OwnHum\n"
 		"  Beats = 2 0.1 0.4 0.8 1.6\n  Dark = 0.5 0.9 6 0.3\nEnd\n" );
 	CHECK( loadIni( TEST_INI ) );
 	delete TheUpgradeCenter;
@@ -36289,6 +36289,7 @@ TEST(effect_skins_dress_what_they_name_and_wait_for_their_conditions)
 	const TankSkinBeam *beam = TankSkin_beam( LANTERN );
 	CHECK( beam != NULL && beam->width == 0.5f && beam->light == 1.0f && beam->flicker == 0.25f );
 	CHECK( beam != NULL && beam->strands == 2 && beam->turns == 3.0f && beam->dash == 4.0f && beam->pour == 60.0f );
+	CHECK( beam != NULL && beam->strandColors.size() == 3 && beam->strandColors[0].red == 1.0f && beam->strandColors[0].green == 0.0f && beam->strandColors[2].blue == 1.0f );
 	CHECK( beam != NULL && beam->end == "OwnHum" );
 	CHECK( beam != NULL && beam->core.width == 0.5f && beam->core.strength == 0.9f && beam->round.width == 6.0f && beam->round.strength == 0.3f );
 	// a short beat and a long one in two seconds, and the rhythm again
@@ -36304,6 +36305,8 @@ TEST(effect_skins_dress_what_they_name_and_wait_for_their_conditions)
 		"Skin 52\n  Unit = Crusader\n  Slot = Effect\n  Model = AVLeopard\n  Burn = Ground OwnMist 0 0 1 HUNGRY\nEnd\n",
 		"Skin 52\n  Unit = Crusader\n  Slot = Effect\n  Model = AVLeopard\n  Lamp = Model FFCC40 6 0 0 12 2 0 0\nEnd\n",
 		"Skin 52\n  Unit = Crusader\n  Slot = Effect\n  Weapon = CrusaderTankGun\n  Strands = 0 1 1 1 1\nEnd\n",
+		"Skin 52\n  Unit = Crusader\n  Slot = Effect\n  Weapon = CrusaderTankGun\n  Strands = 2 1 1 1 1\n  StrandColors = FF0000 Team\nEnd\n",
+		"Skin 52\n  Unit = Crusader\n  Slot = Effect\n  Weapon = CrusaderTankGun\n  Strands = 2 1 1 1 1\n  StrandColors =\nEnd\n",
 		"Skin 52\n  Unit = Crusader\n  Slot = Effect\n  Weapon = CrusaderTankGun\n  Beats = 1 0.5 0.2\nEnd\n",
 		"Skin 52\n  Unit = Crusader\n  Slot = Effect\n  Weapon = CrusaderTankGun\nEnd\n" };		// changes nothing
 	for( const char *block : REFUSED )

@@ -281,9 +281,9 @@ struct TankSkinBeamDark
 	Real width;													///< against the width of the beam's body
 	Real strength;											///< the share of what lies behind it that it takes, 0 for no line
 };
-/** What an effect skin makes of its unit's beams (Beam, Strands, Dashes, Beats, Dark): the beam's own layers wider or
-	* thinner and brighter or dimmer, steady or in a rhythm, threads wound round its middle, whole or in dashes that run
-	* along it, and black down its middle and round it. */
+/** What an effect skin makes of its unit's beams (Beam, Strands, StrandColors, Dashes, Beats, Dark): the beam's own layers
+	* wider or thinner and brighter or dimmer, steady or in a rhythm, threads wound round its middle, whole or in dashes that
+	* run along it, in one colour or several, and black down its middle and round it. */
 struct TankSkinBeam
 {
 	Real width, light;									///< of the beam's own layers, 1 as they are, 0 for none of them
@@ -295,6 +295,7 @@ struct TankSkinBeam
 	Real spin;													///< turns a second
 	Real dash;													///< a dash's length in world units, 0 for whole threads
 	Real pour;													///< world units a second the dashes run
+	std::vector<RGBColor> strandColors;	///< by turns, a thread each; empty for the beam's own on them all
 	AsciiString end;										///< a particle system that goes along where the beam lands, instead of the beam's own
 	Real rhythm;												///< seconds the Beats take from their first to their first again
 	std::vector<Real> beats;						///< from and to by turns, seconds into the rhythm; empty for a steady beam

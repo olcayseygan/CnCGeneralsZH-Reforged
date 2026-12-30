@@ -1220,9 +1220,16 @@ void W3DLaserDraw::drawStrands( const TankSkinBeam &beam, Real updateScale, cons
 	Vector3 direction = m_beamEnd - m_beamStart;
 	const Real length = direction.Length();
 	const Vector3 white( 1.0f, 1.0f, 1.0f );
-	const Vector3 color = ( hue * ( 1.0f - STRAND_WHITEN ) + white * STRAND_WHITEN ) * ( length > 0.0f ? light : 0.0f );
-	for( SegmentedLineClass *strand : m_strand3D )
-		strand->Set_Color( color );
+	for( size_t s = 0; s < m_strand3D.size(); s++ )
+	{
+		Vector3 own = hue;
+		if( !beam.strandColors.empty() )
+		{
+			const RGBColor &color = beam.strandColors[ s % beam.strandColors.size() ];
+			own.Set( color.red, color.green, color.blue );
+		}
+		m_strand3D[ s ]->Set_Color( ( own * ( 1.0f - STRAND_WHITEN ) + white * STRAND_WHITEN ) * ( length > 0.0f ? light : 0.0f ) );
+	}
 	if( length <= 0.0f )
 		return;
 	direction /= length;

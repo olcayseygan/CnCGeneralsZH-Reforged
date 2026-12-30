@@ -181,9 +181,8 @@ namespace
 	const Int MAX_STRANDS = 32;
 
 	/// RRGGBB, or Team for TEAM_COLOR
-	Color scanColor( INI *ini )
+	Color scanColor( const char *color )
 	{
-		const char *color = ini->getNextToken();
 		if( strcasecmp( color, "Team" ) == 0 )
 			return TEAM_COLOR;
 		char *end = NULL;
@@ -204,7 +203,7 @@ namespace
 		glow.bone = ini->getNextToken();
 		for( Int i = 0; i < glow.bone.getLength(); ++i )
 			glow.spacedBone.concat( glow.bone.getCharAt( i ) == '_' ? ' ' : glow.bone.getCharAt( i ) );
-		const Color color = scanColor( ini );
+		const Color color = scanColor( ini->getNextToken() );
 		Real alpha;
 		glow.teamColor = color == TEAM_COLOR;
 		glow.red = glow.green = glow.blue = 1.0f;
@@ -329,7 +328,7 @@ namespace
 		cover.look = INI::scanIndexList( ini->getNextToken(), LOOKS );
 		cover.seconds = INI::scanReal( ini->getNextToken() );
 		cover.rest = INI::scanReal( ini->getNextToken() );
-		cover.color = scanColor( ini );
+		cover.color = scanColor( ini->getNextToken() );
 		cover.when = scanWhen( ini );
 		if( cover.look == SKIN_COVER_NONE || cover.seconds < 0.0f || cover.rest < 0.0f )
 		{
@@ -419,6 +418,30 @@ namespace
 		}
 	}
 
+	/// StrandColors = <RRGGBB> ...: a colour a strand, from the first again when they run out
+	void parseStrandColors( INI *ini, void *instance, void * /*store*/, const void * /*userData*/ )
+	{
+		std::vector<RGBColor> &colors = ( (SkinDef *)instance )->beam.strandColors;
+		colors.clear();
+		while( const char *token = ini->getNextTokenOrNull() )
+		{
+			const Color color = scanColor( token );
+			if( color == TEAM_COLOR )
+			{
+				DEBUG_LOG(( "StrandColors has Team in it, wanted RRGGBB alone\n" ));
+				throw INI_INVALID_DATA;
+			}
+			RGBColor strand;
+			strand.setFromInt( color );
+			colors.push_back( strand );
+		}
+		if( colors.empty() )
+		{
+			DEBUG_LOG(( "StrandColors names no colour, wanted one or more RRGGBB\n" ));
+			throw INI_INVALID_DATA;
+		}
+	}
+
 	void parseBeamEnd( INI *ini, void *instance, void *store, const void *userData )
 	{
 		INI::parseAsciiString( ini, instance, &( (SkinDef *)instance )->beam.end, userData );
@@ -492,6 +515,7 @@ namespace
 		{ "Beam",			parseBeam,													NULL, 0 },
 		{ "BeamEnd",	parseBeamEnd,												NULL, 0 },
 		{ "Strands",	parseStrands,												NULL, 0 },
+		{ "StrandColors",	parseStrandColors,							NULL, 0 },
 		{ "Dashes",		parseDashes,												NULL, 0 },
 		{ "Beats",		parseBeats,													NULL, 0 },
 		{ "Dark",			parseDark,													NULL, 0 },

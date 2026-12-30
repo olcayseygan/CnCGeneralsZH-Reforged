@@ -268,6 +268,9 @@ if(MSVC)
   option(ZH_LTCG "Optimise Release across source files when linking" ON)
   if(ZH_LTCG)
     set(CMAKE_INTERPROCEDURAL_OPTIMIZATION_RELEASE ON)
+    # Left alone, Visual Studio links with /LTCG:incremental and keeps an .iobj and .ipdb between builds.
+    # Gone stale, they cost the PDB nearly every line number of gameenginedevice and crashed c2.dll.
+    add_link_options($<$<CONFIG:Release>:/LTCG>)
   endif()
 elseif(CMAKE_CXX_COMPILER_ID MATCHES "Clang|GNU")
   # Keyed on the COMPILER, not the OS.  These flags are what a GCC or Clang build needs to compute

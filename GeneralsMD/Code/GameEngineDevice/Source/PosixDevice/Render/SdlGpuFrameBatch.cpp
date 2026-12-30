@@ -20,6 +20,7 @@
 // as one copy pass and then the render passes.  See SdlGpuFrame.h.
 
 #include "SdlGpuFrame.h"
+#include "SdlMultisample.h"
 #include "SdlUploadExtent.h"
 #include "sdl3shadercompile.h"
 
@@ -161,11 +162,13 @@ SDL_GPUGraphicsPipeline * SdlGpuFrame::Clear_Pipeline(unsigned int which, const 
 {
 	const unsigned colourFormat = Target_Colour_Format(destination);
 	const unsigned depthFormat = Target_Depth_Format(destination);
+	const unsigned samples = Target_Samples(destination);
 	const bool hasStencil = depthFormat == SDL_GPU_TEXTUREFORMAT_D24_UNORM_S8_UINT
 		|| depthFormat == SDL_GPU_TEXTUREFORMAT_D32_FLOAT_S8_UINT;
 	which &= (destination.Colour ? 1u : 0u) | (destination.Depth ? 2u : 0u) | (hasStencil ? 4u : 0u);
 	for (const ClearPipelineEntry &entry : ClearPipelines) {
-		if (entry.Which == which && entry.ColourFormat == colourFormat && entry.DepthFormat == depthFormat)
+		if (entry.Which == which && entry.ColourFormat == colourFormat && entry.DepthFormat == depthFormat
+			&& entry.Samples == samples)
 			return entry.Pipeline;
 	}
 	std::string log;
@@ -197,6 +200,7 @@ SDL_GPUGraphicsPipeline * SdlGpuFrame::Clear_Pipeline(unsigned int which, const 
 	info.primitive_type = SDL_GPU_PRIMITIVETYPE_TRIANGLELIST;
 	info.rasterizer_state.fill_mode = SDL_GPU_FILLMODE_FILL;
 	info.rasterizer_state.cull_mode = SDL_GPU_CULLMODE_NONE;
+	info.multisample_state.sample_count = Sdl_Sample_Count(samples);
 	info.depth_stencil_state.enable_depth_test = (which & 2) != 0;
 	info.depth_stencil_state.enable_depth_write = (which & 2) != 0;
 	info.depth_stencil_state.compare_op = SDL_GPU_COMPAREOP_ALWAYS;
@@ -217,7 +221,7 @@ SDL_GPUGraphicsPipeline * SdlGpuFrame::Clear_Pipeline(unsigned int which, const 
 	SDL_GPUGraphicsPipeline *pipeline = SDL_CreateGPUGraphicsPipeline(GpuDevice, &info);
 	if (pipeline == NULL) {
 		fprintf(stderr, "SdlGpuFrame: the clear draw's pipeline: %s\n", SDL_GetError());
-	} else ClearPipelines.push_back({which, colourFormat, depthFormat, pipeline});
+	} else ClearPipelines.push_back({which, colourFormat, depthFormat, samples, pipeline});
 	return pipeline;
 }
 
@@ -350,6 +354,10 @@ void SdlGpuFrame::End_Batch()
 	ConstantBytes.clear();
 	memset(LastConstants,0,sizeof(LastConstants));memset(LastConstantsSize,0,sizeof(LastConstantsSize));
 	Uploads.clear();
+	for (SDL_GPUTexture *dead : DeadTextures) if (Pair.Colour && dead == Pair.Scene.Colour) {
+		Release_Pair(Pair);
+		Pair = ScenePair();
+	}
 	// The batch that could use these has been submitted: SDL keeps each until the GPU is done with it.
 	for (size_t i = 0; i < DeadTextures.size(); ++i) SDL_ReleaseGPUTexture(GpuDevice, DeadTextures[i]);
 	for (size_t i = 0; i < DeadBuffers.size(); ++i) SDL_ReleaseGPUBuffer(GpuDevice, DeadBuffers[i]);
@@ -445,30 +453,14 @@ bool SdlGpuFrame::Record_Batch(SDL_GPUCommandBuffer * commands)
 bool SdlGpuFrame::Begin_Pass(SDL_GPUCommandBuffer * commands, const SdlTarget & target, bool clear_colour, bool clear_depth,
 	bool clear_stencil, uint32_t argb, float z, uint32_t stencil_value, SDL_GPURenderPass ** pass)
 {
-	SDL_GPUColorTargetInfo colour;
-	SDL_zero(colour);
-	colour.texture = target.Colour;
-	colour.clear_color.a = (float)((argb >> 24) & 0xFF) / 255.0f;
-	colour.clear_color.r = (float)((argb >> 16) & 0xFF) / 255.0f;
-	colour.clear_color.g = (float)((argb >> 8) & 0xFF) / 255.0f;
-	colour.clear_color.b = (float)(argb & 0xFF) / 255.0f;
-	colour.load_op = clear_colour ? SDL_GPU_LOADOP_CLEAR : SDL_GPU_LOADOP_LOAD;
-	colour.store_op = SDL_GPU_STOREOP_STORE;
-	SDL_GPUDepthStencilTargetInfo depth;
-	SDL_zero(depth);
-	depth.texture = target.Depth;
-	depth.clear_depth = z;
-	depth.clear_stencil = (Uint8)stencil_value;
-	depth.load_op = clear_depth ? SDL_GPU_LOADOP_CLEAR : SDL_GPU_LOADOP_LOAD;
-	depth.store_op = SDL_GPU_STOREOP_STORE;
-	const unsigned format = Target_Depth_Format(target);
-	const bool has_stencil = format == SDL_GPU_TEXTUREFORMAT_D24_UNORM_S8_UINT
-		|| format == SDL_GPU_TEXTUREFORMAT_D32_FLOAT_S8_UINT;
-	depth.stencil_load_op = !has_stencil ? SDL_GPU_LOADOP_DONT_CARE
-		: clear_stencil ? SDL_GPU_LOADOP_CLEAR : SDL_GPU_LOADOP_LOAD;
-	depth.stencil_store_op = has_stencil ? SDL_GPU_STOREOP_STORE : SDL_GPU_STOREOP_DONT_CARE;
-	*pass = SDL_BeginGPURenderPass(commands, target.Colour ? &colour : NULL, target.Colour ? 1 : 0,
-		target.Depth ? &depth : NULL);
+	if (Pair.Colour != NULL && target.Colour == Pair.Scene.Colour) {
+		if (clear_colour) Pair.Owed.Colour = true;
+		if (target.Depth) Pair.Owed.Depth = true;
+	}
+	const SdlPassAttachments with = Sdl_Pass_Attachments({ target.Colour, target.Depth }, Pair_Textures(),
+		{ clear_colour, clear_depth, clear_stencil, argb, z, stencil_value }, Sdl_Has_Stencil(Target_Depth_Format(target)));
+	*pass = SDL_BeginGPURenderPass(commands, target.Colour ? &with.Colour : NULL, target.Colour ? 1 : 0,
+		target.Depth ? &with.Depth : NULL);
 	return *pass != NULL;
 }
 
@@ -542,6 +534,7 @@ void SdlGpuFrame::Record_Blit(SDL_GPUTexture * source, const int32_t source_rect
 	memcpy(command.BlitRect, destination_rect, sizeof(command.BlitRect));
 	command.BlitLinear = linear;
 	Commands.push_back(command);
+	++RecordedBlits;
 }
 
 // The records in order.  A pass covers one target: it is opened by the first draw or clear draw on its
@@ -568,16 +561,18 @@ bool SdlGpuFrame::Record_Passes(SDL_GPUCommandBuffer * commands, SDL_GPUBuffer *
 	for (size_t i = 0; i <= Commands.size(); ++i) {
 		const bool end = i == Commands.size();
 		const Command * command = end ? NULL : &Commands[i];
-		const bool transfer = !end && (command->IsBlit || command->IsDepthSnapshot);
+		const bool transfer = !end && (command->IsBlit || command->IsDepthSnapshot || command->IsDepthWriteBack);
 		const bool whole_clear = !end && !command->IsDraw && !command->IsRect && !transfer;
 
+		const bool reads_scene = !end && Reads_Scene_Colour(*command);
+
 		// A pass ends at a blit, at a whole-target clear, at a change of target, and at the end.
-		if (pass != NULL && (end || transfer || whole_clear || command->Target != pass_target)) {
+		if (pass != NULL && (end || transfer || whole_clear || command->Target != pass_target || (reads_scene && Pair.Owed.Colour))) {
 			SDL_EndGPURenderPass(pass);
 			pass = NULL;
 		}
 		// A waiting clear whose target is not the next thing drawn into gets a pass of its own.
-		if (pending && (end || transfer || command->Target != pending_target)) {
+		if (pending && (end || transfer || command->Target != pending_target || reads_scene)) {
 			if (!Begin_Pass(commands, Targets[pending_target], clear_colour, clear_depth, clear_stencil, argb, z,
 				stencil_value, &pass)) {
 				return false;
@@ -589,9 +584,14 @@ bool SdlGpuFrame::Record_Passes(SDL_GPUCommandBuffer * commands, SDL_GPUBuffer *
 		if (end) {
 			break;
 		}
+		if (reads_scene && !Settle_Scene_Colour(commands, Pair.Scene.Colour)) return false;
 		if (command->IsDepthSnapshot) {
 			if (!Resolve_Scene_Depth(commands, command->BlitSource, command->BlitDestination,
 				(unsigned int)command->Rect[2], (unsigned int)command->Rect[3])) return false;
+			continue;
+		}
+		if (command->IsDepthWriteBack) {
+			if (!Settle_Scene_Depth(commands)) return false;
 			continue;
 		}
 		if (command->IsBlit) {
@@ -610,6 +610,8 @@ bool SdlGpuFrame::Record_Passes(SDL_GPUCommandBuffer * commands, SDL_GPUBuffer *
 			blit.load_op = SDL_GPU_LOADOP_LOAD;
 			blit.filter = command->BlitLinear ? SDL_GPU_FILTER_LINEAR : SDL_GPU_FILTER_NEAREST;
 			SDL_BlitGPUTexture(commands, &blit);
+			if (Pair.Colour && command->BlitDestination == Pair.Scene.Colour
+				&& !Seed_Scene_Colour(commands, command->BlitRect)) return false;
 			continue;
 		}
 		if (whole_clear) {
@@ -629,6 +631,11 @@ bool SdlGpuFrame::Record_Passes(SDL_GPUCommandBuffer * commands, SDL_GPUBuffer *
 			pass_target = command->Target;
 			last = NULL;
 		}
+		if (Pair.Colour != NULL && Targets[pass_target].Colour == Pair.Scene.Colour && (command->IsDraw || command->Colour))
+			Pair.Owed.Colour = true;
+		if (Pair.Colour != NULL && Targets[pass_target].Colour == Pair.Scene.Colour && Targets[pass_target].Depth
+			&& command->IsDraw && !Draws[command->Draw].KeepsDepth)
+			Pair.Owed.Drawn = true;
 
 		if (Commands[i].IsRect) {
 			const Command & clear = Commands[i];

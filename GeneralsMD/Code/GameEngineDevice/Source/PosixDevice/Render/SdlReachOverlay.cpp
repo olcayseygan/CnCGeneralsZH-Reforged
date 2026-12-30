@@ -1,5 +1,6 @@
 #include "SdlReachOverlay.h"
 #include "SdlReachOverlayShader.h"
+#include "SdlMultisample.h"
 #include "W3DDevice/GameClient/W3DReachOverlay.h"
 #include "sdl3shadercompile.h"
 #include <algorithm>
@@ -21,7 +22,7 @@ struct Key {std::array<Stamp,FieldsPerPass> Fields={};unsigned Count=0;bool oper
 struct Cached {Key Identity;SDL_GPUTexture *Texture=nullptr;uint64_t Bytes=0;bool Used=false;};
 struct Ordered {Field Value;size_t Index;};
 struct Plan {Constants Values={};SDL_GPUTexture *Texture=nullptr;std::array<int32_t,4> Scissor={};};
-struct Pipeline {unsigned Format;SDL_GPUGraphicsPipeline *Native;};
+struct Pipeline {unsigned Format;SdlSampledPipeline Sampled;};
 struct State {
     SdlGpuFrame *Frame=nullptr;SDL_GPUDevice *Device=nullptr;uint64_t Generation=0;bool Refused=false;Policies Owner;
     SDL_GPUShader *Vertex=nullptr,*Pixel=nullptr;SDL_GPUSampler *Point=nullptr;SDL_GPUBuffer *Dummy=nullptr;
@@ -76,16 +77,16 @@ bool programs() {
     SDL_GPUTransferBufferLocation source={transfer,0};SDL_GPUBufferRegion target={state.Dummy,0,16};SDL_UploadToGPUBuffer(copy,&source,&target,false);SDL_EndGPUCopyPass(copy);
     bool ok=SDL_SubmitGPUCommandBuffer(commands);SDL_ReleaseGPUTransferBuffer(state.Device,transfer);if(!ok){state.Refused=true;return error(SDL_GetError());}return true;
 }
-SDL_GPUGraphicsPipeline *pipeline(unsigned format) {
-    for(const auto &p:state.Pipelines)if(p.Format==format)return p.Native;
+SdlSampledPipeline pipeline(unsigned format,unsigned samples) {
+    for(const auto &p:state.Pipelines)if(p.Format==format && p.Sampled.Samples==samples)return p.Sampled;
     SDL_GPUColorTargetDescription colour={};colour.format=SDL_GPUTextureFormat(format);auto &blend=colour.blend_state;
     blend.enable_blend=true;blend.src_color_blendfactor=SDL_GPU_BLENDFACTOR_ONE;blend.dst_color_blendfactor=SDL_GPU_BLENDFACTOR_ONE_MINUS_SRC_ALPHA;
     blend.color_blend_op=blend.alpha_blend_op=SDL_GPU_BLENDOP_ADD;blend.src_alpha_blendfactor=SDL_GPU_BLENDFACTOR_ZERO;blend.dst_alpha_blendfactor=SDL_GPU_BLENDFACTOR_ONE;
     blend.enable_color_write_mask=true;blend.color_write_mask=SDL_GPU_COLORCOMPONENT_R|SDL_GPU_COLORCOMPONENT_G|SDL_GPU_COLORCOMPONENT_B;
     SDL_GPUGraphicsPipelineCreateInfo info={};info.vertex_shader=state.Vertex;info.fragment_shader=state.Pixel;info.primitive_type=SDL_GPU_PRIMITIVETYPE_TRIANGLELIST;
     info.rasterizer_state.fill_mode=SDL_GPU_FILLMODE_FILL;info.rasterizer_state.cull_mode=SDL_GPU_CULLMODE_NONE;info.rasterizer_state.enable_depth_clip=true;
-    info.target_info.num_color_targets=1;info.target_info.color_target_descriptions=&colour;
-    auto *native=SDL_CreateGPUGraphicsPipeline(state.Device,&info);if(!native){error(SDL_GetError());return nullptr;}try{state.Pipelines.push_back({format,native});}catch(...){SDL_ReleaseGPUGraphicsPipeline(state.Device,native);throw;}return native;
+    info.target_info.num_color_targets=1;info.target_info.color_target_descriptions=&colour;info.multisample_state.sample_count=Sdl_Sample_Count(samples);
+    const SdlSampledPipeline made=Sdl_Create_Sampled_Pipeline(state.Device,info);if(!made.Native){error(SDL_GetError());return made;}try{state.Pipelines.push_back({format,made});}catch(...){SDL_ReleaseGPUGraphicsPipeline(state.Device,made.Native);throw;}return made;
 }
 Key key(const Field *const *fields,unsigned count) {
     Key result;result.Count=count;for(unsigned i=0;i<count;++i) {const auto &f=*fields[i];result.Fields[i]={f.Identity,f.Version,f.Width,f.Height,f.OriginX,f.OriginY,f.Step};}return result;
@@ -138,7 +139,7 @@ bool Draw(SdlGpuFrame &frame,const Inputs &in,const Field *fields,size_t count,c
     ClearBorrowed clear;
     try {
         if(!programs())return false;
-        auto *native=pipeline(SdlGpuFrame::Target_Colour_Format(in.Target));if(!native)return false;
+        const SdlSampledPipeline overlay=pipeline(SdlGpuFrame::Target_Colour_Format(in.Target),frame.Target_Samples(in.Target));if(!overlay.Native)return false;
         if(!count){if(!state.Cache.empty()){if(!readers())return true;for(const auto &held:state.Cache){SDL_ReleaseGPUTexture(state.Device,held.Texture);state.Metrics.OwnedTextureBytes-=held.Bytes;}state.Cache.clear();}state.Metrics.CachedBatches=0;return true;}
         const float lookValues[]={look.BorderWidth,look.BandWidth,look.FillAlpha,look.BandAlpha,look.LineAlpha,look.LineWhite,look.SoftWidth,look.SoftLine,look.RippleAlpha,look.RipplePeriod,look.RippleSpan,look.RippleWidth,look.ShadeWidth,look.ShadeAlpha};
         if(!identity(frame,in) || !std::isfinite(in.VisualSeconds) || !finite(lookValues,14) || look.BandWidth<=0 || look.SoftWidth<=0 || look.RipplePeriod<=0 || look.RippleWidth<=0)return false;
@@ -171,15 +172,15 @@ bool Draw(SdlGpuFrame &frame,const Inputs &in,const Field *fields,size_t count,c
         if(changed){for(size_t i=state.Cache.size();i-->0;)if(!state.Cache[i].Used){SDL_ReleaseGPUTexture(state.Device,state.Cache[i].Texture);state.Metrics.OwnedTextureBytes-=state.Cache[i].Bytes;state.Cache.erase(state.Cache.begin()+i);}}
         for(auto &held:state.Pending){state.Cache.push_back(held);held.Texture=nullptr;}state.Pending.clear();state.Metrics.CachedBatches=state.Cache.size();
         SdlTarget output=in.Target;output.Depth=nullptr;output.DepthFormat=0;
-        for(auto &plan:state.Plans)if(plan.Scissor[2]>0 && plan.Scissor[3]>0){state.Blocks.push_back({1,0,&plan.Values,sizeof(plan.Values)});SdlRecordedDraw draw={};draw.Pipeline=native;draw.VertexBuffer=state.Dummy;draw.Count=3;draw.SamplerCount=2;draw.Textures[0]=in.TerrainDepth;draw.Textures[1]=plan.Texture;draw.Samplers[0]=draw.Samplers[1]=state.Point;memcpy(draw.Viewport,in.Viewport,sizeof(draw.Viewport));memcpy(draw.Scissor,plan.Scissor.data(),sizeof(draw.Scissor));state.Packets.push_back({output,draw,&state.Blocks.back(),1});}
+        for(auto &plan:state.Plans)if(plan.Scissor[2]>0 && plan.Scissor[3]>0){state.Blocks.push_back({1,0,&plan.Values,sizeof(plan.Values)});SdlRecordedDraw draw={};draw.Pipeline=overlay.Native;draw.VertexBuffer=state.Dummy;draw.Count=3;draw.SamplerCount=2;draw.Textures[0]=in.TerrainDepth;draw.Textures[1]=plan.Texture;draw.Samplers[0]=draw.Samplers[1]=state.Point;memcpy(draw.Viewport,in.Viewport,sizeof(draw.Viewport));memcpy(draw.Scissor,plan.Scissor.data(),sizeof(draw.Scissor));state.Packets.push_back({output,draw,&state.Blocks.back(),1});}
         // The shared atomic API reserves and validates everything before append.
         // A false result can never follow an earlier visible packet from this call.
         if(state.Packets.empty())return true;
         if(!frame.Record_Native_Draw_Batch(state.Packets.data(),state.Packets.size()))return false;
-        state.Metrics.RecordedBatches+=state.Packets.size();return true;
+        state.Metrics.RecordedBatches+=state.Packets.size();state.Metrics.DrawSamples=overlay.Samples;return true;
     }catch(const std::exception &e){return error(e.what());}
 }
-bool TryRelease(){if(!state.Device)return true;if(!readers())return false;release_pending();for(auto &held:state.Cache)SDL_ReleaseGPUTexture(state.Device,held.Texture);for(auto &p:state.Pipelines)SDL_ReleaseGPUGraphicsPipeline(state.Device,p.Native);if(state.Vertex)SDL_ReleaseGPUShader(state.Device,state.Vertex);if(state.Pixel)SDL_ReleaseGPUShader(state.Device,state.Pixel);if(state.Point)SDL_ReleaseGPUSampler(state.Device,state.Point);if(state.Dummy)SDL_ReleaseGPUBuffer(state.Device,state.Dummy);state=State();return true;}
+bool TryRelease(){if(!state.Device)return true;if(!readers())return false;release_pending();for(auto &held:state.Cache)SDL_ReleaseGPUTexture(state.Device,held.Texture);for(auto &p:state.Pipelines)SDL_ReleaseGPUGraphicsPipeline(state.Device,p.Sampled.Native);if(state.Vertex)SDL_ReleaseGPUShader(state.Device,state.Vertex);if(state.Pixel)SDL_ReleaseGPUShader(state.Device,state.Pixel);if(state.Point)SDL_ReleaseGPUSampler(state.Device,state.Point);if(state.Dummy)SDL_ReleaseGPUBuffer(state.Device,state.Dummy);state=State();return true;}
 bool TryReleaseForFrame(SdlGpuFrame *owner){return state.Frame!=owner || TryRelease();}
 Statistics Stats(){return state.Metrics;}
 }

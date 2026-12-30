@@ -17,6 +17,7 @@
 */
 
 #include "SdlPostSunShafts.h"
+#include "SdlMultisample.h"
 #include "SdlPostShader.h"
 #include "sdl3shadercompile.h"
 #include <SDL3/SDL.h>
@@ -37,7 +38,7 @@ int composite_slot(unsigned format)
 struct SdlPostSunShafts::Impl
 {
     enum Pass {March,Blur,Composite,Count};
-    struct Program {SDL_GPUShader *Shader=nullptr;SDL_GPUGraphicsPipeline *Pipelines[3]={};unsigned Samplers=0,Uniforms=0;} Programs[Count];
+    struct Program {SDL_GPUShader *Shader=nullptr;SdlSampledPipeline Pipelines[3][4]={};unsigned Samplers=0,Uniforms=0;} Programs[Count];
     SdlGpuFrame *Owner=nullptr;
     SDL_GPUDevice *Device=nullptr;
     SDL_GPUShader *Vertex=nullptr;
@@ -46,6 +47,7 @@ struct SdlPostSunShafts::Impl
     unsigned HalfWidth=0,HalfHeight=0;
     SdlSceneCaptureRequest Applied;
     bool Done=false;
+    unsigned CompositeSamples=0;
     std::string LastError;
 
     bool fail(const std::string &why)
@@ -54,7 +56,7 @@ struct SdlPostSunShafts::Impl
         if(text!=LastError)std::fprintf(stderr,"%s\n",text.c_str());
         LastError=text;return false;
     }
-    bool program(Pass pass,unsigned format,unsigned slot)
+    bool program(Pass pass,unsigned format,unsigned slot,unsigned samples=1)
     {
         std::string source,error;std::vector<unsigned char> spirv;
         if(!Vertex && (!Sdl_Post_Vertex_Source(source) || !SDL3_Compile_HLSL_To_SPIRV(source,true,spirv,error)
@@ -75,8 +77,8 @@ struct SdlPostSunShafts::Impl
             SDL3_Shader_Slots(spirv,false,p.Samplers,p.Uniforms);
             if(p.Samplers>5 || p.Uniforms>2)return fail("program exceeds explicit sampler/constant bindings");
         }
-        SDL_GPUGraphicsPipeline *&pipeline=p.Pipelines[slot];
-        if(!pipeline) {
+        SdlSampledPipeline &pipeline=p.Pipelines[slot][Sdl_Sample_Count(samples)];
+        if(!pipeline.Native) {
             SDL_GPUColorTargetDescription target={};target.format=SDL_GPUTextureFormat(format);
             if(pass==Composite) {
                 target.blend_state.enable_color_write_mask=true;
@@ -89,10 +91,10 @@ struct SdlPostSunShafts::Impl
             SDL_GPUGraphicsPipelineCreateInfo info={};info.vertex_shader=Vertex;info.fragment_shader=p.Shader;
             info.primitive_type=SDL_GPU_PRIMITIVETYPE_TRIANGLELIST;info.rasterizer_state.fill_mode=SDL_GPU_FILLMODE_FILL;
             info.rasterizer_state.cull_mode=SDL_GPU_CULLMODE_NONE;info.rasterizer_state.enable_depth_clip=true;
-            info.multisample_state.sample_count=SDL_GPU_SAMPLECOUNT_1;
+            info.multisample_state.sample_count=Sdl_Sample_Count(samples);
             info.target_info.color_target_descriptions=&target;info.target_info.num_color_targets=1;
-            pipeline=SDL_CreateGPUGraphicsPipeline(Device,&info);
-            if(!pipeline)return fail(std::string("pipeline: ")+SDL_GetError());
+            pipeline=Sdl_Create_Sampled_Pipeline(Device,info);
+            if(!pipeline.Native)return fail(std::string("pipeline: ")+SDL_GetError());
         }
         return true;
     }
@@ -122,7 +124,8 @@ struct SdlPostSunShafts::Impl
         const SDL_GPUTexture *shroud,const SdlPostSunShaftMaps &maps,const SunShafts::Constants &constants)
     {
         const Program &p=Programs[pass];SdlRecordedDraw draw={};
-        draw.Pipeline=p.Pipelines[slot];
+        const SdlSampledPipeline &pipeline=p.Pipelines[slot][Sdl_Sample_Count(Owner->Target_Samples(destination))];
+        draw.Pipeline=pipeline.Native;
         draw.Count=3;draw.Viewport[2]=float(destination.Width);draw.Viewport[3]=float(destination.Height);draw.Viewport[5]=1;
         draw.Scissor[2]=int(destination.Width);draw.Scissor[3]=int(destination.Height);draw.SamplerCount=p.Samplers;
         draw.Textures[0]=source?source:Black;draw.Textures[1]=depth;
@@ -130,11 +133,14 @@ struct SdlPostSunShafts::Impl
         draw.Textures[3]=maps.Sun;draw.Textures[4]=maps.Heights?maps.Heights:Black;
         for(unsigned i=0;i<p.Samplers;++i)draw.Samplers[i]=i==3?Point:Clamp;
         const SdlNativeUniformBlock blocks[]={{1,0,&constants,sizeof(constants)},{1,1,&constants,sizeof(constants)}};
-        return Owner->Record_Native_Draw(destination,draw,blocks,p.Uniforms) || fail("native draw refused");
+        if(!Owner->Record_Native_Draw(destination,draw,blocks,p.Uniforms))return fail("native draw refused");
+        if(pass==Composite)CompositeSamples=pipeline.Samples;
+        return true;
     }
 };
 
 SdlPostSunShafts::SdlPostSunShafts():State(new Impl){}
+unsigned SdlPostSunShafts::Composite_Samples() const { return State->CompositeSamples; }
 SdlPostSunShafts::~SdlPostSunShafts()
 {
     if(State->Owner && !Release(*State->Owner))std::fprintf(stderr,"native SDL sun shafts: queued resources retained until device teardown\n");
@@ -159,7 +165,7 @@ bool SdlPostSunShafts::Apply(SdlGpuFrame &frame,const SdlTarget &scene,const Sdl
         return s.fail("map aliases the scene");
     s.Owner=&frame;s.Device=frame.Device();
     const unsigned w=(scene.Width+1)/2,h=(scene.Height+1)/2;
-    if(!s.program(Impl::March,HALF_FORMAT,0) || !s.program(Impl::Blur,HALF_FORMAT,0) || !s.program(Impl::Composite,format,slot)
+    if(!s.program(Impl::March,HALF_FORMAT,0) || !s.program(Impl::Blur,HALF_FORMAT,0) || !s.program(Impl::Composite,format,slot,frame.Target_Samples(scene))
         || !s.fallback(s.White,true) || !s.fallback(s.Black,false) || !s.images(w,h))return false;
 
     SunShafts::Frame producer={};
@@ -196,7 +202,7 @@ bool SdlPostSunShafts::Release(SdlGpuFrame &frame)
 {
     Impl &s=*State;if(!s.Owner)return true;
     if(s.Owner!=&frame || (frame.Has_Pending_Work() && !frame.Flush()))return s.fail("release requires owner and submitted batch");
-    for(auto &p:s.Programs){for(auto *pipeline:p.Pipelines)if(pipeline)SDL_ReleaseGPUGraphicsPipeline(s.Device,pipeline);if(p.Shader)SDL_ReleaseGPUShader(s.Device,p.Shader);p={};}
+    for(auto &p:s.Programs){for(auto &format:p.Pipelines)for(auto &pipeline:format)if(pipeline.Native)SDL_ReleaseGPUGraphicsPipeline(s.Device,pipeline.Native);if(p.Shader)SDL_ReleaseGPUShader(s.Device,p.Shader);p={};}
     if(s.Vertex)SDL_ReleaseGPUShader(s.Device,s.Vertex);
     if(s.Clamp)SDL_ReleaseGPUSampler(s.Device,s.Clamp);
     if(s.Point)SDL_ReleaseGPUSampler(s.Device,s.Point);

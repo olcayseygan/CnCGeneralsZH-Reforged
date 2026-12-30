@@ -50,6 +50,7 @@ struct SDL_GPUSampler;
 struct SDL_GPUShader;
 struct SDL_GPUTexture;
 struct SDL_Window;
+struct SdlPairTextures;
 
 /// Where a pass draws: a colour texture of Target_Format() and a depth-stencil of Depth_Format(), the
 /// same size.  The back buffer is one; a render-target surface's GPU texture is another (A3d).  Either
@@ -124,6 +125,7 @@ struct SdlRecordedDraw
 	bool FloatBlendFactor = false;
 	float BlendConstants[4] = {};
 	uint32_t BlendFactor;				///< D3DCOLOR
+	bool KeepsDepth = false;
 };
 
 struct SdlNativeDrawPacket { SdlTarget Target; SdlRecordedDraw Draw; const SdlNativeUniformBlock *Blocks; unsigned Count; };
@@ -234,6 +236,30 @@ public:
 	/// Whether the batch has grown enough that the next draw should flush first: its staged and uploaded bytes,
 	/// or its draws (BatchDrawLimit).  Counts the flushes the draw limit asks for.
 	bool Batch_Is_Full();
+	/// The most samples up to asked this pair of formats can draw with and have its depth read; probed once.
+	unsigned int Grant_Samples(unsigned int asked, unsigned int colour_format, unsigned int depth_format) const;
+	unsigned int Target_Samples(const SdlTarget &target) const;
+	/// Set again after a Resize, and clear it before releasing the scene's colour other than through Release_After_Batch.
+	unsigned int Set_Multisampled_Scene(const SdlTarget &scene, unsigned int samples, bool *refused = NULL);
+	void Clear_Multisampled_Scene();
+	uint64_t Scene_Resolves() const { return SceneResolves; }
+	uint64_t Recorded_Blits() const { return RecordedBlits; }
+	uint64_t Scene_Pair_Attempts() const { return ScenePairAttempts; }
+	/// The samples the main scene is drawn at now, 1 without a pair.
+	unsigned int Scene_Samples() const { return Pair.Colour ? Pair.Samples : 1; }
+	/// Call once the scene is finished; the ordinary stencil keeps what it holds.
+	void Write_Back_Scene_Depth();
+	uint64_t Sample_Probes() const { return SampleProbes; }
+	uint64_t Sample_Depth_Reads() const { return SampleDepthReads; }
+	void Fail_Scene_Samples_For_Test(unsigned int at_least, bool beside_a_pair = false)
+	{
+		FailSamplesForTest = at_least;
+		FailBesidePairForTest = beside_a_pair;
+	}
+	void Fail_Pair_Start_For_Test(bool fail) { FailPairStartForTest = fail; }
+	void Fail_Acquire_For_Test() { FailAcquireForTest = true; }
+	/// The nth submit from now is refused, 1 being the next.
+	void Fail_Submit_For_Test(unsigned int nth) { FailSubmitForTest = nth; }
 	/// The scene depth-stencil format; colour-only passes omit that attachment.
 	unsigned int Depth_Format() const { return DepthFormat; }
 	/// Sampling is optional on older devices. The selected depth format supports this complete usage.
@@ -381,6 +407,7 @@ private:
 		bool clear_stencil, uint32_t argb, float z, uint32_t stencil_value, struct SDL_GPURenderPass ** pass);
 	SDL_GPUGraphicsPipeline * Clear_Pipeline(unsigned int which, const SdlTarget &destination);
 	void End_Batch();
+	void End_Frame();
 	bool Present_Into(struct SDL_GPUCommandBuffer * commands, SDL_GPUTexture * target, unsigned int width,
 		unsigned int height, unsigned int format, const uint16_t (*ramp)[256]);
 	SDL_GPUGraphicsPipeline * Gamma_Pipeline(unsigned int format);
@@ -417,6 +444,8 @@ private:
 	uint64_t WaterCaptureSerial = 0;
 	uint64_t WaterColourCaptures = 0, WaterDepthCaptures = 0;
 	bool DepthSampleable = false;
+	bool DebugMode = false;
+	mutable bool DebugSamplesTold = false;
 	SDL_GPUShader *SceneDepthVertex = NULL, *SceneDepthPixel = NULL;
 	SDL_GPUGraphicsPipeline *SceneDepthPipeline = NULL;
 	SDL_GPUSampler *SceneDepthSampler = NULL;
@@ -446,6 +475,52 @@ private:
 	bool Create_Scene_Depth_Pipeline();
 	bool Resolve_Scene_Depth(struct SDL_GPUCommandBuffer *commands, SDL_GPUTexture *source,
 		SDL_GPUTexture *destination, unsigned int width, unsigned int height);
+	/// Owed: what only Colour and Depth, the multisampled pair, hold as recorded; Sent: as of the last good submit.
+	struct ScenePair
+	{
+		struct Debt { bool Colour = false, Depth = false, Drawn = false; };
+		SdlTarget Scene = {};
+		SDL_GPUTexture *Colour = NULL, *Depth = NULL;
+		unsigned int Samples = 1, Asked = 1;
+		Debt Owed, Sent;
+	};
+	ScenePair Pair;
+	struct SdlPairTextures Pair_Textures() const;
+	struct FailedPair { unsigned int Width, Height, ColourFormat, DepthFormat, Samples; };
+	std::vector<FailedPair> FailedPairs;	///< not tried again before a Resize
+	struct SeedPipelineEntry { unsigned int ColourFormat, Samples; SDL_GPUGraphicsPipeline *Pipeline; };
+	std::vector<SeedPipelineEntry> SeedPipelines;
+	SDL_GPUShader *SeedPixel = NULL;
+	uint64_t SceneResolves = 0, ScenePairAttempts = 0, RecordedBlits = 0;
+	uint64_t SampleDepthReads = 0;
+	mutable uint64_t SampleProbes = 0;
+	unsigned int FailSamplesForTest = 0, FailSubmitForTest = 0;
+	bool FailAcquireForTest = false;
+	SDL_GPUCommandBuffer * Acquire_For_Present();
+	bool FailBesidePairForTest = false;
+	bool FailPairStartForTest = false;
+	bool Refuse_Submit(struct SDL_GPUCommandBuffer *commands);
+	unsigned int ToldSamples = 1, ToldAsked = 1;
+	static FailedPair Pair_Key(const ScenePair &pair, unsigned int colour_format, unsigned int depth_format);
+	bool Pair_Failed_Before(const ScenePair &pair) const;
+	bool Create_Pair(ScenePair &pair);
+	bool Settle_Pair();
+	bool Create_Sample_Depth_Pipelines();
+	/// Every submit ends here: one that fails takes what its passes recorded with it.
+	bool Finish_Submit(bool submitted);
+	void Release_Pair(ScenePair &pair);
+	bool Begin_Pair(struct SDL_GPUCommandBuffer *commands);
+	void Tell_Samples(unsigned int held, unsigned int asked);
+	SDL_GPUGraphicsPipeline *Seed_Pipeline();
+	bool Seed_Scene_Colour(struct SDL_GPUCommandBuffer *commands, const int32_t rect[4]);
+	bool Resolve_Scene_Colour(struct SDL_GPUCommandBuffer *commands);
+	bool Settle_Scene_Colour(struct SDL_GPUCommandBuffer *commands, const SDL_GPUTexture *read);
+	bool Settle_Scene_Depth(struct SDL_GPUCommandBuffer *commands);
+	SDL_GPUShader *SampleDepthRead = NULL, *SampleDepthWrite = NULL;
+	SDL_GPUGraphicsPipeline *SampleDepthReadPipeline = NULL, *SampleDepthWritePipeline = NULL;
+	unsigned int SampleDepthWriteFormat = 0;
+	struct SampleGrant { unsigned int Asked, ColourFormat, DepthFormat, Granted; };
+	mutable std::vector<SampleGrant> SampleGrants;
 	bool Copy_To_Front(struct SDL_GPUCommandBuffer * commands);
 	unsigned int DepthFormat;			///< an SDL_GPUTextureFormat: D24S8 where there is one, else D32S8
 	unsigned int BackWidth;
@@ -461,6 +536,7 @@ private:
 		uint32_t Target;				///< into Targets: where a clear or draw goes
 		bool IsBlit;					///< a copy between textures, Rect to BlitRect
 		bool IsDepthSnapshot;		///< sampled depth to R32_FLOAT, with neither scene attachment bound
+		bool IsDepthWriteBack;		///< the pair's sample 0 to the scene's ordinary depth
 		SDL_GPUTexture * BlitSource;
 		SDL_GPUTexture * BlitDestination;
 		int32_t BlitRect[4];
@@ -478,6 +554,7 @@ private:
 		uint32_t Offset, Size;
 		bool CycleTexture;
 	};
+	bool Reads_Scene_Colour(const Command &command) const;
 	std::vector<Command> Commands;
 	std::vector<SdlTarget> Targets;		///< this batch's, in first use order
 	SdlTarget CurrentTarget;
@@ -496,7 +573,7 @@ private:
 	uint64_t BatchNumber;
 	SDL_GPUShader * ClearVertex;			///< the clear draw's programs, and its pipelines by what it clears
 	SDL_GPUShader * ClearPixel;
-	struct ClearPipelineEntry { unsigned Which, ColourFormat, DepthFormat; SDL_GPUGraphicsPipeline *Pipeline; };
+	struct ClearPipelineEntry { unsigned Which, ColourFormat, DepthFormat, Samples; SDL_GPUGraphicsPipeline *Pipeline; };
 	std::vector<ClearPipelineEntry> ClearPipelines;
 	uint64_t SceneFrame = 0, SceneGeneration = 0, DeviceGeneration = 0;
 	unsigned NativeRecordRefusalsForTest = 0;

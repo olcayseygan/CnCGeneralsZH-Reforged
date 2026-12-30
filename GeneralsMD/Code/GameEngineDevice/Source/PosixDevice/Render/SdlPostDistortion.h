@@ -16,6 +16,7 @@ struct SdlPostDistortionResources : SdlPostResources
 {
     unsigned Buffers = 0;
     uint64_t BufferBytes = 0;
+    unsigned DrawSamples = 0; // the count the heat composite's pipeline was created with
 };
 
 class SdlPostDistortion

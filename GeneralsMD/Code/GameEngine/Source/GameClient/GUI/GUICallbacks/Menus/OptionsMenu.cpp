@@ -45,6 +45,7 @@
 #include "Common/EarlyOptions.h"
 #include "Common/OptionsCatalog.h"
 #include "Platform/RenderEffects.h"
+#include "Platform/RenderMultisample.h"
 #include "Platform/RenderPost.h"
 #include "Platform/RenderTerrain.h"
 #include "Platform/RenderTeamGlow.h"
@@ -2408,6 +2409,16 @@ Bool terrainReliefRowLive( Bool windows, Bool direct3D11, Bool rendererDraws )
 {
 	return direct3D11 && ( windows || rendererDraws );
 }
+
+#if !defined(_WIN32)
+/** Only ever greys; the row keeps the saved count. */
+void showMsaaAvailable( void )
+{
+	GameWindow *control = findOptionWidget( *findOptionDef( "MSAA" ) );
+	if( control != NULL && !RenderMultisample::Available() )
+		control->winEnable( FALSE );
+}
+#endif
 
 #if !defined(_WIN32)
 /** Only ever greys, so a row something else greyed stays so. */
@@ -6901,6 +6912,7 @@ void OptionsMenuInit( WindowLayout *layout, void *userData )
 	findOptionWidget(*findOptionDef("HemiAmbient"))->winEnable(TheDisplay && TheDisplay->supportsHemisphericAmbient());
 	findOptionWidget(*findOptionDef("UnitContrast"))->winEnable(FALSE);	// the SDL renderer does not take DRAW_EFFECT_UNIT
 	showTerrainReliefAvailable();
+	showMsaaAvailable();
 #endif
 #if defined(__linux__)
 	// The game side of the haze, the atmosphere and the weather is built for Linux only so far.

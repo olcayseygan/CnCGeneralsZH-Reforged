@@ -173,6 +173,13 @@ static SdlPostSettings settings(bool hdr=false)
 {SdlPostSettings s;s.Count=1;s.Chain[0]=hdr?DX11_POST_BLOOM:DX11_POST_COPY;s.BloomIntensity=0;s.MainViewKey=31;return s;}
 static SdlSceneCaptureRequest identity(SdlGpuFrame &frame,const SdlTarget &scene)
 {SdlSceneCaptureRequest r;r.Source=scene;r.Frame=frame.Scene_Frame();r.Generation=frame.Scene_Generation();r.ViewKey=31;return r;}
+// every channel of every pixel within 1: the composite is one fullscreen triangle
+static void close_enough(const std::vector<float> &one,const std::vector<float> &many)
+{
+    CHECK(!one.empty() && one.size()==many.size());if(one.size()!=many.size())return;
+    unsigned wrong=0;for(size_t i=0;i<one.size();++i)if(std::fabs(one[i]-many[i])>1.0f/255+1e-6f)++wrong;
+    CHECK(!wrong);
+}
 static void gpu()
 {
     std::string error;std::unique_ptr<SdlGpuFrame> frame(SdlGpuFrame::Create(nullptr,65,49,error));CHECK(frame);if(!frame)return;
@@ -206,6 +213,20 @@ static void gpu()
         auto actual=read(*frame,scene);compare(actual,reference(before,width,height,depth,copied),hdr);
         if(fixture==0)CHECK(actual==before);else if(fixture==1)CHECK(actual!=before);
         end();
+    }
+    // the composite again with the scene multisampled
+    {
+        unsigned held=1;
+        const auto picture=[&](unsigned samples) {
+            begin();
+            if(samples>1) {CHECK(frame->Flush());held=frame->Set_Multisampled_Scene(scene,samples);CHECK(held>1);}
+            const auto before=read(*frame,scene);
+            CHECK(module.Prepare_Heat(*frame,post,scene,identity(*frame,scene),flame.data(),1));CHECK(module.Apply_Heat(*frame,scene,inputs()));
+            CHECK(module.Resources().DrawSamples==(samples>1?held:1));
+            const auto result=read(*frame,scene);CHECK(result!=before);
+            frame->Clear_Multisampled_Scene();end();return result;
+        };
+        const auto one=picture(1);close_enough(one,picture(8));
     }
     // Warm the final eight-bit configuration after the preceding HDR fixture.
     begin();CHECK(module.Prepare_Heat(*frame,post,scene,identity(*frame,scene),flame.data(),1));CHECK(module.Apply_Heat(*frame,scene,inputs()));end();

@@ -19,6 +19,7 @@
 // Pipelines and samplers on SDL3 GPU (decision 7, phase A3c).  See SdlPipelineCache.h.
 
 #include "SdlPipelineCache.h"
+#include "SdlMultisample.h"
 #include "SdlGpuFrame.h"
 #include "SdlSunShadowDebug.h"
 #include "SdlCreationLog.h"
@@ -277,6 +278,19 @@ bool Sdl_Pipeline_Key(const RenderUInt32 rs[256], D3DPRIMITIVETYPE primitive, SD
 	return true;
 }
 
+void Sdl_Key_Samples(SdlPipelineKey &key, unsigned samples, bool alpha_to_coverage)
+{
+	key.Samples = samples > 1 ? (uint8_t)samples : 0;
+	key.AlphaToCoverage = alpha_to_coverage ? 1 : 0;
+}
+
+bool Sdl_Alpha_To_Coverage(const RenderUInt32 rs[256], unsigned samples, bool into_scene, bool classic)
+{
+	const RenderUInt32 function = rs[D3DRS_ALPHAFUNC];
+	return samples > 1 && into_scene && !classic && rs[D3DRS_ALPHATESTENABLE] && !rs[D3DRS_ALPHABLENDENABLE]
+		&& (function == D3DCMP_GREATER || function == D3DCMP_GREATEREQUAL);
+}
+
 size_t SdlPipelineKeyHash::operator()(const SdlPipelineKey &key) const
 {
 	// FNV-1a over the key's bytes, padding included: the key is built with memset first.
@@ -373,7 +387,8 @@ SDL_GPUGraphicsPipeline *SdlPipelineCache::Pipeline(const SdlPipelineKey &key, b
 		info.rasterizer_state.depth_bias_constant_factor = key.DepthBias;
 		info.rasterizer_state.depth_bias_slope_factor = key.SlopeBias;
 		info.rasterizer_state.enable_depth_clip = true;
-		info.multisample_state.sample_count = SDL_GPU_SAMPLECOUNT_1;
+		info.multisample_state.sample_count = Sdl_Sample_Count(key.Samples);
+		info.multisample_state.enable_alpha_to_coverage = key.AlphaToCoverage != 0;
 		info.depth_stencil_state.enable_depth_test = key.DepthTest != 0;
 		info.depth_stencil_state.enable_depth_write = key.DepthWrite != 0;
 		info.depth_stencil_state.compare_op = key.DepthTest ? (SDL_GPUCompareOp)key.DepthCompare : SDL_GPU_COMPAREOP_ALWAYS;
@@ -418,12 +433,13 @@ SDL_GPUGraphicsPipeline *SdlPipelineCache::Pipeline(const SdlPipelineKey &key, b
 				(unsigned)layout.Offset[i]);
 		}
 		fprintf(stderr, "; colour %u depth %u, primitive %u fill %u cull %u, blend %u (%u %u %u / %u %u %u) mask 0x%x,"
-			" depth test %u write %u compare %u, stencil %u, bias %g/%g\n", (unsigned)key.ColourFormat,
+			" depth test %u write %u compare %u, stencil %u, bias %g/%g, samples %u coverage %u\n", (unsigned)key.ColourFormat,
 			(unsigned)key.DepthFormat, (unsigned)key.Primitive, (unsigned)key.Fill, (unsigned)key.Cull,
 			(unsigned)key.BlendEnable, (unsigned)key.SourceColour, (unsigned)key.DestinationColour,
 			(unsigned)key.ColourOperation, (unsigned)key.SourceAlpha, (unsigned)key.DestinationAlpha,
 			(unsigned)key.AlphaOperation, (unsigned)key.WriteMask, (unsigned)key.DepthTest, (unsigned)key.DepthWrite,
-			(unsigned)key.DepthCompare, (unsigned)key.StencilEnable, key.DepthBias, key.SlopeBias);
+			(unsigned)key.DepthCompare, (unsigned)key.StencilEnable, key.DepthBias, key.SlopeBias,
+			(unsigned)key.Samples, (unsigned)key.AlphaToCoverage);
 		if (Describe_Shader) {
 			fprintf(stderr, "SdlPipelineCache:   vertex program %s\nSdlPipelineCache:   pixel program %s\n",
 				Describe_Shader(key.VertexShader).c_str(), Describe_Shader(key.PixelShader).c_str());

@@ -2965,6 +2965,7 @@ GameEngineDevice/Source/PosixDevice/Render/SdlGpuDepthFormat.h
 GameEngineDevice/Source/PosixDevice/Render/SdlGpuFrame.cpp
 GameEngineDevice/Source/PosixDevice/Render/SdlGpuFrame.h
 GameEngineDevice/Source/PosixDevice/Render/SdlGpuFrameBatch.cpp
+GameEngineDevice/Source/PosixDevice/Render/SdlGpuFrameMultisample.cpp
 GameEngineDevice/Source/PosixDevice/Render/SdlGpuFrameSmoke.cpp
 GameEngineDevice/Source/PosixDevice/Render/SdlGpuFrameSunShadow.cpp
 GameEngineDevice/Source/PosixDevice/Render/SdlGpuParticles.cpp
@@ -2976,6 +2977,7 @@ GameEngineDevice/Source/PosixDevice/Render/SdlHazardCloud.cpp
 GameEngineDevice/Source/PosixDevice/Render/SdlHazardCloudEmbers.cpp
 GameEngineDevice/Source/PosixDevice/Render/SdlHazardCloudEmbers.h
 GameEngineDevice/Source/PosixDevice/Render/SdlHazardCloudShared.cpp
+GameEngineDevice/Source/PosixDevice/Render/SdlMultisample.h
 GameEngineDevice/Source/PosixDevice/Render/SdlPipelineCache.cpp
 GameEngineDevice/Source/PosixDevice/Render/SdlPipelineCache.h
 GameEngineDevice/Source/PosixDevice/Render/SdlPostAtmosphere.cpp
@@ -3191,6 +3193,7 @@ Libraries/Include/Platform/PosixD3D9/d3d9caps.h
 Libraries/Include/Platform/PosixD3D9/d3d9types.h
 Libraries/Include/Platform/RenderEffects.h
 Libraries/Include/Platform/RenderLighting.h
+Libraries/Include/Platform/RenderMultisample.h
 Libraries/Include/Platform/RenderParticles.h
 Libraries/Include/Platform/RenderPost.h
 Libraries/Include/Platform/RenderTeamGlow.h
@@ -4488,6 +4491,7 @@ Tests/test_sdl_gpu_particles.cpp
 Tests/test_sdl_gpu_particles_context.cpp
 Tests/test_sdl_heat.cpp
 Tests/test_sdl_input.cpp
+Tests/test_sdl_msaa.cpp
 Tests/test_sdl_pipeline_state.cpp
 Tests/test_sdl_platform.cpp
 Tests/test_sdl_post.cpp

@@ -89,6 +89,7 @@
 #include "dx11runtime.h"
 #include "Platform/RenderLighting.h"
 #include "Platform/RenderTerrain.h"
+#include "Platform/RenderMultisample.h"
 #include "pot.h"
 #include "wwprofile.h"
 #include "ffactory.h"
@@ -6409,6 +6410,11 @@ void UseTerrainCpuLighting()
 }
 
 #if !defined(_WIN32)
+namespace RenderMultisample {
+bool Available() { return Available(DX8Wrapper::_Get_D3D_Device()); }
+unsigned Granted() { return Granted(DX8Wrapper::_Get_D3D_Device()); }
+}
+
 namespace RenderTerrain {
 bool Available() { return Available(DX8Wrapper::_Get_D3D_Device()); }
 void SetRelight(bool enabled) { SetRelight(DX8Wrapper::_Get_D3D_Device(), enabled); }

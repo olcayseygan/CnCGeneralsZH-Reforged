@@ -103,6 +103,19 @@ static void depth(SdlGpuFrame &frame,SDL_GPUTexture *texture,unsigned w,unsigned
     std::vector<float> pixels(size_t(w)*h);for(unsigned y=0;y<h;++y)for(unsigned x=0;x<w;++x)pixels[size_t(y)*w+x]=x<w/2?left:right;
     upload(frame,texture,w,h,pixels.data(),unsigned(pixels.size()*4));
 }
+// every pixel whose single-sample neighbourhood is flat, within 1
+static bool interior_same(const std::vector<uint8_t> &one,const std::vector<uint8_t> &many,unsigned w,unsigned h)
+{
+    if(one.size()!=size_t(w)*h*4 || many.size()!=one.size())return false;
+    unsigned tested=0,wrong=0;
+    for(unsigned y=1;y+1<h;++y)for(unsigned x=1;x+1<w;++x) {
+        const size_t at=(size_t(y)*w+x)*4;bool flat=true;
+        for(int dy=-1;dy<=1;++dy)for(int dx=-1;dx<=1;++dx)if(std::memcmp(&one[at],&one[(size_t(int(y)+dy)*w+x+dx)*4],4))flat=false;
+        if(!flat)continue;
+        ++tested;for(unsigned c=0;c<4;++c)if(std::abs(int(one[at+c])-int(many[at+c]))>1){++wrong;break;}
+    }
+    return tested>w*h/4 && !wrong;
+}
 static int gpu()
 {
     if(!SDL_Init(SDL_INIT_VIDEO)){std::printf("SKIP SDL: %s\n",SDL_GetError());return 77;}
@@ -266,6 +279,30 @@ static int gpu()
         begin(up);views.Sky={replacement,101,2};CHECK(module.Draw_Sky(*frame,scene));
         frame->Release_After_Batch(sky,nullptr);sky=nullptr;pixels=read(*frame,scene);CHECK(component(pixels,w,1,1,0)==0 && component(pixels,w,1,1,1)==255);end();
         begin(up);CHECK(module.Draw_Sky(*frame,scene));pixels=read(*frame,scene);CHECK(component(pixels,w,1,1,1)==255 && component(pixels,w,1,1,2)==255);end();
+        // the same three draws with the scene multisampled, at the highest count granted
+        {
+            SdlPostAtmosphereViews flat;flat.MapIdentity=3;flat.MapGeneration=1;
+            SdlPostAtmosphereViews skied=flat;skied.Sky={replacement,101,3};
+            haze.Strength=1;haze.Top=1;haze.Warmth=0;haze.WaterHeight=-1e6f;atmosphere.Strength=1;
+            unsigned held=1;
+            const auto picture=[&](int which,unsigned samples) {
+                const float *matrix=which==0?up:which==1?affineUp:down;
+                const auto &used=which==0?skied:flat;
+                presentation=frame->Back_Buffer_Target();CHECK(post.Prepare(*frame,presentation,post_settings(),scene));fill(*frame,scene);
+                if(samples>1) {CHECK(frame->Flush());held=frame->Set_Multisampled_Scene(scene,samples);CHECK(held>1);}
+                CHECK(module.Prepare(*frame,post,scene,main_identity(*frame,scene),matrix,haze,atmosphere,used));
+                depth(*frame,sampled,w,h,.25f,.25f);in=capture(*frame,scene,sampled,matrix,used);
+                if(which==0)CHECK(module.Draw_Sky(*frame,scene));
+                else if(which==1)CHECK(module.Apply_Ground_Haze(*frame,scene,in));
+                else CHECK(module.Apply_Atmosphere(*frame,scene,in));
+                CHECK(module.Resources().DrawSamples==(samples>1?held:1));
+                const auto result=read(*frame,scene);frame->Clear_Multisampled_Scene();end();return result;
+            };
+            for(int which=0;which<3;++which) {
+                const auto one=picture(which,1),many=picture(which,8);
+                CHECK(component(one,w,w/2,h/2,1)>0);CHECK(interior_same(one,many,w,h));
+            }
+        }
         CHECK(module.Release(*frame));CHECK(post.Release(*frame));const auto released=module.Resources();
         CHECK(!released.Textures && !released.Shaders && !released.Pipelines && !released.Samplers);
         frame->Release_After_Batch(sampled,nullptr);frame->Release_After_Batch(replacement,nullptr);frame->Release_After_Batch(fog,nullptr);frame->Release_After_Batch(black,nullptr);CHECK(frame->Flush());

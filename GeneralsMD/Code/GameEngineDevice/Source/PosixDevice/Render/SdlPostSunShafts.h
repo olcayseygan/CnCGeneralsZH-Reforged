@@ -43,6 +43,8 @@ public:
     bool Apply(SdlGpuFrame &frame, const SdlTarget &scene, const SdlPostSceneInputs &inputs,
         const SunShafts::Settings &settings, const SdlPostSunShaftMaps &maps);
     bool Release(SdlGpuFrame &frame);
+    // tests: the count the last composite's pipeline was created with
+    unsigned Composite_Samples() const;
     const std::string &Error() const;
     // The frame MUST outlive this module. Borrowed maps and depth stay alive and unchanged through
     // submission; retire replacements via frame.Release_After_Batch.

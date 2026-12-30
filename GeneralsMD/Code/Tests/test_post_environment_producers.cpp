@@ -3,6 +3,8 @@
 #include "PreRTS.h"
 #include "W3DDevice/GameClient/W3DShaderManager.h"
 #include "Platform/RenderPost.h"
+#include "Platform/RenderMultisample.h"
+#include "dx11runtime.h"
 #include <cstdio>
 #include <cstdlib>
 #include <limits>
@@ -55,6 +57,16 @@ int main()
     CHECK(empty.ShroudRect[0]==0 && empty.ShroudRect[1]==0 && empty.ShroudRect[2]==1 && empty.ShroudRect[3]==1);
     CHECK(empty.Haze.Thickness==1 && empty.Haze.Reach==1 && empty.Haze.WaterHeight==-1.0e6f);
     CHECK(empty.Shafts.Strength==0);
+
+    Direct3D11_Set_Sample_Count(8);
+    CHECK(RenderMultisample::Requested()==8);
+    CHECK(RenderMultisample::Startup_Report()=="asked 8x, SdlGpuFrame logs the count it grants");
+    CHECK(Direct3D11_Sample_Count()==0);
+    CHECK(!RenderMultisample::Available());
+    CHECK(RenderMultisample::Granted()==1);
+    Direct3D11_Set_Sample_Count(0);
+    CHECK(RenderMultisample::Requested()==0);
+    CHECK(RenderMultisample::Startup_Report()=="off");
 
     CHECK(shafts(1,false,true,true));
     CHECK(shafts(2,false,true,true));

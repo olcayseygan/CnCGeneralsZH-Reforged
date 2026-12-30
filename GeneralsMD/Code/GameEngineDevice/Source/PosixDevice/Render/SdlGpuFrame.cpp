@@ -20,6 +20,7 @@
 
 #include "SdlGpuFrame.h"
 #include "SdlGpuDepthFormat.h"
+#include "SdlMultisample.h"
 #include "SdlPresentMode.h"
 #include "sdl3shadercompile.h"
 #include "Platform/WaterFftSpectrum.h"
@@ -116,6 +117,53 @@ unsigned int SdlGpuFrame::Depth_Usage() const
 {
 	return SDL_GPU_TEXTUREUSAGE_DEPTH_STENCIL_TARGET
 		| (DepthSampleable ? SDL_GPU_TEXTUREUSAGE_SAMPLER : 0);
+}
+
+namespace {
+struct MultisamplePair { SDL_GPUDevice *Device; SDL_GPUTextureFormat Colour, Depth; };
+
+bool pair_offered(unsigned samples, void *context)
+{
+	const MultisamplePair &pair = *static_cast<const MultisamplePair *>(context);
+	return SDL_GPUTextureSupportsSampleCount(pair.Device, pair.Colour, Sdl_Sample_Count(samples))
+		&& SDL_GPUTextureSupportsSampleCount(pair.Device, pair.Depth, Sdl_Sample_Count(samples));
+}
+
+void *create_half(unsigned samples, bool depth, void *context)
+{
+	const MultisamplePair &pair = *static_cast<const MultisamplePair *>(context);
+	SDL_GPUTextureCreateInfo info = {};
+	info.type = SDL_GPU_TEXTURETYPE_2D;
+	info.width = info.height = 16;
+	info.layer_count_or_depth = info.num_levels = 1;
+	info.sample_count = Sdl_Sample_Count(samples);
+	info.format = depth ? pair.Depth : pair.Colour;
+	info.usage = depth ? SDL_GPU_TEXTUREUSAGE_DEPTH_STENCIL_TARGET | SDL_GPU_TEXTUREUSAGE_SAMPLER
+		: SDL_GPU_TEXTUREUSAGE_COLOR_TARGET;
+	return SDL_CreateGPUTexture(pair.Device, &info);
+}
+
+void release_half(void *texture, void *context)
+{
+	SDL_ReleaseGPUTexture(static_cast<const MultisamplePair *>(context)->Device, static_cast<SDL_GPUTexture *>(texture));
+}
+}
+
+unsigned int SdlGpuFrame::Grant_Samples(unsigned int asked, unsigned int colour_format, unsigned int depth_format) const
+{
+	if (asked < 2) return 1;
+	for (const SampleGrant &known : SampleGrants)
+		if (known.Asked == asked && known.ColourFormat == colour_format && known.DepthFormat == depth_format) return known.Granted;
+	MultisamplePair pair = { GpuDevice, (SDL_GPUTextureFormat)colour_format, (SDL_GPUTextureFormat)depth_format };
+	if (!SDL_GPUTextureSupportsFormat(GpuDevice, pair.Colour, SDL_GPU_TEXTURETYPE_2D, SDL_GPU_TEXTUREUSAGE_COLOR_TARGET)
+		|| !SDL_GPUTextureSupportsFormat(GpuDevice, pair.Depth, SDL_GPU_TEXTURETYPE_2D,
+			SDL_GPU_TEXTUREUSAGE_DEPTH_STENCIL_TARGET | SDL_GPU_TEXTUREUSAGE_SAMPLER))
+		return 1;
+	++SampleProbes;
+	const SdlSampleProbe probe = { pair_offered, create_half, release_half, &pair };
+	const unsigned int granted = Sdl_Probed_Samples(asked, probe, DebugMode, DebugSamplesTold);
+	SampleGrants.push_back({ asked, colour_format, depth_format, granted });
+	return granted;
 }
 
 SdlGpuFrame::SdlGpuFrame() :
@@ -215,6 +263,7 @@ SdlGpuFrame * SdlGpuFrame::Create(RenderWindow window, unsigned int width, unsig
 	SdlGpuFrame * frame = new SdlGpuFrame();
 	// Debug validation only when asked: it is slow, and the game runs without it.
 	const bool debug = getenv("ZH_GPU_DEBUG") != NULL;
+	frame->DebugMode = debug;
 	frame->GpuDevice = Create_Gpu_Device(debug, true);
 	s_anisotropySupported = frame->GpuDevice != NULL;
 	if (frame->GpuDevice == NULL) {
@@ -313,6 +362,12 @@ SdlGpuFrame::~SdlGpuFrame()
 	if (CleanWaterSampler != NULL) SDL_ReleaseGPUSampler(GpuDevice, CleanWaterSampler);
 	if (PointSampler != NULL) SDL_ReleaseGPUSampler(GpuDevice, PointSampler);
 	if (SceneDepthPipeline != NULL) SDL_ReleaseGPUGraphicsPipeline(GpuDevice, SceneDepthPipeline);
+	for (const auto &entry : SeedPipelines) SDL_ReleaseGPUGraphicsPipeline(GpuDevice, entry.Pipeline);
+	if (SeedPixel != NULL) SDL_ReleaseGPUShader(GpuDevice, SeedPixel);
+	if (SampleDepthReadPipeline != NULL) SDL_ReleaseGPUGraphicsPipeline(GpuDevice, SampleDepthReadPipeline);
+	if (SampleDepthWritePipeline != NULL) SDL_ReleaseGPUGraphicsPipeline(GpuDevice, SampleDepthWritePipeline);
+	if (SampleDepthRead != NULL) SDL_ReleaseGPUShader(GpuDevice, SampleDepthRead);
+	if (SampleDepthWrite != NULL) SDL_ReleaseGPUShader(GpuDevice, SampleDepthWrite);
 	if (SceneDepthVertex != NULL) SDL_ReleaseGPUShader(GpuDevice, SceneDepthVertex);
 	if (SceneDepthPixel != NULL) SDL_ReleaseGPUShader(GpuDevice, SceneDepthPixel);
 	if (SceneDepthSampler != NULL) SDL_ReleaseGPUSampler(GpuDevice, SceneDepthSampler);
@@ -356,6 +411,9 @@ bool SdlGpuFrame::Create_Targets(unsigned int width, unsigned int height)
 
 void SdlGpuFrame::Release_Targets()
 {
+	Release_Pair(Pair);
+	Pair = ScenePair();
+	FailedPairs.clear();
 	for (size_t i = 0; i < WaterSnapshots.size(); ++i) {
 		if (WaterSnapshots[i].Colour) SDL_ReleaseGPUTexture(GpuDevice, WaterSnapshots[i].Colour);
 		if (WaterSnapshots[i].Depth) SDL_ReleaseGPUTexture(GpuDevice, WaterSnapshots[i].Depth);
@@ -791,8 +849,11 @@ bool SdlGpuFrame::Resolve_Scene_Depth(SDL_GPUCommandBuffer *commands, SDL_GPUTex
 	colour.store_op = SDL_GPU_STOREOP_STORE;
 	SDL_GPURenderPass *pass = SDL_BeginGPURenderPass(commands, &colour, 1, NULL);
 	if (!pass) return false;
-	SDL_BindGPUGraphicsPipeline(pass, SceneDepthPipeline);
-	const SDL_GPUTextureSamplerBinding binding = { source, SceneDepthSampler };
+	const bool sample = Pair.Owed.Depth && Pair.Owed.Drawn && source == Pair.Scene.Depth;
+	SDL_GPUGraphicsPipeline *program = sample ? SampleDepthReadPipeline : SceneDepthPipeline;
+	if (program == SampleDepthReadPipeline) ++SampleDepthReads; // the Radeon hides the wrong program
+	SDL_BindGPUGraphicsPipeline(pass, program);
+	const SDL_GPUTextureSamplerBinding binding = { sample ? Pair.Depth : source, SceneDepthSampler };
 	SDL_BindGPUFragmentSamplers(pass, 0, &binding, 1);
 	const SDL_GPUViewport viewport = { 0, 0, (float)width, (float)height, 0, 1 };
 	SDL_SetGPUViewport(pass, &viewport);
@@ -808,8 +869,8 @@ bool SdlGpuFrame::Capture_Scene_Colour(const SdlTarget &source, SDL_GPUTexture *
 	if (Has_Pending_Work() && !Flush()) return false;
 	SDL_GPUCommandBuffer *commands = SDL_AcquireGPUCommandBuffer(GpuDevice);
 	if (!commands) return false;
-	SDL_GPUCopyPass *copy = SDL_BeginGPUCopyPass(commands);
-	if (!copy) { SDL_CancelGPUCommandBuffer(commands); return false; }
+	SDL_GPUCopyPass *copy = Settle_Scene_Colour(commands, source.Colour) ? SDL_BeginGPUCopyPass(commands) : NULL;
+	if (!copy) { SDL_CancelGPUCommandBuffer(commands); return Finish_Submit(false); }
 	SDL_GPUTextureLocation from = {}, to = {};
 	from.texture = source.Colour; to.texture = destination;
 	SDL_CopyGPUTextureToTexture(copy, &from, &to, source.Width, source.Height, 1, false);
@@ -878,8 +939,8 @@ bool SdlGpuFrame::Flush()
 // flushes had no bound (a texture updated twice in one batch flushes, as does every restore after a reset).
 bool SdlGpuFrame::Submit_Flush(SDL_GPUCommandBuffer * commands)
 {
-	SDL_GPUFence * fence = SDL_SubmitGPUCommandBufferAndAcquireFence(commands);
-	if (fence == NULL) {
+	SDL_GPUFence * fence = Refuse_Submit(commands) ? NULL : SDL_SubmitGPUCommandBufferAndAcquireFence(commands);
+	if (!Finish_Submit(fence != NULL)) {
 		return false;
 	}
 	size_t kept = 0;
@@ -912,11 +973,12 @@ bool SdlGpuFrame::Submit_Flush(SDL_GPUCommandBuffer * commands)
 
 bool SdlGpuFrame::Submit(SDL_GPUCommandBuffer * commands)
 {
+	const bool refused = Refuse_Submit(commands);
 	if (!SerializeSubmits) {
-		return SDL_SubmitGPUCommandBuffer(commands);
+		return Finish_Submit(!refused && SDL_SubmitGPUCommandBuffer(commands));
 	}
-	SDL_GPUFence * fence = SDL_SubmitGPUCommandBufferAndAcquireFence(commands);
-	if (fence == NULL) {
+	SDL_GPUFence * fence = refused ? NULL : SDL_SubmitGPUCommandBufferAndAcquireFence(commands);
+	if (!Finish_Submit(fence != NULL)) {
 		return false;
 	}
 	const Uint64 start = SDL_GetTicksNS();
@@ -940,8 +1002,8 @@ bool SdlGpuFrame::Submit_Offscreen(SDL_GPUCommandBuffer * commands)
 	if (SerializeSubmits) {
 		return Submit(commands);		// ZH_GPU_TIMING_SYNC: every submit waits for its fence already
 	}
-	SDL_GPUFence * fence = SDL_SubmitGPUCommandBufferAndAcquireFence(commands);
-	if (fence == NULL) {
+	SDL_GPUFence * fence = Refuse_Submit(commands) ? NULL : SDL_SubmitGPUCommandBufferAndAcquireFence(commands);
+	if (!Finish_Submit(fence != NULL)) {
 		return false;
 	}
 	const Uint64 start = SDL_GetTicksNS();
@@ -1176,6 +1238,7 @@ bool SdlGpuFrame::Present_Into(SDL_GPUCommandBuffer * commands, SDL_GPUTexture *
 // The back buffer into the front copy, after the batch and before the picture goes out.
 bool SdlGpuFrame::Copy_To_Front(SDL_GPUCommandBuffer * commands)
 {
+	if (!Settle_Scene_Colour(commands, BackBuffer)) return false;
 	SDL_GPUBlitInfo blit;
 	SDL_zero(blit);
 	blit.source.texture = BackBuffer;
@@ -1190,12 +1253,23 @@ bool SdlGpuFrame::Copy_To_Front(SDL_GPUCommandBuffer * commands)
 	return true;
 }
 
+SDL_GPUCommandBuffer * SdlGpuFrame::Acquire_For_Present()
+{
+	if (FailAcquireForTest) {
+		FailAcquireForTest = false;
+		SDL_SetError("injected acquire failure");
+		return NULL;
+	}
+	return SDL_AcquireGPUCommandBuffer(GpuDevice);
+}
+
 bool SdlGpuFrame::Present(const uint16_t (*ramp)[256])
 {
 	Refresh_Water_Snapshots();
-	SDL_GPUCommandBuffer * commands = SDL_AcquireGPUCommandBuffer(GpuDevice);
+	SDL_GPUCommandBuffer * commands = Acquire_For_Present();
 	if (commands == NULL) {
 		Finish_Ramp_Upload(false);
+		End_Frame();
 		return false;
 	}
 	bool ok = Record_Batch(commands) && Copy_To_Front(commands);
@@ -1249,29 +1323,37 @@ bool SdlGpuFrame::Present(const uint16_t (*ramp)[256])
 		const bool submitted = Submit_Offscreen(commands);
 		const bool presented = submitted && ok && DisplayTexture != NULL;
 		Finish_Ramp_Upload(presented);
-		End_Batch();
+		End_Frame();
 		return presented;
 	}
 	const bool submitted = Submit(commands);
 	Finish_Ramp_Upload(submitted && ok);
-	End_Batch();
+	End_Frame();
 	return submitted && ok;
+}
+
+// the next frame starts from a cleared depth, so what the pair still holds is owed to no one
+void SdlGpuFrame::End_Frame()
+{
+	End_Batch();
+	Pair.Owed.Depth = Pair.Sent.Depth = Pair.Owed.Drawn = Pair.Sent.Drawn = false;
 }
 
 bool SdlGpuFrame::Present_To(SDL_GPUTexture * target, unsigned int width, unsigned int height,
 	const uint16_t (*ramp)[256])
 {
 	Refresh_Water_Snapshots();
-	SDL_GPUCommandBuffer * commands = SDL_AcquireGPUCommandBuffer(GpuDevice);
+	SDL_GPUCommandBuffer * commands = Acquire_For_Present();
 	if (commands == NULL) {
 		Finish_Ramp_Upload(false);
+		End_Frame();
 		return false;
 	}
 	bool ok = Record_Batch(commands) && Copy_To_Front(commands);
 	ok = Present_Into(commands, target, width, height, BACK_BUFFER_FORMAT, ramp) && ok;
 	const bool submitted = Submit(commands);
 	Finish_Ramp_Upload(submitted && ok);
-	End_Batch();
+	End_Frame();
 	return submitted && ok;
 }
 
@@ -1311,7 +1393,9 @@ bool SdlGpuFrame::Upload_Back_Buffer(const std::vector<uint8_t> & bgra)
 	region.d = 1;
 	SDL_UploadToGPUTexture(copy, &source, &region, false);
 	SDL_EndGPUCopyPass(copy);
-	const bool ok = SDL_SubmitGPUCommandBuffer(commands);
+	const int32_t whole[4] = { 0, 0, (int32_t)BackWidth, (int32_t)BackHeight };
+	const bool seeded = Pair.Scene.Colour != BackBuffer || Seed_Scene_Colour(commands, whole);
+	const bool ok = SDL_SubmitGPUCommandBuffer(commands) && seeded;
 	SDL_ReleaseGPUTransferBuffer(GpuDevice, transfer);
 	return ok;
 }
@@ -1331,6 +1415,7 @@ bool SdlGpuFrame::Read_Back(SDL_GPUTexture * texture, unsigned int width, unsign
 		return false;
 	}
 	SDL_GPUCommandBuffer * commands = SDL_AcquireGPUCommandBuffer(GpuDevice);
+	const bool settled = Settle_Scene_Colour(commands, texture);
 	SDL_GPUCopyPass * copy = SDL_BeginGPUCopyPass(commands);
 	SDL_GPUTextureRegion region;
 	SDL_zero(region);
@@ -1345,8 +1430,8 @@ bool SdlGpuFrame::Read_Back(SDL_GPUTexture * texture, unsigned int width, unsign
 	destination.rows_per_layer = height;
 	SDL_DownloadFromGPUTexture(copy, &region, &destination);
 	SDL_EndGPUCopyPass(copy);
-	SDL_GPUFence * fence = SDL_SubmitGPUCommandBufferAndAcquireFence(commands);
-	bool ok = fence != NULL && SDL_WaitForGPUFences(GpuDevice, true, &fence, 1);
+	SDL_GPUFence * fence = Refuse_Submit(commands) ? NULL : SDL_SubmitGPUCommandBufferAndAcquireFence(commands);
+	bool ok = Finish_Submit(fence != NULL) && SDL_WaitForGPUFences(GpuDevice, true, &fence, 1) && settled;
 	if (fence != NULL) {
 		SDL_ReleaseGPUFence(GpuDevice, fence);
 	}

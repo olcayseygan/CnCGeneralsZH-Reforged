@@ -31,6 +31,7 @@ struct SdlPostAtmosphereResources
 {
     unsigned Textures = 0, Shaders = 0, Pipelines = 0, Samplers = 0;
     unsigned long long Creations = 0;
+    unsigned DrawSamples = 0; // the count the last recorded draw's pipeline was created with
 };
 
 class SdlPostAtmosphere

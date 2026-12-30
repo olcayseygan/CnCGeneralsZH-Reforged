@@ -6,12 +6,14 @@
 #include "SdlPostProcess.h"
 #include "SdlPostDistortion.h"
 #include "SdlSceneCapture.h"
+#include "SdlPipelineCache.h"
 #include "SdlSceneContext.h"
 #include "SdlConstants.h"
 #include "SdlRenderMatrix.h"
 #include "Platform/RenderEffects.h"
 #include "Platform/RenderTeamGlow.h"
 #include "Platform/RenderWaterFoam.h"
+#include "Platform/RenderMultisample.h"
 #include "ffshader.h"
 #include "SdlPostAtmosphere.h"
 #include "SdlPostSunShafts.h"
@@ -50,6 +52,8 @@ struct PosixDevice9::PostSession {
     SdlPostProcess Processor;
     SdlPostSettings Settings;
     SdlTarget Scene = {}, Presentation = {};
+    SdlPostSettings Refused; // the chain multisampling was last refused for
+    unsigned RefusedSamples = 0, RefusedWidth = 0, RefusedHeight = 0;
     bool Routed = false, InView = false, Entered = false;
     ModelView ModelCurrent, ModelStack[8];
     uint64_t ModelSerial = 0, ModelReadyKey = 0, ModelRefusedKey = 0;
@@ -99,6 +103,47 @@ void PosixDevice9::Set_Post_Warps(const RenderPost::Warp *records,unsigned count
         to.RingRadius=from.RingRadius;to.RingWidth=from.RingWidth;to.RingStrength=from.RingStrength;to.RingSquash=from.RingSquash;}
     s.BlastPending=s.Distortion.Prepare_Blast_Warps(*Gpu,s.Processor,s.Scene,s.Presentation,s.LastView.Capture,warps,copied) && copied;
 }
+// an unrouted chain must leave no pair, or depth reads go to it while draws go to the back buffer
+bool PosixDevice9::Prepare_Post_Scene()
+{
+    auto &s = *Post;
+    unsigned asked = 1;
+#if defined(__linux__)
+    asked = RenderMultisample::Requested();
+#endif
+    s.Settings.ActualSamples = 1;
+    if (asked > 1 && asked == s.RefusedSamples && s.Presentation.Width == s.RefusedWidth
+        && s.Presentation.Height == s.RefusedHeight && s.Settings.InternalHDR == s.Refused.InternalHDR
+        && std::equal(s.Settings.Chain, s.Settings.Chain + DX11_POST_CHAIN_LIMIT, s.Refused.Chain)
+        && s.Settings.Count == s.Refused.Count) asked = 1;
+    SdlPostSettings wanted = s.Settings;
+    // an asked multisample needs a scene to draw into, Classic's and an empty chain's included
+    const bool forced = asked > 1 && !wanted.Count;
+    if (forced) { wanted.Count = 1; wanted.Chain[0] = DX11_POST_COPY; }
+    const auto prepare = [&](const SdlPostSettings &settings) {
+        return s.Processor.Prepare(*Gpu, s.Presentation, settings, s.Scene) && s.Processor.Active();
+    };
+    bool routed = prepare(wanted), replaced = false;
+    const bool attempted = routed && asked > 1;
+    bool refused = false;
+    unsigned held = routed && asked > 1 ? Gpu->Set_Multisampled_Scene(s.Scene, asked, &refused) : 1;
+    if (held > 1) {
+        wanted.ActualSamples = s.Settings.ActualSamples = held;
+        routed = prepare(wanted);
+        if (!routed) { held = s.Settings.ActualSamples = 1; replaced = refused = true; }
+    }
+    if (held <= 1) {
+        Gpu->Clear_Multisampled_Scene();
+        // back to the chain as it was set, without our copy
+        if (forced || replaced) routed = prepare(s.Settings);
+        if (forced) s.Processor.Release_Targets();
+        if (attempted && refused) {
+            s.Refused = s.Settings; s.RefusedSamples = asked;
+            s.RefusedWidth = s.Presentation.Width; s.RefusedHeight = s.Presentation.Height;
+        }
+    }
+    return routed;
+}
 void PosixDevice9::Begin_Post(const RenderPost::Settings &settings)
 {
     if (!Gpu) return;
@@ -127,15 +172,12 @@ void PosixDevice9::Begin_Post(const RenderPost::Settings &settings)
     if (!s.Settings.Count && (s.WorldAO || (s.EnvironmentCurrent &&
         (s.Environment.Haze.Strength > 0 || s.Environment.Atmosphere.Strength > 0 || s.Environment.Shafts.Strength > 0)))) { s.Settings.Count = 1; s.Settings.Chain[0] = DX11_POST_COPY; }
     s.Settings.MainViewKey = ++s.Serial;
-    // Every actual SDL scene attachment is created with SDL_GPU_SAMPLECOUNT_1.
-    // The D3D9 requested multisample option is not an attachment capability.
-    s.Settings.ActualSamples = 1;
     s.Settings.BloomThreshold = settings.BloomThreshold; s.Settings.BloomIntensity = settings.BloomIntensity;
     s.Settings.BloomSaturation = settings.BloomSaturation; s.Settings.Clarity = settings.Clarity;
     s.Settings.AdditiveGain = settings.AdditiveGain; s.Settings.BlurPasses = settings.BlurPasses;
     s.Settings.Grade = settings.Grade; s.Settings.InternalHDR = settings.InternalHDR;
     s.Presentation = Gpu->Back_Buffer_Target();
-    s.Routed = s.Processor.Prepare(*Gpu, s.Presentation, s.Settings, s.Scene) && s.Processor.Active();
+    s.Routed = Prepare_Post_Scene();
     if (s.Routed) {
         Gpu->Set_Target(s.Scene);
         // Begin_Render already cleared presentation. Keep the redirected colour/depth equally initialized.
@@ -200,7 +242,7 @@ unsigned PosixDevice9::Begin_Post_View(bool eligible, float nearPlane, float far
         // A second explicit view has its own ownership key; no old phase capture can satisfy it.
         s.Settings.MainViewKey = ++s.Serial;
         s.Atmosphere.Abandon(); s.EnvironmentReady = false;
-        if (s.Routed && !s.Processor.Prepare(*Gpu,s.Presentation,s.Settings,s.Scene)) s.Routed=false;
+        if (s.Routed) s.Routed=Prepare_Post_Scene();
     }
     view.ViewKey=s.Settings.MainViewKey;
     view.Capture.Source=target;
@@ -410,6 +452,20 @@ float PosixDevice9::Post_Additive_Gain(const SdlTarget &target) const
         target.Depth == Post->Scene.Depth ? Post->Processor.Additive_Gain() : 1.0f;
 }
 
+bool PosixDevice9::Post_Alpha_To_Coverage(const SdlTarget &target) const
+{
+    const bool into_scene = !SunActive && Post_Active() && target.Colour == Post->Scene.Colour;
+    return Sdl_Alpha_To_Coverage(RenderStates, Gpu->Target_Samples(target), into_scene, Post && Post->Classic);
+}
+
+void PosixDevice9::Fail_Post_Prepare_For_Test(bool fail, bool multisampled_only)
+{
+    const auto point = multisampled_only ? SdlPostProcess::TestFailure::PrepareSampled : SdlPostProcess::TestFailure::Prepare;
+    if (Post) Post->Processor.Set_Failure_For_Test(fail ? point : SdlPostProcess::TestFailure::None);
+}
+
+unsigned PosixDevice9::Post_Textures_For_Test() const { return Post ? Post->Processor.Resources().Textures : 0; }
+
 void PosixDevice9::Finish_Post(bool fallback)
 {
     if (!Gpu || !Post) return;
@@ -428,6 +484,8 @@ void PosixDevice9::Finish_Post(bool fallback)
     if (!finished) std::fprintf(stderr, "PosixDevice9: main post finish failed: %s\n", s.Processor.Error().c_str());
     if(normalFinished && s.BlastPending)s.Distortion.Apply_Blast_Warp(*Gpu,s.Scene,s.Presentation);
     s.Distortion.Abandon();s.HeatPending=s.BlastPending=false;
+    // what is drawn after the chain tests against the scene's depth
+    Gpu->Write_Back_Scene_Depth();
     s.Routed = s.InView = false;
     Gpu->Set_Target(s.Presentation);
 }
@@ -435,6 +493,7 @@ void PosixDevice9::Release_Post(bool teardown)
 {
     if (!Post || !Gpu) return;
     Finish_Post(true);
+    Gpu->Clear_Multisampled_Scene(); // the processor frees the scene's colour below
     if (!Post->Atmosphere.Release(*Gpu)) {
         if (!teardown) return;
         Gpu->Discard_Pending_Work_For_Teardown();
@@ -472,6 +531,25 @@ void FinishScene(IDirect3DDevice9 *d, bool f) { if(d) static_cast<PosixDevice9 *
 bool ReplacesLegacyBloom(IDirect3DDevice9 *d) { return d && static_cast<PosixDevice9 *>(d)->Post_Replaces_Bloom(); }
 void SetSceneStandIn(IDirect3DDevice9 *d, IDirect3DBaseTexture9 *t, IDirect3DSurface9 *s) { if(d) static_cast<PosixDevice9 *>(d)->Post_Stand_In(t,s); }
 void SetGlowDraw(IDirect3DDevice9 *d, bool e) { if(d) static_cast<PosixDevice9 *>(d)->Set_Glow_Draw(e); }
+}
+
+namespace RenderMultisample {
+static unsigned RequestedSamples = 0;
+static SdlGpuFrame *frame_of(IDirect3DDevice9 *d) { return d ? static_cast<PosixDevice9 *>(d)->Get_Gpu() : nullptr; }
+void Request(unsigned samples) { RequestedSamples = samples; }
+unsigned Requested() { return RequestedSamples; }
+bool Available(IDirect3DDevice9 *d)
+{
+#if defined(__linux__)
+    const auto *frame = frame_of(d);
+    // the scene is one or the other: float whenever the chain starts with bloom
+    return frame && frame->Grant_Samples(8, SdlGpuFrame::Target_Format(), frame->Depth_Format()) > 1
+        && frame->Grant_Samples(8, SDL_GPU_TEXTUREFORMAT_R16G16B16A16_FLOAT, frame->Depth_Format()) > 1;
+#else
+    return false;
+#endif
+}
+unsigned Granted(IDirect3DDevice9 *d) { const auto *frame = frame_of(d); return frame ? frame->Scene_Samples() : 1; }
 }
 
 namespace RenderPost {

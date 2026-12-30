@@ -8,7 +8,7 @@
 | `-dx11post off` | Direct3D 11 picture without its finishing passes |
 | `-win`, `-fullscreen`, `-borderless` | Window mode for this run |
 | `-xres <w>` `-yres <h>` | Resolution for this run |
-| `-msaa [N]` | Multisampling; bare is 4x, a number asks for N from 2 to 16 |
+| `-msaa [N]` | Multisampling; bare is 4x, a number asks for N from 2 to 16. `-msaa 16` gives at most 8 on Linux |
 | `-language english\|turkish\|german\|ukrainian\|russian\|french\|arabic` | Language for this run, overriding Options |
 | `-replay <name>` | Opens a replay from the replay folder, extension optional |
 | `-loadsave <name>` | Opens a save game the same way |

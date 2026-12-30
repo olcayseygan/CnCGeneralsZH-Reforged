@@ -28,6 +28,7 @@
 #include "dx11runtime.h"
 #include "dx11twin.h"
 #include "Platform/EngineShaderName.h"
+#include "Platform/RenderMultisample.h"
 #include "Platform/RenderTerrain.h"
 
 #include <stddef.h>
@@ -42,10 +43,22 @@ void Direct3D11_Enable(bool enabled) { Requested = enabled; }
 bool Direct3D11_Is_Enabled() { return Requested; }
 bool Direct3D11_Create(RenderWindow, unsigned, unsigned) { return false; }
 void Direct3D11_Release() {}
+#if defined(__linux__)
+void Direct3D11_Set_Sample_Count(unsigned samples) { RenderMultisample::Request(samples); }
+#else
 void Direct3D11_Set_Sample_Count(unsigned) {}
+#endif
 void Direct3D11_Set_Render_Scale(unsigned) {}
 unsigned Direct3D11_Render_Scale() { return 100; }
+#if defined(__linux__)
+unsigned Direct3D11_Sample_Count()
+{
+	const unsigned granted = RenderMultisample::Granted();
+	return granted > 1 ? granted : 0;
+}
+#else
 unsigned Direct3D11_Sample_Count() { return 0; }
+#endif
 bool Direct3D11_Resize(unsigned, unsigned) { return false; }
 bool Direct3D11_Is_Active() { return false; }
 DX11DeviceClass * Direct3D11_Device() { return NULL; }

@@ -235,6 +235,7 @@ public:
 	bool Read_Particle_Context(struct SdlGpuParticlesContext &);
 	void Refuse_Next_Sprite_For_Test(unsigned flags) { SpriteRefusalForTest = flags; }
 	void Begin_Post(const RenderPost::Settings &);
+	bool Prepare_Post_Scene();
 	unsigned Begin_Post_View(bool, float, float, bool);
 	void End_Post_View(unsigned);
 	bool Read_Main_View(struct SdlMainViewSnapshot &, bool, SdlSceneCapturePhase);
@@ -249,6 +250,10 @@ public:
 	bool Post_Target(IDirect3DSurface9 *, struct SdlTarget &) const;
 	bool Post_Texture(IDirect3DBaseTexture9 *, struct SDL_GPUTexture *&);
 	float Post_Additive_Gain(const struct SdlTarget &) const;
+	bool Post_Alpha_To_Coverage(const struct SdlTarget &) const;
+	// the next chain preparations fail, until called with false
+	void Fail_Post_Prepare_For_Test(bool, bool multisampled_only = false);
+	unsigned Post_Textures_For_Test() const;
 	void Set_Glow_Draw(bool e) { GlowDraw = e; }
 	bool Current_Gpu_Target(struct SdlTarget &target, std::string &error) { return Gpu && Resolve_Target(target, error); }
 	void Allow_Model_Effects(bool allowed) { ModelEffectsAllowed = allowed; }
@@ -539,10 +544,11 @@ protected:
 	/// PERF1's timing aid (PosixDevice9Timing.cpp): ZH_GPU_TIMING="delay,count", ZH_GPU_TIMING_SYNC=1.
 	static bool Timing_Is_Asked();
 	void Timing_Frame_Start();
-	void Timing_Present(double present_ms, unsigned int draws);
+	void Timing_Present(double present_ms, unsigned int draws, unsigned int scene_resolves);
 	static void Timing_Report();
 	double TimingDrawMs = 0.0;				///< CPU time in Gpu_Draw since the last Present, when timing
 	unsigned int TimingDrawsAtPresent = 0;
+	uint64_t TimingResolvesAtPresent = 0;
 	/// Capture version 2's draw_<n>.prog for the draw being captured (DrawCapture.h), with the draw's own
 	/// stride; the bytes written.
 	uint64_t Write_Programs(const std::string &path, unsigned int stride);

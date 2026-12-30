@@ -1,4 +1,5 @@
 #include "SdlPostOcclusion.h"
+#include "SdlMultisample.h"
 #include "SdlPostShader.h"
 #include "postprocess.h"
 #include "sdl3shadercompile.h"
@@ -50,7 +51,7 @@ struct SdlPostOcclusion::Impl
     }
     struct Program {
         SDL_GPUShader *Shader = nullptr;
-        SDL_GPUGraphicsPipeline *Pipelines[4] = {};
+        SdlSampledPipeline Pipelines[4][4] = {};
         unsigned Samplers = 0, Uniforms = 0;
     } Programs[Count];
     struct Images {
@@ -67,6 +68,7 @@ struct SdlPostOcclusion::Impl
     uint64_t ExpectedViewKey = 0;
     std::string LastError;
     unsigned long long Creations = 0;
+    unsigned DrawSamples = 0;
     TestFailure FailureForTest = TestFailure::None;
     bool fault(TestFailure point) const { return FailureForTest == point; }
 
@@ -103,7 +105,7 @@ struct SdlPostOcclusion::Impl
         for (float value : inputs.ProjectionScale) if (!std::isfinite(value) || value <= 0) return fail("invalid projection scale");
         return true;
     }
-    bool program(Pass pass, unsigned format)
+    bool program(Pass pass, unsigned format, unsigned samples = 1)
     {
         if (fault(TestFailure::Program)) return fail("injected AO program failure");
         const unsigned slot = format_slot(format);
@@ -134,7 +136,8 @@ struct SdlPostOcclusion::Impl
             if (p.Samplers > 3 || p.Uniforms > 2) return fail("AO shader exceeds explicit descriptor/uniform bindings");
         }
         if (fault(TestFailure::Pipeline)) return fail("injected AO pipeline failure");
-        if (!p.Pipelines[slot]) {
+        SdlSampledPipeline &pipeline = p.Pipelines[slot][Sdl_Sample_Count(samples)];
+        if (!pipeline.Native) {
             SDL_GPUColorTargetDescription colour = {};
             colour.format = SDL_GPUTextureFormat(format);
             if (pass == Upsample || pass == Chain) {
@@ -159,10 +162,10 @@ struct SdlPostOcclusion::Impl
             info.rasterizer_state.fill_mode = SDL_GPU_FILLMODE_FILL;
             info.rasterizer_state.cull_mode = SDL_GPU_CULLMODE_NONE;
             info.rasterizer_state.enable_depth_clip = true;
-            info.multisample_state.sample_count = SDL_GPU_SAMPLECOUNT_1;
+            info.multisample_state.sample_count = Sdl_Sample_Count(samples);
             info.target_info.num_color_targets = 1; info.target_info.color_target_descriptions = &colour;
-            p.Pipelines[slot] = SDL_CreateGPUGraphicsPipeline(Device, &info);
-            if (!p.Pipelines[slot]) return fail(std::string("AO pipeline: ") + SDL_GetError());
+            pipeline = Sdl_Create_Sampled_Pipeline(Device, info);
+            if (!pipeline.Native) return fail(std::string("AO pipeline: ") + SDL_GetError());
             ++Creations;
         }
         return true;
@@ -233,7 +236,9 @@ struct SdlPostOcclusion::Impl
     {
         const Program &p = Programs[id];
         SdlRecordedDraw draw = {};
-        draw.Pipeline = p.Pipelines[format_slot(SdlGpuFrame::Target_Colour_Format(destination))];
+        const SdlSampledPipeline &pipeline = p.Pipelines[format_slot(SdlGpuFrame::Target_Colour_Format(destination))]
+            [Sdl_Sample_Count(Owner->Target_Samples(destination))];
+        draw.Pipeline = pipeline.Native;
         draw.Count = 3;
         draw.Viewport[2] = float(destination.Width); draw.Viewport[3] = float(destination.Height); draw.Viewport[5] = 1;
         draw.Scissor[2] = int(destination.Width); draw.Scissor[3] = int(destination.Height);
@@ -256,11 +261,13 @@ struct SdlPostOcclusion::Impl
         std::memcpy(constants.WorldAoProjection, inputs.ProjectionScale, sizeof(inputs.ProjectionScale));
         // Both buffers name the complete 352-byte object. b1 retains c15..c21 packoffsets.
         const SdlNativeUniformBlock blocks[] = {{1,0,&constants,sizeof(constants)}, {1,1,&constants,sizeof(constants)}};
-        return Owner->Record_Native_Draw(destination, draw, blocks, p.Uniforms) || fail("AO native draw refused");
+        if (!Owner->Record_Native_Draw(destination, draw, blocks, p.Uniforms)) return fail("AO native draw refused");
+        DrawSamples = pipeline.Samples; return true;
     }
 };
 
 SdlPostOcclusion::SdlPostOcclusion() : State(new Impl) {}
+unsigned SdlPostOcclusion::Draw_Samples() const { return State->DrawSamples; }
 void SdlPostOcclusion::Set_Failure_For_Test(TestFailure failure) { State->FailureForTest = failure; }
 SdlPostOcclusion::~SdlPostOcclusion()
 {
@@ -281,7 +288,7 @@ bool SdlPostOcclusion::Apply_World(SdlGpuFrame &frame, const SdlTarget &scene, c
     if (!s.valid(frame, scene, inputs, SdlSceneCapturePhase::OpaqueScene) || Was_Occluded(frame, scene)) return false;
     const unsigned format = SdlGpuFrame::Target_Colour_Format(scene);
     if (!s.program(Impl::World, SDL_GPU_TEXTUREFORMAT_R32G32_FLOAT)
-        || !s.program(Impl::Blur, SDL_GPU_TEXTUREFORMAT_R32G32_FLOAT) || !s.program(Impl::Upsample, format)
+        || !s.program(Impl::Blur, SDL_GPU_TEXTUREFORMAT_R32G32_FLOAT) || !s.program(Impl::Upsample, format, frame.Target_Samples(scene))
         || !s.images(scene, true) || !s.white()) return false;
     const unsigned w = (scene.Width + 1) / 2, h = (scene.Height + 1) / 2;
     if (!s.pass(Impl::World, colour_target(s.Targets.World[0], w, h, SDL_GPU_TEXTUREFORMAT_R32G32_FLOAT),
@@ -299,7 +306,7 @@ bool SdlPostOcclusion::Apply_Chain(SdlGpuFrame &frame, const SdlTarget &scene, c
     Impl &s = *State;
     if (!s.valid(frame, scene, inputs, SdlSceneCapturePhase::BeforeTransparent) || Was_Occluded(frame, scene)) return false;
     const unsigned format = SdlGpuFrame::Target_Colour_Format(scene);
-    if (!s.program(Impl::Chain, format) || !s.images(scene, false) || !s.white()) return false;
+    if (!s.program(Impl::Chain, format, frame.Target_Samples(scene)) || !s.images(scene, false) || !s.white()) return false;
     SDL_GPUTexture *copy = s.Targets.Copy[format_slot(format)];
     const int32_t rectangle[] = {0,0,int32_t(scene.Width),int32_t(scene.Height)};
     frame.Record_Blit(scene.Colour, rectangle, copy, rectangle, false);
@@ -316,7 +323,7 @@ bool SdlPostOcclusion::Filter_Final(SdlGpuFrame &frame, const SdlTarget &scene, 
         || destination.Height != scene.Height || source.Colour == destination.Colour
         || destination.Colour == inputs.SampledDepth || destination.Colour == inputs.Shroud)
         return s.fail("final AO targets do not match the explicit scene or alias inputs");
-    if (!s.program(Impl::Final, SdlGpuFrame::Target_Colour_Format(destination))) return false;
+    if (!s.program(Impl::Final, SdlGpuFrame::Target_Colour_Format(destination), frame.Target_Samples(destination))) return false;
     // A deterministic source alpha precedes RGB-only AO, including intermediate chain destinations.
     const int32_t rectangle[] = {0,0,int32_t(scene.Width),int32_t(scene.Height)};
     frame.Record_Blit(source.Colour, rectangle, destination.Colour, rectangle, false);
@@ -338,7 +345,8 @@ bool SdlPostOcclusion::Release(SdlGpuFrame &frame)
     if (s.White) SDL_ReleaseGPUTexture(s.Device, s.White);
     if (s.Sampler) SDL_ReleaseGPUSampler(s.Device, s.Sampler);
     for (auto &p : s.Programs) {
-        for (auto *pipeline : p.Pipelines) if (pipeline) SDL_ReleaseGPUGraphicsPipeline(s.Device, pipeline);
+        for (auto &format : p.Pipelines) for (auto &pipeline : format)
+            if (pipeline.Native) SDL_ReleaseGPUGraphicsPipeline(s.Device, pipeline.Native);
         if (p.Shader) SDL_ReleaseGPUShader(s.Device, p.Shader);
         p = {};
     }
@@ -356,7 +364,7 @@ SdlPostOcclusionResources SdlPostOcclusion::Resources() const
     for (auto *texture : s.Targets.Copy) result.Textures += texture != nullptr;
     for (const auto &p : s.Programs) {
         result.Shaders += p.Shader != nullptr;
-        for (auto *pipeline : p.Pipelines) result.Pipelines += pipeline != nullptr;
+        for (const auto &format : p.Pipelines) for (const auto &pipeline : format) result.Pipelines += pipeline.Native != nullptr;
     }
     result.Creations = s.Creations; return result;
 }

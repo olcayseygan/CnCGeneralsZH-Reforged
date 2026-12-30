@@ -1014,6 +1014,7 @@ RenderResult PosixDevice9::Gpu_Draw(const DrawCall &call)
 	CombinerDescription combiner;
 	VertexPipelineDescription vertex;
 	Build_Combiner_Description(combiner);
+	combiner.PixelPipeline.AlphaToCoverage = Post_Alpha_To_Coverage(target);
 	combiner.ShadowReceiving = Sun_Receiving(vertex_engine, pixel_engine, target);
 	const bool terrain_lighting = vertex_engine == ENGINE_SHADER_NONE && Terrain_Lighting_Receives(pixel_engine,target);
 	// The roads and three way tiles of the ground draw with fixed function stages, baked without the sun too.
@@ -1283,8 +1284,13 @@ RenderResult PosixDevice9::Gpu_Draw(const DrawCall &call)
 	};
 	restore_plain_foam_blend();
 	SdlPipelineKey key;
-	if (!Sdl_Pipeline_Key(states, call.Type, vertex_program->Shader, pixel_program->Shader, FVF,
-		SdlGpuFrame::Target_Colour_Format(target), Gpu->Target_Depth_Format(target), key, refusal)) {
+	const auto pipeline_key = [&]() {
+		if (!Sdl_Pipeline_Key(states, call.Type, vertex_program->Shader, pixel_program->Shader, FVF,
+			SdlGpuFrame::Target_Colour_Format(target), Gpu->Target_Depth_Format(target), key, refusal)) return false;
+		Sdl_Key_Samples(key, Gpu->Target_Samples(target), combiner.PixelPipeline.AlphaToCoverage);
+		return true;
+	};
+	if (!pipeline_key()) {
 		Refuse_Draw("the pipeline: " + refusal);
 		return D3D_OK;
 	}
@@ -1296,44 +1302,37 @@ RenderResult PosixDevice9::Gpu_Draw(const DrawCall &call)
 		((foam_fault & 4) && classic_foam) ? nullptr :
 		Pipelines->Pipeline(key, combiner.ShadowReceiving && pixel_engine == ENGINE_SHADER_NONE);
 	if (!draw.Pipeline && retry_without_heading()) {
-		if (Sdl_Pipeline_Key(states, call.Type, vertex_program->Shader, pixel_program->Shader, FVF,
-			SdlGpuFrame::Target_Colour_Format(target), Gpu->Target_Depth_Format(target), key, refusal))
+		if (pipeline_key())
 			draw.Pipeline = Pipelines->Pipeline(key);
 	}
 	if(!draw.Pipeline && retry_without_sprites()) {
 		states=uncovered_states;
-		if(Sdl_Pipeline_Key(states,call.Type,vertex_program->Shader,pixel_program->Shader,FVF,
-			SdlGpuFrame::Target_Colour_Format(target),Gpu->Target_Depth_Format(target),key,refusal))
+		if(pipeline_key())
 			draw.Pipeline=Pipelines->Pipeline(key);
 	}
 	if (!draw.Pipeline && retry_without_model()) {
 		legacy_pixel_program = pixel_program;
-		if (Sdl_Pipeline_Key(states, call.Type, vertex_program->Shader, pixel_program->Shader, FVF,
-			SdlGpuFrame::Target_Colour_Format(target), Gpu->Target_Depth_Format(target), key, refusal))
+		if (pipeline_key())
 			draw.Pipeline = Pipelines->Pipeline(key);
 	}
 	if (!draw.Pipeline && retry_without_team_glow()) {
 		legacy_pixel_program = pixel_program;
-		if (Sdl_Pipeline_Key(states, call.Type, vertex_program->Shader, pixel_program->Shader, FVF,
-			SdlGpuFrame::Target_Colour_Format(target), Gpu->Target_Depth_Format(target), key, refusal))
+		if (pipeline_key())
 			draw.Pipeline = Pipelines->Pipeline(key);
 	}
 	if (!draw.Pipeline && retry_without_foam()) {
 		restore_plain_foam_blend();
 		legacy_pixel_program = pixel_program;
-		if (Sdl_Pipeline_Key(states,call.Type,vertex_program->Shader,pixel_program->Shader,FVF,
-			SdlGpuFrame::Target_Colour_Format(target),Gpu->Target_Depth_Format(target),key,refusal))
+		if (pipeline_key())
 			draw.Pipeline = Pipelines->Pipeline(key);
 	}
 	if (!draw.Pipeline && retry_without_sun("pipeline refused")) {
-		if (Sdl_Pipeline_Key(states, call.Type, vertex_program->Shader, pixel_program->Shader, FVF,
-			SdlGpuFrame::Target_Colour_Format(target), Gpu->Target_Depth_Format(target), key, refusal))
+		if (pipeline_key())
 			draw.Pipeline = Pipelines->Pipeline(key);
 	}
 	if(!draw.Pipeline && shore_overlay) {
 		shore_overlay=false;pixel_program=legacy_pixel_program;
-		if(Sdl_Pipeline_Key(states,call.Type,vertex_program->Shader,pixel_program->Shader,FVF,
-			SdlGpuFrame::Target_Colour_Format(target),Gpu->Target_Depth_Format(target),key,refusal))
+		if(pipeline_key())
 			draw.Pipeline=Pipelines->Pipeline(key);
 	}
 	phases.Mark("pipeline");
@@ -1849,6 +1848,7 @@ RenderResult PosixDevice9::Gpu_Draw(const DrawCall &call)
 	Gpu->Set_Target(target);
 	draw.StencilReference = RenderStates[D3DRS_STENCILREF] & 0xFF;
 	draw.BlendFactor = RenderStates[D3DRS_BLENDFACTOR];
+	draw.KeepsDepth = !states[D3DRS_ZENABLE] || !states[D3DRS_ZWRITEENABLE];
 	if (additive_glow) {
 		draw.FloatBlendFactor = true;
 		draw.BlendConstants[0] = draw.BlendConstants[1] = draw.BlendConstants[2] = additive_gain;

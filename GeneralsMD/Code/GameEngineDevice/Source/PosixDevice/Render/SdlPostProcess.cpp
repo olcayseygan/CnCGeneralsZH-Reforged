@@ -17,6 +17,11 @@ bool same_target(const SdlTarget &a, const SdlTarget &b)
     return a.Colour == b.Colour && a.Depth == b.Depth && a.Width == b.Width && a.Height == b.Height
         && a.ColourFormat == b.ColourFormat && a.DepthFormat == b.DepthFormat;
 }
+PostShaderProgram effect_program(DX11PostEffect effect, unsigned samples)
+{
+    // over a multisampled scene the sharpen is the soften that stands in for FXAA
+    return effect == DX11_POST_SHARPEN && samples > 1 ? POST_SHADER_SHARPEN_MULTISAMPLED : PostShader_Simple_Effect(effect);
+}
 unsigned format_slot(unsigned format)
 {
     if (format == SDL_GPU_TEXTUREFORMAT_B8G8R8A8_UNORM) return 0;
@@ -217,6 +222,7 @@ struct SdlPostProcess::Impl
 
 SdlPostProcess::SdlPostProcess() : State(new Impl) {}
 void SdlPostProcess::Set_Failure_For_Test(TestFailure failure) { State->FailureForTest = failure; }
+unsigned SdlPostProcess::AO_Draw_Samples() const { return State->Occlusion.Draw_Samples(); }
 void SdlPostProcess::Set_AO_Failure_For_Test(SdlPostOcclusion::TestFailure failure)
 {
     State->Occlusion.Set_Failure_For_Test(failure);
@@ -248,8 +254,10 @@ bool SdlPostProcess::Prepare(SdlGpuFrame &frame, const SdlTarget &presentation,
     if (format_slot(format) > 1) return s.fail("presentation must be RGBA8/BGRA8 UNORM");
     if (requested.Count > DX11_POST_CHAIN_LIMIT) return s.fail("post chain exceeds its limit");
     if (!requested.Count) { s.Settings = requested; s.LastError.clear(); return true; }
-    if (requested.ActualSamples != 1) return s.fail("native post requires actual single-sample attachments");
-    if (s.fault(TestFailure::Prepare)) return s.fail("injected preparation failure");
+    if (requested.ActualSamples != 1 && requested.ActualSamples != 2 && requested.ActualSamples != 4
+        && requested.ActualSamples != 8) return s.fail("unsupported scene sample count");
+    if (s.fault(TestFailure::Prepare) || (requested.ActualSamples > 1 && s.fault(TestFailure::PrepareSampled)))
+        return s.fail("injected preparation failure");
     if (!std::isfinite(requested.BloomThreshold) || !std::isfinite(requested.BloomIntensity)
         || !std::isfinite(requested.AdditiveGain) || !std::isfinite(requested.Grade)
         || !std::isfinite(requested.BloomSaturation) || !std::isfinite(requested.Clarity))
@@ -267,20 +275,28 @@ bool SdlPostProcess::Prepare(SdlGpuFrame &frame, const SdlTarget &presentation,
     s.Settings.AdditiveGain = std::max(requested.AdditiveGain, 1.0f);
     s.Settings.BlurPasses = std::max(1u, std::min(requested.BlurPasses, PostProcess::BLOOM_BLUR_PASS_LIMIT));
     s.Settings.Grade = std::max(0.0f, std::min(requested.Grade, 1.0f));
+    if (requested.ActualSamples > 1) {
+        // the edges are already resolved, so FXAA would only blur the textures
+        unsigned count = 0;
+        for (unsigned i = 0; i < s.Settings.Count; ++i)
+            if (s.Settings.Chain[i] != DX11_POST_FXAA) s.Settings.Chain[count++] = s.Settings.Chain[i];
+        if (!count) s.Settings.Chain[count++] = DX11_POST_COPY;
+        s.Settings.Count = count;
+    }
     s.Owner = &frame; s.Device = frame.Device();
-    const bool hdr = requested.Chain[0] == DX11_POST_BLOOM;
+    const bool hdr = s.Settings.Chain[0] == DX11_POST_BLOOM;
     const bool bloom = hdr && (s.Settings.BloomIntensity > 0 || s.Settings.Clarity > 0);
     std::vector<PostShaderProgram> needed = {hdr ? POST_SHADER_TONE_MAP : POST_SHADER_COPY};
     bool chainAO = false;
-    for (unsigned i = 0; i < requested.Count; ++i) {
-        if (requested.Chain[i] == DX11_POST_BLOOM) {
+    for (unsigned i = 0; i < s.Settings.Count; ++i) {
+        if (s.Settings.Chain[i] == DX11_POST_BLOOM) {
             if (bloom) {
                 needed.push_back(POST_SHADER_BLOOM_EXTRACT); needed.push_back(POST_SHADER_BLOOM_BLUR);
                 needed.push_back(requested.InternalHDR ? POST_SHADER_BLOOM_COMPOSITE_WIDE : POST_SHADER_BLOOM_COMPOSITE);
             } else needed.push_back(requested.InternalHDR ? POST_SHADER_TONE_MAP_WIDE : POST_SHADER_TONE_MAP);
-        } else if (requested.Chain[i] == DX11_POST_AO) {
+        } else if (s.Settings.Chain[i] == DX11_POST_AO) {
             chainAO = true; needed.push_back(POST_SHADER_COPY); // early/missing-depth AO bypass still presents
-        } else needed.push_back(PostShader_Simple_Effect(requested.Chain[i]));
+        } else needed.push_back(effect_program(s.Settings.Chain[i], s.Settings.ActualSamples));
     }
     if (!s.programs(needed, format)) return false;
     if (chainAO && !s.Occlusion.Prepare_Final(frame, format)) return s.fail(s.Occlusion.Error());
@@ -350,7 +366,7 @@ bool SdlPostProcess::Finish(SdlGpuFrame &frame, const SdlTarget &scene, const Sd
             if (!earlyOccluded && !applied)
                 s.fail(beforePost ? s.Occlusion.Error() : "final AO bypassed: fresh BeforePost depth was not supplied");
             if (!applied && !s.pass(POST_SHADER_COPY, source, scene.Width, scene.Height, destination)) return false;
-        } else if (!s.pass(PostShader_Simple_Effect(s.Settings.Chain[i]), source,
+        } else if (!s.pass(effect_program(s.Settings.Chain[i], s.Settings.ActualSamples), source,
             scene.Width, scene.Height, destination)) return false;
         source = destination.Colour;
     }
@@ -425,6 +441,8 @@ bool SdlPostProcess::Release(SdlGpuFrame &frame)
     s.Enabled = s.Armed = s.Finished = s.FailedFinish = false;
     return true;
 }
+
+void SdlPostProcess::Release_Targets() { if (State->Owner) State->dispose_images(State->Targets, true); }
 
 bool SdlPostProcess::Active() const { return State->Enabled; }
 bool SdlPostProcess::Scene_Is_Unresolved(SdlGpuFrame &frame, const SdlTarget &scene) const

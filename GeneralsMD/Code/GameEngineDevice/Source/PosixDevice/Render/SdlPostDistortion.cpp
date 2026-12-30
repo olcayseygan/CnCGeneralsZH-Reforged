@@ -1,4 +1,5 @@
 #include "SdlPostDistortion.h"
+#include "SdlMultisample.h"
 #include "SdlPostShader.h"
 #include "sdl3shadercompile.h"
 #include "sdl3target.h"
@@ -81,7 +82,7 @@ struct SdlPostDistortion::Impl
 {
     struct Program {
         SDL_GPUShader *Shader = nullptr;
-        SDL_GPUGraphicsPipeline *Pipelines[3] = {};
+        SdlSampledPipeline Pipelines[3][4] = {};
         unsigned Samplers = 0, Uniforms = 0;
     } Copy, Warp, HeatComposite;
     SDL_GPUShader *HeatVertex = nullptr, *HeatPixel = nullptr, *ClearPixel = nullptr;
@@ -109,6 +110,7 @@ struct SdlPostDistortion::Impl
     bool Ready = false, Done = false;
     std::string LastError;
     unsigned long long Creations = 0;
+    unsigned DrawSamples = 0;
 
     bool fail(const std::string &reason)
     {
@@ -116,7 +118,7 @@ struct SdlPostDistortion::Impl
         if (message != LastError) std::fprintf(stderr, "%s\n", message.c_str());
         LastError = message; return false;
     }
-    bool program(Program &program, PostShaderProgram id, unsigned format)
+    bool program(Program &program, PostShaderProgram id, unsigned format, unsigned samples = 1)
     {
         if (fault(TestFailure::Program)) return fail("injected program preparation failure");
         std::string source, error; std::vector<unsigned char> spirv;
@@ -144,8 +146,8 @@ struct SdlPostDistortion::Impl
             if (program.Samplers > 2 || program.Uniforms > 1)
                 return fail("warp program exceeds native sampler/constant bindings");
         }
-        auto &pipeline = program.Pipelines[format_slot(format)];
-        if (!pipeline) {
+        SdlSampledPipeline &pipeline = program.Pipelines[format_slot(format)][Sdl_Sample_Count(samples)];
+        if (!pipeline.Native) {
             if (fault(TestFailure::Pipeline)) return fail("injected pipeline preparation failure");
             SDL_GPUColorTargetDescription colour = {}; colour.format = SDL_GPUTextureFormat(format);
             if (id == POST_SHADER_WARP || id == POST_SHADER_HEAT_HAZE) {
@@ -158,9 +160,10 @@ struct SdlPostDistortion::Impl
             info.rasterizer_state.fill_mode = SDL_GPU_FILLMODE_FILL;
             info.rasterizer_state.cull_mode = SDL_GPU_CULLMODE_NONE;
             info.rasterizer_state.enable_depth_clip = true;
+            info.multisample_state.sample_count = Sdl_Sample_Count(samples);
             info.target_info.num_color_targets = 1; info.target_info.color_target_descriptions = &colour;
-            pipeline = SDL_CreateGPUGraphicsPipeline(Device, &info);
-            if (!pipeline) return fail(SDL_GetError());
+            pipeline = Sdl_Create_Sampled_Pipeline(Device, info);
+            if (!pipeline.Native) return fail(SDL_GetError());
             ++Creations;
         }
         return true;
@@ -184,7 +187,7 @@ struct SdlPostDistortion::Impl
     bool heat_resources(const SdlTarget &scene)
     {
         const unsigned format=SdlGpuFrame::Target_Colour_Format(scene);
-        if(!program(Copy,POST_SHADER_COPY,format) || !program(HeatComposite,POST_SHADER_HEAT_HAZE,format))return false;
+        if(!program(Copy,POST_SHADER_COPY,format) || !program(HeatComposite,POST_SHADER_HEAT_HAZE,format,Owner->Target_Samples(scene)))return false;
         std::string source,error;std::vector<unsigned char> spirv;
         if(!HeatVertex) {
             if(!Sdl_Post_Heat_Vertex_Source(source)
@@ -255,7 +258,7 @@ struct SdlPostDistortion::Impl
         if (!source || source == target.Colour) return fail("source aliases distortion destination");
         SdlTarget colour = target; colour.Depth = nullptr; colour.DepthFormat = 0;
         SdlRecordedDraw draw = {};
-        draw.Pipeline = program.Pipelines[format_slot(SdlGpuFrame::Target_Colour_Format(colour))];
+        draw.Pipeline = program.Pipelines[format_slot(SdlGpuFrame::Target_Colour_Format(colour))][0].Native;
         draw.Count = 3; draw.Viewport[2] = float(colour.Width); draw.Viewport[3] = float(colour.Height);
         draw.Viewport[5] = 1; draw.Scissor[2] = int(colour.Width); draw.Scissor[3] = int(colour.Height);
         draw.SamplerCount = program.Samplers;
@@ -391,10 +394,11 @@ bool SdlPostDistortion::Apply_Heat(SdlGpuFrame &frame, const SdlTarget &scene, c
     splats.VertexBuffer=s.HeatBuffer;splats.InstanceCount=s.HeatCount;
     splats.SamplerCount=s.HeatSamplers;
     splats.Textures[0]=splats.Textures[1]=beforePost.SampledDepth;splats.Samplers[0]=splats.Samplers[1]=s.Sampler;
-    SdlRecordedDraw snapshot=draw(s.Copy.Pipelines[format_slot(s.HeatFormat)],copy,3);
+    SdlRecordedDraw snapshot=draw(s.Copy.Pipelines[format_slot(s.HeatFormat)][0].Native,copy,3);
     snapshot.SamplerCount=s.Copy.Samplers;snapshot.Textures[0]=snapshot.Textures[1]=scene.Colour;
     snapshot.Samplers[0]=snapshot.Samplers[1]=s.Sampler;
-    SdlRecordedDraw composite=draw(s.HeatComposite.Pipelines[format_slot(s.HeatFormat)],destination,3);
+    const SdlSampledPipeline &blend=s.HeatComposite.Pipelines[format_slot(s.HeatFormat)][Sdl_Sample_Count(frame.Target_Samples(destination))];
+    SdlRecordedDraw composite=draw(blend.Native,destination,3);
     composite.SamplerCount=s.HeatComposite.Samplers;composite.Textures[0]=s.HeatCopy;composite.Textures[1]=s.HeatField;
     composite.Samplers[0]=composite.Samplers[1]=s.Sampler;
     PostProcessConstants constants={};constants.TexelSize[0]=1.0f/scene.Width;constants.TexelSize[1]=1.0f/scene.Height;
@@ -404,7 +408,7 @@ bool SdlPostDistortion::Apply_Heat(SdlGpuFrame &frame, const SdlTarget &scene, c
         {copy,snapshot,s.Copy.Uniforms?&uniform:nullptr,s.Copy.Uniforms?1u:0u},
         {destination,composite,s.HeatComposite.Uniforms?&uniform:nullptr,s.HeatComposite.Uniforms?1u:0u}};
     if(s.fault(TestFailure::Record) || !frame.Record_Native_Draw_Batch(packets,4))return s.fail("atomic native heat packets refused");
-    s.HeatApplied=s.HeatMain;s.HeatDone=true;s.LastError.clear();return true;
+    s.DrawSamples=blend.Samples;s.HeatApplied=s.HeatMain;s.HeatDone=true;s.LastError.clear();return true;
 }
 void SdlPostDistortion::Abandon()
 {
@@ -422,7 +426,8 @@ bool SdlPostDistortion::Release(SdlGpuFrame &frame)
         return s.fail("release requires owning frame and submitted/discarded readers");
     if(s.HeatBuffer)SDL_ReleaseGPUBuffer(s.Device,s.HeatBuffer);s.HeatBuffer=nullptr;
     for (auto *program : {&s.Copy, &s.Warp, &s.HeatComposite}) {
-        for (auto *pipeline : program->Pipelines) if (pipeline) SDL_ReleaseGPUGraphicsPipeline(s.Device, pipeline);
+        for (auto &format : program->Pipelines) for (auto &pipeline : format)
+            if (pipeline.Native) SDL_ReleaseGPUGraphicsPipeline(s.Device, pipeline.Native);
         if (program->Shader) SDL_ReleaseGPUShader(s.Device, program->Shader);
         *program = {};
     }
@@ -445,10 +450,10 @@ SdlPostDistortionResources SdlPostDistortion::Resources() const
 {
     const Impl &s = *State; SdlPostDistortionResources result;
     result.Textures = s.Snapshot != nullptr; result.Shaders = s.Vertex != nullptr;
-    result.Samplers = s.Sampler != nullptr; result.Creations = s.Creations;
+    result.Samplers = s.Sampler != nullptr; result.Creations = s.Creations; result.DrawSamples = s.DrawSamples;
     for (const auto *program : {&s.Copy, &s.Warp, &s.HeatComposite}) {
         result.Shaders += program->Shader != nullptr;
-        for (auto *pipeline : program->Pipelines) result.Pipelines += pipeline != nullptr;
+        for (const auto &format : program->Pipelines) for (const auto &pipeline : format) result.Pipelines += pipeline.Native != nullptr;
     }
     result.Textures+=(s.HeatField!=nullptr)+(s.HeatCopy!=nullptr);
     result.Shaders+=(s.HeatVertex!=nullptr)+(s.HeatPixel!=nullptr)+(s.ClearPixel!=nullptr);

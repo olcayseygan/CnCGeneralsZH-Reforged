@@ -39,11 +39,13 @@
 #include "dx8fvf.h"
 #include "ffshader.h"
 #include "ffvertex.h"
+#include "sdl3shadercompile.h"
 
 #include <SDL3/SDL.h>
 
 #include <stdio.h>
 #include <string.h>
+#include <vector>
 
 static int failures = 0;
 
@@ -227,8 +229,162 @@ static void check_samplers()
 	CHECK(!Sdl_Sampler_Description(states, &info, refusal) && !refusal.empty());
 }
 
+static void check_coverage()
+{
+	RenderUInt32 states[256] = {};
+	states[D3DRS_ALPHATESTENABLE] = 1;
+	states[D3DRS_ALPHAFUNC] = D3DCMP_GREATER;
+	CHECK(Sdl_Alpha_To_Coverage(states, 4, true, false));
+	CHECK(Sdl_Alpha_To_Coverage(states, 2, true, false));
+	CHECK(!Sdl_Alpha_To_Coverage(states, 1, true, false));
+	CHECK(!Sdl_Alpha_To_Coverage(states, 4, false, false));
+	CHECK(!Sdl_Alpha_To_Coverage(states, 4, true, true));		// Classic
+	states[D3DRS_ALPHAFUNC] = D3DCMP_GREATEREQUAL;
+	CHECK(Sdl_Alpha_To_Coverage(states, 4, true, false));
+	states[D3DRS_ALPHAFUNC] = D3DCMP_LESS;
+	CHECK(!Sdl_Alpha_To_Coverage(states, 4, true, false));
+	states[D3DRS_ALPHAFUNC] = D3DCMP_GREATER;
+	states[D3DRS_ALPHATESTENABLE] = 0;
+	CHECK(!Sdl_Alpha_To_Coverage(states, 4, true, false));
+	states[D3DRS_ALPHATESTENABLE] = 1;
+	states[D3DRS_ALPHABLENDENABLE] = 1;
+	CHECK(!Sdl_Alpha_To_Coverage(states, 4, true, false));
+}
+
+static void check_sample_keys()
+{
+	SdlPipelineKey key, other;
+	memset(&key, 0, sizeof(key));
+	other = key;
+	Sdl_Key_Samples(other, 1, false);
+	CHECK(SdlPipelineKeyEqual()(key, other));		// one sample is the zeroed key
+	Sdl_Key_Samples(other, 4, false);
+	CHECK(other.Samples == 4 && !SdlPipelineKeyEqual()(key, other) && SdlPipelineKeyHash()(key) != SdlPipelineKeyHash()(other));
+	key = other;
+	Sdl_Key_Samples(other, 4, true);
+	CHECK(other.AlphaToCoverage == 1 && !SdlPipelineKeyEqual()(key, other));
+}
+
+// The share of a pixel's samples a half-transparent triangle covers, resolved.
+static float covered(SDL_GPUDevice *device, SDL_GPUGraphicsPipeline *pipeline, SDL_GPUSampleCount count)
+{
+	SDL_GPUTextureCreateInfo texture = {};
+	texture.type = SDL_GPU_TEXTURETYPE_2D;
+	texture.format = (SDL_GPUTextureFormat)SdlGpuFrame::Target_Format();
+	texture.usage = SDL_GPU_TEXTUREUSAGE_COLOR_TARGET;
+	texture.width = texture.height = 16;
+	texture.layer_count_or_depth = texture.num_levels = 1;
+	texture.sample_count = count;
+	SDL_GPUTexture *multi = SDL_CreateGPUTexture(device, &texture);
+	texture.sample_count = SDL_GPU_SAMPLECOUNT_1;
+	SDL_GPUTexture *resolved = SDL_CreateGPUTexture(device, &texture);
+	const float triangle[9] = { -1, -1, 0.5f, 3, -1, 0.5f, -1, 3, 0.5f };
+	SDL_GPUBufferCreateInfo buffer = { SDL_GPU_BUFFERUSAGE_VERTEX, sizeof(triangle), 0 };
+	SDL_GPUBuffer *vertices = SDL_CreateGPUBuffer(device, &buffer);
+	SDL_GPUTransferBufferCreateInfo transfer = { SDL_GPU_TRANSFERBUFFERUSAGE_UPLOAD, sizeof(triangle), 0 };
+	SDL_GPUTransferBuffer *upload = SDL_CreateGPUTransferBuffer(device, &transfer);
+	transfer.usage = SDL_GPU_TRANSFERBUFFERUSAGE_DOWNLOAD;
+	transfer.size = 16 * 16 * 4;
+	SDL_GPUTransferBuffer *download = SDL_CreateGPUTransferBuffer(device, &transfer);
+	float share = -1;
+	if (multi && resolved && vertices && upload && download) {
+		memcpy(SDL_MapGPUTransferBuffer(device, upload, false), triangle, sizeof(triangle));
+		SDL_UnmapGPUTransferBuffer(device, upload);
+		SDL_GPUCommandBuffer *commands = SDL_AcquireGPUCommandBuffer(device);
+		SDL_GPUCopyPass *copy = SDL_BeginGPUCopyPass(commands);
+		const SDL_GPUTransferBufferLocation from = { upload, 0 };
+		const SDL_GPUBufferRegion to = { vertices, 0, sizeof(triangle) };
+		SDL_UploadToGPUBuffer(copy, &from, &to, false);
+		SDL_EndGPUCopyPass(copy);
+		SDL_GPUColorTargetInfo colour = {};
+		colour.texture = multi;
+		colour.load_op = SDL_GPU_LOADOP_CLEAR;
+		colour.store_op = SDL_GPU_STOREOP_RESOLVE;
+		colour.resolve_texture = resolved;
+		SDL_GPURenderPass *pass = SDL_BeginGPURenderPass(commands, &colour, 1, NULL);
+		SDL_BindGPUGraphicsPipeline(pass, pipeline);
+		const SDL_GPUBufferBinding binding = { vertices, 0 };
+		SDL_BindGPUVertexBuffers(pass, 0, &binding, 1);
+		SDL_DrawGPUPrimitives(pass, 3, 1, 0, 0);
+		SDL_EndGPURenderPass(pass);
+		copy = SDL_BeginGPUCopyPass(commands);
+		SDL_GPUTextureRegion region = {};
+		region.texture = resolved;
+		region.w = region.h = 16;
+		region.d = 1;
+		SDL_GPUTextureTransferInfo info = { download, 0, 16, 16 };
+		SDL_DownloadFromGPUTexture(copy, &region, &info);
+		SDL_EndGPUCopyPass(copy);
+		SDL_GPUFence *fence = SDL_SubmitGPUCommandBufferAndAcquireFence(commands);
+		if (fence && SDL_WaitForGPUFences(device, true, &fence, 1)) {
+			const uint8_t *texels = (const uint8_t *)SDL_MapGPUTransferBuffer(device, download, false);
+			share = texels[(8 * 16 + 8) * 4] / 255.0f;
+			SDL_UnmapGPUTransferBuffer(device, download);
+		}
+		if (fence) SDL_ReleaseGPUFence(device, fence);
+	}
+	SDL_ReleaseGPUTransferBuffer(device, upload);
+	SDL_ReleaseGPUTransferBuffer(device, download);
+	SDL_ReleaseGPUBuffer(device, vertices);
+	SDL_ReleaseGPUTexture(device, resolved);
+	SDL_ReleaseGPUTexture(device, multi);
+	return share;
+}
+
+static SDL_GPUShader *shader(SDL_GPUDevice *device, const char *source, bool vertex)
+{
+	std::vector<unsigned char> spirv;
+	std::string log;
+	if (!SDL3_Compile_HLSL_To_SPIRV(source, vertex, spirv, log)) return NULL;
+	return SDL3_Create_Shader(device, spirv, vertex, log);
+}
+
+static void check_multisampled_pipelines(SdlGpuFrame *frame)
+{
+	SDL_GPUDevice *device = frame->Device();
+	const unsigned granted = frame->Grant_Samples(4, SdlGpuFrame::Target_Format(), frame->Depth_Format());
+	SDL_GPUShader *vs = shader(device, "float4 main([[vk::location(0)]] float3 p : TEXCOORD0) : SV_Position { return float4(p,1); }\n", true);
+	SDL_GPUShader *ps = shader(device, "float4 main() : SV_Target0 { return float4(1,1,1,0.5); }\n", false);
+	CHECK(vs != NULL && ps != NULL);
+	RenderUInt32 states[256] = {};
+	states[D3DRS_FILLMODE] = D3DFILL_SOLID;
+	states[D3DRS_CULLMODE] = D3DCULL_NONE;
+	states[D3DRS_COLORWRITEENABLE] = 0xF;
+	SdlPipelineKey single;
+	std::string refusal;
+	CHECK(Sdl_Pipeline_Key(states, D3DPT_TRIANGLELIST, vs, ps, D3DFVF_XYZ, SdlGpuFrame::Target_Format(), 0, single, refusal));
+	SdlPipelineKey multi = single, coverage = single;
+	Sdl_Key_Samples(multi, granted, false);
+	Sdl_Key_Samples(coverage, granted, true);
+	CHECK(frame->Target_Samples(frame->Back_Buffer_Target()) == 1);
+	SdlPipelineCache cache(device);
+	SDL_ClearError();
+	SDL_GPUGraphicsPipeline *one = cache.Pipeline(single);
+	if (granted < 4) {
+		printf("sdl_pipeline_state_selfcheck: 4x not supported, the key keeps one sample\n");
+		CHECK(SdlPipelineKeyEqual()(single, multi) || multi.Samples == granted);
+	} else {
+		SDL_GPUGraphicsPipeline *four = cache.Pipeline(multi);
+		CHECK(one != NULL && four != NULL && four != one && cache.Pipelines_Built() == 2);
+		CHECK(cache.Pipeline(multi) == four && cache.Pipeline(single) == one && cache.Pipelines_Built() == 2);
+		SDL_GPUGraphicsPipeline *covering = cache.Pipeline(coverage);
+		CHECK(covering != NULL && covering != four && cache.Pipelines_Built() == 3);
+		if (four != NULL && covering != NULL) {
+			const float whole = covered(device, four, SDL_GPU_SAMPLECOUNT_4);
+			const float half = covered(device, covering, SDL_GPU_SAMPLECOUNT_4);
+			printf("sdl_pipeline_state_selfcheck: 4x covered %.3f, alpha to coverage %.3f\n", whole, half);
+			CHECK(whole == 1.0f);
+			CHECK(half > 0.2f && half < 0.8f);
+		}
+	}
+	SDL_ReleaseGPUShader(device, vs);
+	SDL_ReleaseGPUShader(device, ps);
+}
+
 int main()
 {
+	check_coverage();
+	check_sample_keys();
 	check_layout();
 	check_samplers();
 	IDirect3D9 *d3d = NULL;
@@ -327,6 +483,7 @@ int main()
 
 		printf("sdl_pipeline_state_selfcheck: %s: %u pipelines built\n", SDL_GetGPUDeviceDriver(frame->Device()),
 			pipelines->Pipelines_Built());
+		check_multisampled_pipelines(frame);
 		delete samplers;
 		delete pipelines;
 		delete programs;

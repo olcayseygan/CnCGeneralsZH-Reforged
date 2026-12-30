@@ -1,5 +1,6 @@
 // The native post module through its public route, actual SDL shaders and readback.
 // Default mode checks SDL retargeting/reflection without a GPU; --gpu checks pixels/lifetimes.
+#include "Platform/RenderMultisample.h"
 #include "SdlPostProcess.h"
 #include "SdlPostShader.h"
 #include "SdlUploadExtent.h"
@@ -182,6 +183,8 @@ static int check_gpu()
     std::string error;
     SdlGpuFrame *frame = SdlGpuFrame::Create(nullptr, 129, 97, error);
     if (!frame) { std::printf("SKIP GPU: %s\n", error.c_str()); SDL_Quit(); return 77; }
+    // a multisampling request must not change anything the chain draws
+    RenderMultisample::Request(8);
     const SDL_PropertiesID properties = SDL_GetGPUDeviceProperties(frame->Device());
     std::printf("GPU: %s; driver %s\n",
         SDL_GetStringProperty(properties, SDL_PROP_GPU_DEVICE_NAME_STRING, "unknown"),
@@ -413,8 +416,34 @@ static int check_gpu()
         SdlPostSettings bypass = setting("off"); bypass.ActualSamples = 4;
         CHECK(post.Prepare(*frame, presentation, bypass, scene));
         CHECK(scene.Colour == presentation.Colour && !post.Active());
-        SdlPostSettings invalid = bloom; invalid.ActualSamples = 4;
-        CHECK(!post.Prepare(*frame, presentation, invalid, scene)); CHECK(scene.Colour == presentation.Colour);
+        SdlPostSettings invalid = bloom;
+        for (unsigned refused : {0u, 3u, 16u}) {
+            invalid.ActualSamples = refused;
+            CHECK(!post.Prepare(*frame, presentation, invalid, scene)); CHECK(scene.Colour == presentation.Colour);
+        }
+        {
+            std::vector<Colour> edge(size_t(w) * h);
+            for (unsigned y = 0; y < h; ++y) for (unsigned x = 0; x < w; ++x)
+                edge[size_t(y) * w + x] = x * 3 > y * 2 + w ? Colour{0.75f, 0.75f, 0.75f} : Colour{0.25f, 0.25f, 0.25f};
+            const auto picture = [&](const char *chain, unsigned samples) {
+                SdlPostSettings value = setting(chain); value.ActualSamples = samples;
+                std::vector<uint8_t> result;
+                CHECK(run(*frame, post, value, edge, result));
+                return result;
+            };
+            const auto plain = picture("copy", 1), fxaa = picture("fxaa", 1), sharpen = picture("sharpen", 1);
+            const auto both = picture("fxaa,sharpen", 1);
+            CHECK(differences(plain, fxaa)); CHECK(differences(sharpen, both));
+            for (unsigned samples : {2u, 4u, 8u}) {
+                const auto soft = picture("sharpen", samples);
+                CHECK(picture("fxaa,sharpen", samples) == soft);
+                CHECK(picture("fxaa", samples) == plain);
+                // the multisampled sharpen's amount is negative: it pulls an edge together
+                unsigned low = 255, high = 0;
+                for (size_t i = 0; i < soft.size(); i += 4) { low = std::min<unsigned>(low, soft[i]); high = std::max<unsigned>(high, soft[i]); }
+                CHECK(low >= 63 && high <= 192); CHECK(differences(plain, soft));
+            }
+        }
         invalid = bloom; invalid.Chain[0] = static_cast<DX11PostEffect>(99); CHECK(!post.Prepare(*frame, presentation, invalid, scene));
         CHECK(scene.Colour == presentation.Colour && !post.Active());
         CHECK(post.Prepare(*frame, presentation, setting("copy"), scene));

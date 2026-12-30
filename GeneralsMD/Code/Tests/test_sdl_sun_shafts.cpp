@@ -101,6 +101,7 @@ struct Fixture
     unsigned Width=SIZE,Height=SIZE;
     SdlPostSceneInputs Inputs;
     uint64_t Number=0;
+    unsigned Samples=1,Held=1;
 
     void fill()
     {
@@ -128,7 +129,9 @@ struct Fixture
     }
     void begin(SDL_GPUTexture *depth,const float camera[16],SDL_GPUTexture *shroud)
     {
+        Frame->Clear_Multisampled_Scene();
         fill();
+        if(Samples>1) {CHECK(Frame->Flush());Held=Frame->Set_Multisampled_Scene(Scene,Samples);CHECK(Held>1);}
         Inputs=SdlPostSceneInputs();
         Inputs.Capture.Source=Scene;Inputs.Capture.Frame=++Number;Inputs.Capture.Generation=1;
         Inputs.Capture.Phase=SdlSceneCapturePhase::BeforeTransparent;Inputs.Capture.Depth=true;
@@ -167,6 +170,19 @@ static bool alpha_kept(const Run &run,bool hdr=false)
     return true;
 }
 
+// every pixel whose single-sample neighbourhood is flat, within 1
+static bool interior_same(const std::vector<uint8_t> &one,const std::vector<uint8_t> &many,unsigned w,unsigned h)
+{
+    if(one.size()!=size_t(w)*h*4 || many.size()!=one.size())return false;
+    unsigned tested=0,wrong=0;
+    for(unsigned y=1;y+1<h;++y)for(unsigned x=1;x+1<w;++x) {
+        const size_t at=(size_t(y)*w+x)*4;bool flat=true;
+        for(int dy=-1;dy<=1;++dy)for(int dx=-1;dx<=1;++dx)if(std::memcmp(&one[at],&one[(size_t(int(y)+dy)*w+x+dx)*4],4))flat=false;
+        if(!flat)continue;
+        ++tested;for(unsigned c=0;c<4;++c)if(std::abs(int(one[at+c])-int(many[at+c]))>1){++wrong;break;}
+    }
+    return tested>w*h/4 && !wrong;
+}
 static int gpu()
 {
     if(!SDL_Init(SDL_INIT_VIDEO)){std::printf("SKIP SDL: %s\n",SDL_GetError());return 77;}
@@ -345,6 +361,17 @@ static int gpu()
         glare.TowardSun[0]=1.0f;
         const Run away=fixture.run(depth,tilted,maps(lit_map,sun_tilted),glare);
         CHECK(away.Drew);CHECK(away.Changed==0);
+
+        // the composite again with the scene multisampled
+        fixture.Scene={scene8,frame->Depth_For(SIZE,SIZE),SIZE,SIZE,frame->Depth_Format(),SDL_GPU_TEXTUREFORMAT_B8G8R8A8_UNORM};
+        const Run single=fixture.run(depth,level,maps(dark_map,sun_level),shafts);
+        CHECK(single.Drew);CHECK(single.Changed>0);CHECK(fixture.Module.Composite_Samples()==1);
+        fixture.Samples=8;
+        const Run multi=fixture.run(depth,level,maps(dark_map,sun_level),shafts);
+        CHECK(multi.Drew);CHECK(fixture.Module.Composite_Samples()==fixture.Held);
+        CHECK(interior_same(single.After,multi.After,SIZE,SIZE));
+        fixture.Samples=1;frame->Clear_Multisampled_Scene();
+        fixture.Scene={scene8,nullptr,SIZE,SIZE,0,SDL_GPU_TEXTUREFORMAT_B8G8R8A8_UNORM};
 
         fixture.Scene.Colour=scene16;fixture.Scene.ColourFormat=SDL_GPU_TEXTUREFORMAT_R16G16B16A16_FLOAT;
         const Run wide=fixture.run(depth,level,maps(gap_map,sun_level,ground),band);

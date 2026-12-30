@@ -1,4 +1,5 @@
 #include "SdlPostAtmosphere.h"
+#include "SdlMultisample.h"
 #include "SdlPostShader.h"
 #include "sdl3shadercompile.h"
 #include <SDL3/SDL.h>
@@ -35,7 +36,7 @@ bool finite(const float *values,unsigned count)
 struct SdlPostAtmosphere::Impl
 {
     enum Pass {Sky,Haze,Fade,Count};
-    struct Program {SDL_GPUShader *Shader=nullptr;SDL_GPUGraphicsPipeline *Pipelines[3]={};unsigned Samplers=0,Uniforms=0;} Programs[Count];
+    struct Program {SDL_GPUShader *Shader=nullptr;SdlSampledPipeline Pipelines[3][4]={};unsigned Samplers=0,Uniforms=0;} Programs[Count];
     SdlGpuFrame *Owner=nullptr;
     const SdlPostProcess *Post=nullptr;
     SDL_GPUDevice *Device=nullptr;
@@ -50,6 +51,7 @@ struct SdlPostAtmosphere::Impl
     bool Ready=false,Done[Count]={};
     std::string LastError;
     unsigned long long Creations=0;
+    unsigned DrawSamples=0;
     TestFailure Failure=TestFailure::None;
 
     bool fault(TestFailure point) const { return Failure==point; }
@@ -75,7 +77,7 @@ struct SdlPostAtmosphere::Impl
             return fail("requires independent matching R32 depth and the copied camera/shroud mapping");
         return true;
     }
-    bool program(Pass pass,unsigned format)
+    bool program(Pass pass,unsigned format,unsigned samples)
     {
         if(fault(TestFailure::Program))return fail("injected program preparation failure");
         std::string source,error;std::vector<unsigned char> spirv;
@@ -103,7 +105,8 @@ struct SdlPostAtmosphere::Impl
         const unsigned slot=format_slot(format);
         if(slot>2)return fail("unsupported scene colour format");
         if(fault(TestFailure::Pipeline))return fail("injected pipeline preparation failure");
-        if(!p.Pipelines[slot]) {
+        SdlSampledPipeline &pipeline=p.Pipelines[slot][Sdl_Sample_Count(samples)];
+        if(!pipeline.Native) {
             SDL_GPUColorTargetDescription target={};target.format=SDL_GPUTextureFormat(format);
             target.blend_state.enable_color_write_mask=true;
             target.blend_state.color_write_mask=SDL_GPU_COLORCOMPONENT_R|SDL_GPU_COLORCOMPONENT_G|SDL_GPU_COLORCOMPONENT_B;
@@ -118,10 +121,10 @@ struct SdlPostAtmosphere::Impl
             SDL_GPUGraphicsPipelineCreateInfo info={};info.vertex_shader=Vertex;info.fragment_shader=p.Shader;
             info.primitive_type=SDL_GPU_PRIMITIVETYPE_TRIANGLELIST;info.rasterizer_state.fill_mode=SDL_GPU_FILLMODE_FILL;
             info.rasterizer_state.cull_mode=SDL_GPU_CULLMODE_NONE;info.rasterizer_state.enable_depth_clip=true;
-            info.multisample_state.sample_count=SDL_GPU_SAMPLECOUNT_1;
+            info.multisample_state.sample_count=Sdl_Sample_Count(samples);
             info.target_info.color_target_descriptions=&target;info.target_info.num_color_targets=1;
-            p.Pipelines[slot]=SDL_CreateGPUGraphicsPipeline(Device,&info);
-            if(!p.Pipelines[slot])return fail(std::string("pipeline: ")+SDL_GetError());
+            pipeline=Sdl_Create_Sampled_Pipeline(Device,info);
+            if(!pipeline.Native)return fail(std::string("pipeline: ")+SDL_GetError());
             ++Creations;
         }
         return true;
@@ -139,7 +142,10 @@ struct SdlPostAtmosphere::Impl
     }
     bool draw(Pass id,const SdlTarget &scene,SDL_GPUTexture *depth)
     {
-        const Program &p=Programs[id];SdlRecordedDraw draw={};draw.Pipeline=p.Pipelines[format_slot(SdlGpuFrame::Target_Colour_Format(scene))];
+        const SdlTarget destination={scene.Colour,nullptr,scene.Width,scene.Height,0,SdlGpuFrame::Target_Colour_Format(scene)};
+        const Program &p=Programs[id];SdlRecordedDraw draw={};
+        const SdlSampledPipeline &pipeline=p.Pipelines[format_slot(destination.ColourFormat)][Sdl_Sample_Count(Owner->Target_Samples(destination))];
+        draw.Pipeline=pipeline.Native;
         draw.Count=3;draw.Viewport[2]=float(scene.Width);draw.Viewport[3]=float(scene.Height);draw.Viewport[5]=1;
         draw.Scissor[2]=int(scene.Width);draw.Scissor[3]=int(scene.Height);draw.SamplerCount=p.Samplers;
         draw.Textures[0]=Black;draw.Textures[1]=depth?depth:Black;
@@ -165,8 +171,8 @@ struct SdlPostAtmosphere::Impl
             std::memcpy(constants.WorldAoProjection,Atmosphere.MapSize,sizeof(Atmosphere.MapSize));
         }
         const SdlNativeUniformBlock blocks[]={{1,0,&constants,sizeof(constants)},{1,1,&constants,sizeof(constants)}};
-        const SdlTarget destination={scene.Colour,nullptr,scene.Width,scene.Height,0,SdlGpuFrame::Target_Colour_Format(scene)};
-        return Owner->Record_Native_Draw(destination,draw,blocks,p.Uniforms) || fail("native draw refused");
+        if(!Owner->Record_Native_Draw(destination,draw,blocks,p.Uniforms))return fail("native draw refused");
+        DrawSamples=pipeline.Samples;return true;
     }
 };
 
@@ -205,8 +211,9 @@ bool SdlPostAtmosphere::Prepare(SdlGpuFrame &frame,const SdlPostProcess &post,co
     s.Owner=&frame;s.Device=frame.Device();
     const unsigned format=SdlGpuFrame::Target_Colour_Format(scene);
     if(format_slot(format)>2)return s.fail("unsupported atmosphere scene format");
-    if((ground.Strength>0 && !s.program(Impl::Haze,format)) || (atmosphere.Strength>0
-        && (!s.program(Impl::Sky,format) || !s.program(Impl::Fade,format))) || !s.fallback(s.White,true) || !s.fallback(s.Black,false))return false;
+    const unsigned samples=frame.Target_Samples(scene);
+    if((ground.Strength>0 && !s.program(Impl::Haze,format,samples)) || (atmosphere.Strength>0
+        && (!s.program(Impl::Sky,format,samples) || !s.program(Impl::Fade,format,samples))) || !s.fallback(s.White,true) || !s.fallback(s.Black,false))return false;
     if(!same)std::memset(s.Done,0,sizeof(s.Done));
     if(ground.Strength<=0)s.Done[Impl::Haze]=false;
     if(atmosphere.Strength<=0)s.Done[Impl::Sky]=s.Done[Impl::Fade]=false;
@@ -243,7 +250,7 @@ bool SdlPostAtmosphere::Release(SdlGpuFrame &frame)
 {
     Impl &s=*State;if(!s.Owner)return true;
     if(s.Owner!=&frame || (frame.Has_Pending_Work() && !frame.Flush()))return s.fail("release requires owner and submitted batch");
-    for(auto &p:s.Programs){for(auto *pipeline:p.Pipelines)if(pipeline)SDL_ReleaseGPUGraphicsPipeline(s.Device,pipeline);if(p.Shader)SDL_ReleaseGPUShader(s.Device,p.Shader);p={};}
+    for(auto &p:s.Programs){for(auto &format:p.Pipelines)for(auto &pipeline:format)if(pipeline.Native)SDL_ReleaseGPUGraphicsPipeline(s.Device,pipeline.Native);if(p.Shader)SDL_ReleaseGPUShader(s.Device,p.Shader);p={};}
     if(s.Vertex)SDL_ReleaseGPUShader(s.Device,s.Vertex);
     if(s.Clamp)SDL_ReleaseGPUSampler(s.Device,s.Clamp);
     if(s.Wrap)SDL_ReleaseGPUSampler(s.Device,s.Wrap);
@@ -256,7 +263,7 @@ SdlPostAtmosphereResources SdlPostAtmosphere::Resources()const
 {
     const Impl &s=*State;SdlPostAtmosphereResources result;
     result.Textures=(s.White!=nullptr)+(s.Black!=nullptr);result.Shaders=s.Vertex!=nullptr;result.Samplers=(s.Clamp!=nullptr)+(s.Wrap!=nullptr);
-    for(const auto &p:s.Programs){result.Shaders+=p.Shader!=nullptr;for(auto *pipeline:p.Pipelines)result.Pipelines+=pipeline!=nullptr;}
-    result.Creations=s.Creations;return result;
+    for(const auto &p:s.Programs){result.Shaders+=p.Shader!=nullptr;for(const auto &format:p.Pipelines)for(const auto &pipeline:format)result.Pipelines+=pipeline.Native!=nullptr;}
+    result.Creations=s.Creations;result.DrawSamples=s.DrawSamples;return result;
 }
 void SdlPostAtmosphere::Set_Failure_For_Test(TestFailure failure) { State->Failure=failure; }

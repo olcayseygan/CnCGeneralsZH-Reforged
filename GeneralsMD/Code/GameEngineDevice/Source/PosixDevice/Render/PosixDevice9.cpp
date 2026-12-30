@@ -582,8 +582,10 @@ RenderResult PosixDevice9::Present(const RenderRect *, const RenderRect *, Rende
 	const Uint64 present_start = timing ? SDL_GetTicksNS() : 0;
 	const bool presented = Gpu->Present(reinterpret_cast<const uint16_t (*)[256]>(&GammaRamp));
 	if (timing) {
-		Timing_Present((double)(SDL_GetTicksNS() - present_start) / 1.0e6, DrawsRecorded - TimingDrawsAtPresent);
+		Timing_Present((double)(SDL_GetTicksNS() - present_start) / 1.0e6, DrawsRecorded - TimingDrawsAtPresent,
+			(unsigned int)(Gpu->Scene_Resolves() - TimingResolvesAtPresent));
 		TimingDrawsAtPresent = DrawsRecorded;
+		TimingResolvesAtPresent = Gpu->Scene_Resolves();
 		Timing_Frame_Start();
 	}
 	if (!presented) {

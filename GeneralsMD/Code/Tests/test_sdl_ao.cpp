@@ -145,6 +145,19 @@ static void alpha_preserved(const std::vector<uint8_t> &before,const std::vector
         CHECK(before[i]==after[i]);if(hdr)CHECK(before[i+1]==after[i+1]);
     }
 }
+// every pixel whose single-sample neighbourhood is flat, within 1
+static bool interior_same(const std::vector<uint8_t> &one,const std::vector<uint8_t> &many,unsigned w,unsigned h)
+{
+    if(one.size()!=size_t(w)*h*4 || many.size()!=one.size())return false;
+    unsigned tested=0,wrong=0;
+    for(unsigned y=1;y+1<h;++y)for(unsigned x=1;x+1<w;++x) {
+        const size_t at=(size_t(y)*w+x)*4;bool flat=true;
+        for(int dy=-1;dy<=1;++dy)for(int dx=-1;dx<=1;++dx)if(std::memcmp(&one[at],&one[(size_t(int(y)+dy)*w+x+dx)*4],4))flat=false;
+        if(!flat)continue;
+        ++tested;for(unsigned c=0;c<4;++c)if(std::abs(int(one[at+c])-int(many[at+c]))>1){++wrong;break;}
+    }
+    return tested>w*h/4 && !wrong;
+}
 static int gpu()
 {
     if(!SDL_Init(SDL_INIT_VIDEO)){std::printf("SKIP SDL: %s\n",SDL_GetError());return 77;}
@@ -322,6 +335,23 @@ static int gpu()
             CHECK(!captures.Capture(request,empty)); CHECK(!empty.Texture && !empty.Width);
             request.Frame=frame->Scene_Frame(); request.Generation++;
             CHECK(!captures.Capture(request,empty)); CHECK(!empty.Texture);
+        }
+        // world AO's upsample and the chain's AO both draw into the multisampled scene
+        for(int chain=0;chain<2;++chain) {
+            unsigned held=1;
+            const auto picture=[&](unsigned samples) {
+                prepare(settings(chain?"ao,ao":"ao"));
+                depth(*frame,early,w,h,chain?.4f:.49f,.5f);
+                auto in=inputs(*frame,scene,early,chain?SdlSceneCapturePhase::BeforeTransparent:SdlSceneCapturePhase::OpaqueScene);
+                fill_scene(*frame,scene);
+                if(samples>1) {CHECK(frame->Flush());held=frame->Set_Multisampled_Scene(scene,samples);CHECK(held>1);}
+                CHECK(chain?post.Apply_Chain_AO(*frame,scene,in):post.Apply_World_AO(*frame,scene,in));
+                CHECK(post.AO_Draw_Samples()==(samples>1?held:1));
+                const auto result=read(*frame,scene);frame->Clear_Multisampled_Scene();finish();return result;
+            };
+            const auto one=picture(1),many=picture(8);
+            CHECK(red(one,w,w/2+2,h/2)<148); // the fill is 153
+            CHECK(interior_same(one,many,w,h));
         }
         CHECK(post.Release(*frame));CHECK(post.Resources().Textures==0 && post.Resources().Shaders==0);
         frame->Release_After_Batch(early,nullptr);frame->Release_After_Batch(late,nullptr);frame->Release_After_Batch(black,nullptr);

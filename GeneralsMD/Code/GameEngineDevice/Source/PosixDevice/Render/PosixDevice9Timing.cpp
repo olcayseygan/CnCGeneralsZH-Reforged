@@ -21,6 +21,7 @@
 // last of them is in (a run ended by a timeout still reports), the distribution of each over them:
 //   - frame: the wall time from one Present to the next, everything the game did in between;
 //   - draws: the draws recorded in it;
+//   - scene resolves: the multisampled scene's colour resolves in it, 0 without multisampling;
 //   - device draw: the CPU time inside Gpu_Draw, recording those draws (state, programs, copies, staging);
 //   - device flush: mid-frame flushes (a full batch, a read-back) recording and submitting the batch;
 //   - device present: Present recording and submitting the frame's last batch, and the gamma pass,
@@ -64,7 +65,7 @@ struct TimingState
 	Uint64 FirstPresent;
 	Uint64 LastPresent;
 	bool Reported;
-	std::vector<double> Frame, Work, DrawMs, FlushMs, PresentMs, AcquireMs, OffscreenMs, FenceMs, Draws, Flushes;
+	std::vector<double> Frame, Work, DrawMs, FlushMs, PresentMs, AcquireMs, OffscreenMs, FenceMs, Draws, SceneResolves, Flushes;
 	unsigned int NotVisible;	///< measured frames presented to a window that was not visible
 	unsigned int NotShown;		///< measured frames with no drawable
 	bool Offscreen;
@@ -118,7 +119,7 @@ void PosixDevice9::Timing_Frame_Start()
 	}
 }
 
-void PosixDevice9::Timing_Present(double present_ms, unsigned int draws)
+void PosixDevice9::Timing_Present(double present_ms, unsigned int draws, unsigned int scene_resolves)
 {
 	TimingState &state = timing_state();
 	const Uint64 now = SDL_GetTicksNS();
@@ -145,6 +146,7 @@ void PosixDevice9::Timing_Present(double present_ms, unsigned int draws)
 		state.AcquireMs.push_back(acquire_ms);
 		state.OffscreenMs.push_back(offscreen_ms);
 		state.Draws.push_back((double)draws);
+		state.SceneResolves.push_back((double)scene_resolves);
 		state.DrawMs.push_back(TimingDrawMs);
 		state.FlushMs.push_back(flush_ms);
 		state.Flushes.push_back((double)flushes);
@@ -193,6 +195,7 @@ void PosixDevice9::Timing_Report()
 				: " (hidden, occluded or minimised: the display did not pace them, so the times above are not its pacing)");
 	}
 	report("draws", state.Draws, "");
+	report("scene resolves", state.SceneResolves, "");
 	report("device draw", state.DrawMs, "ms");
 	report("device flush", state.FlushMs, "ms");
 	report("flushes", state.Flushes, "");

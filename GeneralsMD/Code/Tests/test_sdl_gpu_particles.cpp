@@ -111,6 +111,19 @@ static bool upload_source(SDL_GPUDevice *device,bool white=false) {
     }
     SDL_EndGPUCopyPass(copy);bool ok=SDL_SubmitGPUCommandBuffer(commands);for(auto *transfer:transfers) SDL_ReleaseGPUTransferBuffer(device,transfer);CHECK(ok);return ok;
 }
+// every pixel whose single-sample neighbourhood is flat, within 1
+static bool interior_same(const std::vector<uint8_t> &one,const std::vector<uint8_t> &many,unsigned w,unsigned h)
+{
+    if(one.size()!=size_t(w)*h*4 || many.size()!=one.size())return false;
+    unsigned tested=0,wrong=0;
+    for(unsigned y=1;y+1<h;++y)for(unsigned x=1;x+1<w;++x) {
+        const size_t at=(size_t(y)*w+x)*4;bool flat=true;
+        for(int dy=-1;dy<=1;++dy)for(int dx=-1;dx<=1;++dx)if(std::memcmp(&one[at],&one[(size_t(int(y)+dy)*w+x+dx)*4],4))flat=false;
+        if(!flat)continue;
+        ++tested;for(unsigned c=0;c<4;++c)if(std::abs(int(one[at+c])-int(many[at+c]))>1){++wrong;break;}
+    }
+    return tested>w*h/4 && !wrong;
+}
 static void draw_probes(SdlGpuFrame &frame,SdlGpuParticlesContext c) {
     std::string error;ParticleGpuSpawn births[2]={};ParticleGpuSystemEntry entries[2]={};float fades[2]={1,1};
     for(unsigned i=0;i<2;++i) {births[i].m_birthFrame=1;births[i].m_pos[2]=.5f;births[i].m_size=1;births[i].m_sizeRateDamping=births[i].m_velDamping=births[i].m_angularDamping=1;births[i].m_systemSlotSeed=i;births[i].m_alphaKeys[0]=births[i].m_alphaKeys[1]=0x80808080;entries[i].m_flags=1;entries[i].m_shaderType=2;}
@@ -131,6 +144,22 @@ static void draw_probes(SdlGpuFrame &frame,SdlGpuParticlesContext c) {
     // sort or oldest-first alpha would produce the opposite128/64 channels.
     entries[0].m_shaderType=1;entries[0].m_color[0]=.2f;SdlGpuParticles::WriteSystems(0,entries,1);SdlGpuParticles::Evaluate(c,0,1,1,0);
     c.AdditiveGain=2;if(render(c,1,pixels)) CHECK(std::abs(int(centre(pixels,c,2))-102)<=2);
+    {
+        CHECK(SdlGpuParticles::Stats().DrawSamples==1);
+        const auto one=pixels;const unsigned held=frame.Set_Multisampled_Scene(c.Target,8);CHECK(held>1);
+        std::vector<uint8_t> many;
+        if(render(c,1,many)) {CHECK(interior_same(one,many,c.Target.Width,c.Target.Height));CHECK(std::abs(int(centre(many,c,2))-102)<=2);}
+        CHECK(SdlGpuParticles::Stats().DrawSamples==held);
+        // a count whose pipeline cannot be made refuses that count alone, until the count changes
+        const auto draws=[&]{const auto before=SdlGpuParticles::Stats().Draws;render(c,2,many);return SdlGpuParticles::Stats().Draws-before;};
+        const auto usable=[&]{bool fresh=true;return SdlGpuParticles::Prepare(c,SdlGpuParticles::Stats().Capacity,&fresh,controlled_flush);};
+        SdlGpuParticles::Fail_Pipeline_For_Test(held);
+        CHECK(draws()==0);CHECK(usable());
+        SdlGpuParticles::Fail_Pipeline_For_Test(0);CHECK(draws()==0);
+        frame.Clear_Multisampled_Scene();CHECK(draws()==1);
+        CHECK(frame.Set_Multisampled_Scene(c.Target,8)==held);CHECK(draws()==1);
+        frame.Clear_Multisampled_Scene();
+    }
     for(float z:{-.5f,1.5f}) {births[0].m_pos[2]=z;SdlGpuParticles::WriteSpawns(0,births,1);SdlGpuParticles::Evaluate(c,0,1,1,0);if(render(c,1,pixels)) CHECK(centre(pixels,c,2)==0);}
     births[0].m_pos[2]=.5f;SdlGpuParticles::WriteSpawns(0,births,1);SdlGpuParticles::Evaluate(c,0,1,1,0);
 

@@ -38,7 +38,8 @@ public:
 
     // All required allocations/programs/pipelines are ready before scene differs from presentation.
     // False leaves scene==presentation, Active()==false and Additive_Gain()==1, with a diagnostic.
-    // Off succeeds with the presentation route. Only active routes require actual single-sample attachments.
+    // Off succeeds with the presentation route. ActualSamples above 1 drops FXAA from the chain and softens
+    // in the sharpen's place; the multisampled pair itself is the frame's, not this module's.
     // The caller clears/draws the returned scene and calls Finish before any health bars or HUD.
     // Scene depth is borrowed from presentation at identical dimensions/samples and is never cleared
     // or written by a post pass. Neither method changes the engine's render state or frame target.
@@ -65,6 +66,8 @@ public:
     // Flushes queued borrowers before releasing programs/pipelines/samplers; textures retire safely.
     // Must be called before destroying the owning frame. On flush failure retains all resources.
     bool Release(SdlGpuFrame &frame);
+    // the images only; the next Prepare that needs them makes them again
+    void Release_Targets();
     bool Active() const;
     bool Scene_Is_Unresolved(SdlGpuFrame &frame, const SdlTarget &scene) const;
     bool Scene_Matches_Identity(SdlGpuFrame &frame, const SdlTarget &scene,
@@ -78,7 +81,8 @@ public:
     bool Replaces_Legacy_Bloom() const;
     const std::string &Error() const;
     SdlPostResources Resources() const;
-    enum class TestFailure { None, Prepare, Shader, Pipeline, Target, TargetAfterOne };
+    unsigned AO_Draw_Samples() const;
+    enum class TestFailure { None, Prepare, Shader, Pipeline, Target, TargetAfterOne, PrepareSampled };
     void Set_Failure_For_Test(TestFailure failure);
     void Set_AO_Failure_For_Test(SdlPostOcclusion::TestFailure failure);
 

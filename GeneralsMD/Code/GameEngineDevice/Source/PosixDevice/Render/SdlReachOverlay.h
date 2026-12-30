@@ -28,7 +28,7 @@ struct Policies {
     decltype(&SDL_CreateGPUTexture) CreateTexture=SDL_CreateGPUTexture;
     bool (*FlushReaders)(SdlGpuFrame *)=nullptr;
 };
-struct Statistics {uint64_t TextureAllocations=0,Uploads=0,UploadedBytes=0,RecordedBatches=0,CacheHits=0;uint64_t OwnedTextureBytes=0,PeakOwnedTextureBytes=0;unsigned CachedBatches=0;};
+struct Statistics {uint64_t TextureAllocations=0,Uploads=0,UploadedBytes=0,RecordedBatches=0,CacheHits=0;uint64_t OwnedTextureBytes=0,PeakOwnedTextureBytes=0;unsigned CachedBatches=0;unsigned DrawSamples=0;};
 bool Supported(SdlGpuFrame &frame);
 // False means no native packet was appended; the caller may draw baked fallback.
 // Every resource/batch is preflighted before the atomic immutable packet commit.

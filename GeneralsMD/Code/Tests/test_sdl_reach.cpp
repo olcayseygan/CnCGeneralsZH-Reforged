@@ -123,6 +123,30 @@ static bool run(Scene &scene,const std::vector<FixtureField> &fields,std::vector
     if(!scene.read(pixels))return false;if(check)compare(scene,fields,pixels);return true;
 }
 static bool baseline(const std::vector<uint8_t> &pixels){for(size_t i=0;i<pixels.size();i+=4)if(pixels[i]!=64 || pixels[i+1]!=48 || pixels[i+2]!=32 || pixels[i+3]!=95)return false;return true;}
+// every pixel whose single-sample neighbourhood is flat, within 1
+static bool interior_same(const std::vector<uint8_t> &one,const std::vector<uint8_t> &many,unsigned w,unsigned h)
+{
+    if(one.size()!=size_t(w)*h*4 || many.size()!=one.size())return false;
+    unsigned tested=0,wrong=0;
+    for(unsigned y=1;y+1<h;++y)for(unsigned x=1;x+1<w;++x) {
+        const size_t at=(size_t(y)*w+x)*4;bool flat=true;
+        for(int dy=-1;dy<=1;++dy)for(int dx=-1;dx<=1;++dx)if(std::memcmp(&one[at],&one[(size_t(int(y)+dy)*w+x+dx)*4],4))flat=false;
+        if(!flat)continue;
+        ++tested;for(unsigned c=0;c<4;++c)if(std::abs(int(one[at+c])-int(many[at+c]))>1){++wrong;break;}
+    }
+    return tested>w*h/4 && !wrong;
+}
+// the ground and its depth capture go down first: the ground pipeline is the test's own single-sample one
+static void multisampled(Scene &scene,const std::vector<FixtureField> &fields) {
+    std::vector<uint8_t> one,many;if(!run(scene,fields,one))return;
+    CHECK(SdlReachOverlay::Stats().DrawSamples==1);
+    if(!scene.prepare())return;
+    CHECK(scene.Frame->Flush());const unsigned held=scene.Frame->Set_Multisampled_Scene(scene.Input.Target,8);CHECK(held>1);
+    auto input=views(fields);require(SdlReachOverlay::Draw(*scene.Frame,scene.Input,input.data(),input.size(),SdlReachOverlay::DefaultLook(),policy()),"multisampled reach draw");
+    CHECK(SdlReachOverlay::Stats().DrawSamples==held);
+    scene.read(many);scene.Frame->Clear_Multisampled_Scene();
+    CHECK(!baseline(many));CHECK(interior_same(one,many,scene.Input.Target.Width,scene.Input.Target.Height));
+}
 static void atomic_fixture(Scene &scene) {
     require(scene.prepare(),"atomic scene");auto draw=scene.ground_draw();GroundBlock red=scene.Block,blue=scene.Block;red.Colour[0]=1;blue.Colour[2]=1;SdlNativeUniformBlock blocks[]={{1,0,&red,sizeof(red)},{1,0,&blue,sizeof(blue)}};SdlNativeDrawPacket packets[]={{scene.Input.Target,draw,&blocks[0],1},{scene.Input.Target,draw,&blocks[1],1}};
     packets[1].Draw.SamplerCount=SdlRecordedDraw::MAXIMUM_SAMPLERS+1;const bool pending=scene.Frame->Has_Pending_Work();CHECK(!scene.Frame->Record_Native_Draw_Batch(packets,2));CHECK(scene.Frame->Has_Pending_Work()==pending);std::vector<uint8_t> pixels;scene.read(pixels);CHECK(baseline(pixels));
@@ -133,6 +157,7 @@ static int gpu() {
     {
         Scene scene;if(!scene.initialize())return 77;CHECK(SdlReachOverlay::Supported(*scene.Frame));atomic_fixture(scene);
         std::vector<uint8_t> pixels;std::vector<FixtureField> fields={field(1,33,33,.075f,5,5,.5f)};run(scene,fields,pixels);
+        multisampled(scene,fields);
         auto stats=SdlReachOverlay::Stats();for(unsigned i=0;i<12;++i){scene.Input.VisualSeconds=i*.25f;run(scene,fields,pixels,false);}CHECK(SdlReachOverlay::Stats().TextureAllocations==stats.TextureAllocations && SdlReachOverlay::Stats().Uploads==stats.Uploads && SdlReachOverlay::Stats().OwnedTextureBytes==stats.OwnedTextureBytes);
         fields={field(2,9,13,.3f,8,1,0,0,0x0010a020,.2f),field(3,7,7,.4f,6,0,1,1,0x0010a020,.9f)};fields[1].Hardness.clear();run(scene,fields,pixels);
         fields={field(4,9,9,.3f,6,0,0,0,0xaaef0000),field(5,5,7,.6f,6,0,0,1,0x01ef0000)};run(scene,fields,pixels);

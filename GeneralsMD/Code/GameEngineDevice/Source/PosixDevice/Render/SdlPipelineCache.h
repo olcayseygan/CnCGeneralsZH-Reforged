@@ -84,7 +84,15 @@ struct SdlPipelineKey
 	uint8_t StencilEnable, StencilRead, StencilWrite;
 	uint8_t FrontFail, FrontDepthFail, FrontPass, FrontCompare;
 	uint8_t BackFail, BackDepthFail, BackPass, BackCompare;
+	uint8_t Samples;				///< 0 means 1
+	uint8_t AlphaToCoverage;
 };
+
+/// Set after Sdl_Pipeline_Key: one sample leaves the key as it was.
+void Sdl_Key_Samples(SdlPipelineKey &key, unsigned samples, bool alpha_to_coverage);
+
+/// Alpha tested foliage and fences in the multisampled scene, as Direct3D 11 draws them.
+bool Sdl_Alpha_To_Coverage(const RenderUInt32 render_states[256], unsigned samples, bool into_scene, bool classic);
 
 /// The key for the render states, programs, vertex format, primitive and target.  False, with the
 /// reason, for what SDL3 GPU cannot draw.

@@ -7,7 +7,7 @@ namespace SdlGpuParticles {
 struct Statistics {
     uint64_t Dispatches=0, ReusedEvaluations=0, Draws=0, SliceCopies=0, Writes=0;
     uint64_t BufferBytes=0, ArrayBytes=0, DeviceGeneration=0;
-    unsigned Capacity=0, MaximumEvaluated=0, PipelineVariants=0;
+    unsigned Capacity=0, MaximumEvaluated=0, PipelineVariants=0, DrawSamples=0;
 };
 bool Supported(const SdlGpuParticlesContext &context);
 using FlushHook = bool (*)(SdlGpuFrame *);
@@ -29,6 +29,8 @@ bool TryReleaseDevice();
 bool TryReleaseForFrame(SdlGpuFrame *owner);
 void ReleaseDevice();
 Statistics Stats();
+// refuses pipeline creation at this sample count; 0 turns it off
+void Fail_Pipeline_For_Test(unsigned samples);
 // Explicit diagnostic readback. These synchronize; the rendering path never
 // uses them. They retain ordinary provider validation and actual GPU resources.
 bool ReadEvaluated(std::vector<uint8_t> &bytes,std::string &error);

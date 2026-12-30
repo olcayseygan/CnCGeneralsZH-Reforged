@@ -1,5 +1,6 @@
 #include "SdlGpuParticles.h"
 #include "SdlGpuStorage.h"
+#include "SdlMultisample.h"
 #include "W3DDevice/GameClient/GpuParticles.h"
 #include "W3DDevice/GameClient/ParticleGpuShader.h"
 #include <array>
@@ -16,7 +17,7 @@ struct FrameBlock { unsigned First,Count,Capacity,Now;float Smooth,Unused[3],Gro
 struct PassBlock {float View[16],Projection[16],SoftDepth[4];unsigned Count,Shader,NewestFirst,Soft;float Gain,Unused[3];};
 static_assert(sizeof(FrameBlock)==48 && offsetof(FrameBlock,GroundMap)==32,"compute uniform ABI");
 static_assert(sizeof(PassBlock)==176 && offsetof(PassBlock,SoftDepth)==128 && offsetof(PassBlock,Count)==144 && offsetof(PassBlock,Gain)==160,"draw uniform ABI");
-struct Pipeline {unsigned Colour,Depth,Shader;SDL_GPUGraphicsPipeline *Native;};
+struct Pipeline {unsigned Colour,Depth,Shader;SdlSampledPipeline Sampled;};
 struct State {
     SdlGpuFrame *Frame=nullptr;SDL_GPUDevice *Device=nullptr;uint64_t Generation=0;unsigned Capacity=0,Evaluated=0;
     FlushHook Flush=nullptr;bool Refused=false,Changed=true;unsigned First=0,Count=0,Now=0;float Smooth=-1,GroundMap[4]={},SmokeTint[3]={1,1,1};
@@ -27,9 +28,10 @@ struct State {
     SDL_GPUSampler *Linear=nullptr,*Point=nullptr;SDL_GPUTexture *Sprites=nullptr,*Ground=nullptr;
     std::array<IDirect3DBaseTexture9 *,GpuParticles::TEXTURE_SLICES> Requested={};
     std::array<SdlGpuParticleTextureView,GpuParticles::TEXTURE_SLICES> Sources={};
-    std::array<bool,GpuParticles::TEXTURE_SLICES> Asked={};Statistics Metrics;
+    std::array<bool,GpuParticles::TEXTURE_SLICES> Asked={};Statistics Metrics;unsigned RefusedSamples=0;
 };
 State state;
+unsigned failPipelineSamples=0;
 bool fail(const std::string &error) {
     if(!state.Refused) std::fprintf(stderr,"GPUPARTICLES SDL: device operation refused: %s; next Prepare returns CPU fallback\n",error.c_str());
     state.Refused=true;state.Evaluated=0;return false;
@@ -86,19 +88,26 @@ bool soft_allowed(const SdlGpuParticlesContext &context) {
         && SdlGpuFrame::Target_Colour_Format(source)==SdlGpuFrame::Target_Colour_Format(context.Target)
         && state.Frame->Target_Depth_Format(source)==state.Frame->Target_Depth_Format(context.Target);
 }
-SDL_GPUGraphicsPipeline *pipeline(unsigned colour,unsigned depth,unsigned shaderType) {
-    for(const auto &pipeline:state.Pipelines) if(pipeline.Colour==colour && pipeline.Depth==depth && pipeline.Shader==shaderType) return pipeline.Native;
+SdlSampledPipeline pipeline(unsigned colour,unsigned depth,unsigned shaderType,unsigned samples=1) {
+    for(const auto &pipeline:state.Pipelines) if(pipeline.Colour==colour && pipeline.Depth==depth && pipeline.Shader==shaderType && pipeline.Sampled.Samples==samples) return pipeline.Sampled;
     SDL_GPUColorTargetDescription target={};target.format=SDL_GPUTextureFormat(colour);target.blend_state.enable_blend=true;
     target.blend_state.src_color_blendfactor=target.blend_state.src_alpha_blendfactor=shaderType==1 ? SDL_GPU_BLENDFACTOR_ONE : SDL_GPU_BLENDFACTOR_SRC_ALPHA;
     target.blend_state.dst_color_blendfactor=target.blend_state.dst_alpha_blendfactor=shaderType==1 ? SDL_GPU_BLENDFACTOR_ONE : SDL_GPU_BLENDFACTOR_ONE_MINUS_SRC_ALPHA;
     target.blend_state.color_blend_op=target.blend_state.alpha_blend_op=SDL_GPU_BLENDOP_ADD;
     SDL_GPUGraphicsPipelineCreateInfo info={};info.vertex_shader=state.Vertex;info.fragment_shader=state.Pixel;
     info.primitive_type=SDL_GPU_PRIMITIVETYPE_TRIANGLELIST;info.rasterizer_state.fill_mode=SDL_GPU_FILLMODE_FILL;info.rasterizer_state.cull_mode=SDL_GPU_CULLMODE_NONE;info.rasterizer_state.enable_depth_clip=true;
+    info.multisample_state.sample_count=Sdl_Sample_Count(samples);
     info.depth_stencil_state.enable_depth_test=depth!=0;info.depth_stencil_state.enable_depth_write=false;info.depth_stencil_state.compare_op=SDL_GPU_COMPAREOP_LESS_OR_EQUAL;
     info.target_info.color_target_descriptions=&target;info.target_info.num_color_targets=1;info.target_info.has_depth_stencil_target=depth!=0;info.target_info.depth_stencil_format=SDL_GPUTextureFormat(depth);
-    SDL_GPUGraphicsPipeline *native=SDL_CreateGPUGraphicsPipeline(state.Device,&info);
-    if(!native) {fail(SDL_GetError());return nullptr;}
-    state.Pipelines.push_back({colour,depth,shaderType,native});state.Metrics.PipelineVariants=state.Pipelines.size();return native;
+    SdlSampledPipeline made;
+    if(failPipelineSamples && samples==failPipelineSamples) SDL_SetError("injected pipeline failure");
+    else made=Sdl_Create_Sampled_Pipeline(state.Device,info);
+    if(!made.Native) {
+        if(samples==1) fail(SDL_GetError());
+        else {std::fprintf(stderr,"GPUPARTICLES SDL: no %ux pipeline: %s\n",samples,SDL_GetError());state.RefusedSamples=samples;}
+        return made;
+    }
+    state.Pipelines.push_back({colour,depth,shaderType,made});state.Metrics.PipelineVariants=state.Pipelines.size();return made;
 }
 bool clear_slices() {
     if(!submit_readers()) return fail("initial array clear reader submission failed");
@@ -161,7 +170,7 @@ bool make_resources() {
         const bool available=SDL_GPUTextureSupportsFormat(state.Device,SDL_GPUTextureFormat(colourFormat),SDL_GPU_TEXTURETYPE_2D,SDL_GPU_TEXTUREUSAGE_SAMPLER|SDL_GPU_TEXTUREUSAGE_COLOR_TARGET);
         if(!available) {if(colourFormat==formats[0]) return fail("required BGRA particle target unsupported");continue;}
         for(unsigned depthFormat:{0u,state.Frame->Depth_Format()})
-            for(unsigned shaderType:{1u,2u}) if(!pipeline(colourFormat,depthFormat,shaderType)) return false;
+            for(unsigned shaderType:{1u,2u}) if(!pipeline(colourFormat,depthFormat,shaderType).Native) return false;
     }
     state.Metrics.BufferBytes=uint64_t(state.Capacity)*(SpawnStride+OutputStride)+uint64_t(GpuParticles::SYSTEM_SLOTS)*(SystemStride+4);
     for(unsigned size=SliceSize;size;size>>=1) state.Metrics.ArrayBytes+=uint64_t(size)*size*4*GpuParticles::TEXTURE_SLICES;
@@ -258,22 +267,24 @@ void Draw(const SdlGpuParticlesContext &context,unsigned shaderType,const float 
     block.SoftDepth[0]=projection[11]*projection[14];block.SoftDepth[1]=projection[11];block.SoftDepth[2]=projection[10];block.SoftDepth[3]=1.0f/12.0f;
     block.Count=state.Evaluated;block.Shader=shaderType;block.NewestFirst=shaderType==2;block.Soft=soft;block.Gain=main && shaderType==1 ? context.AdditiveGain : 1;
     const unsigned colour=SdlGpuFrame::Target_Colour_Format(context.Target),depth=context.Target.Depth ? state.Frame->Target_Depth_Format(context.Target) : 0;
-    SDL_GPUGraphicsPipeline *native=pipeline(colour,depth,shaderType);if(!native) return;
-    SdlRecordedDraw draw={};draw.Pipeline=native;draw.Count=state.Evaluated*6;
+    if(state.Frame->Scene_Samples()!=state.RefusedSamples) state.RefusedSamples=0;
+    const unsigned samples=state.Frame->Target_Samples(context.Target);if(samples==state.RefusedSamples) return;
+    const SdlSampledPipeline sprite=pipeline(colour,depth,shaderType,samples);if(!sprite.Native) return;
+    SdlRecordedDraw draw={};draw.Pipeline=sprite.Native;draw.Count=state.Evaluated*6;
     memset(state.Frame->Stage(16,draw.VertexOffset),0,16);
     draw.VertexStorageCount=1;draw.VertexStorageBuffers[0]=state.Storage->Native(state.Output);
     draw.SamplerCount=2;draw.Textures[0]=state.Sprites;draw.Samplers[0]=state.Linear;draw.Textures[1]=soft ? context.SoftDepth : state.Ground;draw.Samplers[1]=state.Point;
     memcpy(draw.Viewport,context.Viewport,sizeof(draw.Viewport));memcpy(draw.Scissor,context.Scissor,sizeof(draw.Scissor));
     SdlNativeUniformBlock uniforms[]={{0,0,&block,sizeof(block)},{1,0,&block,sizeof(block)}};
     if(!state.Frame->Record_Native_Draw(context.Target,draw,uniforms,2)) {fail("native particle draw packet refused");return;}
-    ++state.Metrics.Draws;
+    ++state.Metrics.Draws;state.Metrics.DrawSamples=sprite.Samples;
 }
 bool TryReleaseDevice() {
     if(state.Device) {
         if(!submit_readers()) return false;
         std::string error;if(state.Storage && !state.Storage->Close(error)) return false;
         if(state.Metrics.Dispatches || state.Metrics.Draws) std::fprintf(stderr,"GPUPARTICLES SDL: dispatches=%llu reused=%llu draws=%llu max-range=%u slice-copies=%llu writes=%llu buffer-bytes=%llu array-bytes=%llu\n",(unsigned long long)state.Metrics.Dispatches,(unsigned long long)state.Metrics.ReusedEvaluations,(unsigned long long)state.Metrics.Draws,state.Metrics.MaximumEvaluated,(unsigned long long)state.Metrics.SliceCopies,(unsigned long long)state.Metrics.Writes,(unsigned long long)state.Metrics.BufferBytes,(unsigned long long)state.Metrics.ArrayBytes);
-        for(const auto &pipeline:state.Pipelines) SDL_ReleaseGPUGraphicsPipeline(state.Device,pipeline.Native);
+        for(const auto &pipeline:state.Pipelines) SDL_ReleaseGPUGraphicsPipeline(state.Device,pipeline.Sampled.Native);
         if(state.Compute) SDL_ReleaseGPUComputePipeline(state.Device,state.Compute);if(state.Blit) SDL_ReleaseGPUGraphicsPipeline(state.Device,state.Blit);
         for(SDL_GPUShader *shader:{state.Vertex,state.Pixel,state.BlitVertex,state.BlitPixel}) if(shader) SDL_ReleaseGPUShader(state.Device,shader);
         if(state.Linear) SDL_ReleaseGPUSampler(state.Device,state.Linear);if(state.Point) SDL_ReleaseGPUSampler(state.Device,state.Point);
@@ -289,6 +300,7 @@ void ReleaseDevice() {
     if(!TryReleaseDevice()) std::fprintf(stderr,"GPUPARTICLES SDL: release retained owner until queued readers submit or teardown discards them\n");
 }
 Statistics Stats() {return state.Metrics;}
+void Fail_Pipeline_For_Test(unsigned samples) {failPipelineSamples=samples;}
 bool ReadEvaluated(std::vector<uint8_t> &bytes,std::string &error) {return state.Storage && state.Storage->Read(state.Output,bytes,error);}
 bool ReadSlice(unsigned slice,unsigned mip,std::vector<uint8_t> &bytes,std::string &error) {
     if(state.Refused || !state.Sprites || slice>=GpuParticles::TEXTURE_SLICES || mip>=SliceMips) {error="invalid particle slice readback";return false;}

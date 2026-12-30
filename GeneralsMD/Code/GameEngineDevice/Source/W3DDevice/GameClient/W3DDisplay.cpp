@@ -37,6 +37,7 @@ static void drawFramerateBar(void);
 
 // SYSTEM INCLUDES ////////////////////////////////////////////////////////////
 #include "Platform/RenderEffects.h"
+#include "Platform/RenderMultisample.h"
 #include "Platform/RenderParticles.h"
 #include "Platform/RenderPost.h"
 #include <stdlib.h>
@@ -1369,9 +1370,13 @@ void W3DDisplay::init( void )
 	}
 #endif
 	// multisampling is opt-in with "-msaa" / "-msaa N" and silently degrades to whatever the
-	// device supports, so log what was actually granted, by whichever device presents
+	// device supports, so log what was granted by whichever device presents; Linux logs only what was asked
+#if defined(__linux__)
+	DEBUG_LOG(("W3DDisplay::init - multisampling: %s\n", RenderMultisample::Startup_Report().c_str()));
+#else
 	DEBUG_LOG(("W3DDisplay::init - multisampling: %ux\n", Direct3D11_Present_Is_Enabled()
 		? Direct3D11_Sample_Count() : DX8Wrapper::Get_MultiSample_Level()));
+#endif
 #if defined(_WIN32)
 	DEBUG_LOG(("W3DDisplay::init - vsync: %s\n", DX8Wrapper::Get_Requested_VSync() ? "on" : "off"));
 #else

@@ -39605,6 +39605,24 @@ TEST(options_menu_ground_relief_row_greys_without_the_renderers_terrain)
 }
 #endif
 
+#if defined(__linux__)
+extern void showMsaaAvailable( void );
+
+// no device is up here, so the renderer grants no samples
+TEST(options_menu_msaa_row_greys_without_the_renderers_samples)
+{
+	CHECK( bootOnce() );
+	ProductionButtonFixture f;
+
+	GameWindow *msaa = f.windows.winCreate( NULL, WIN_STATUS_ENABLED, 0, 0, 100, 20, NULL );
+	msaa->winSetWindowId( TheNameKeyGenerator->nameToKey( findOptionDef( "MSAA" )->widgetName ) );
+	showMsaaAvailable();
+	CHECK( !msaa->winGetEnabled() );
+	lookBuildLocked();
+	CHECK( lookLocked( msaa ) );
+}
+#endif
+
 #include "GameLogic/KothDirector.h"
 #include "GameLogic/DeathmatchDirector.h"
 

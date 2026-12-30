@@ -259,6 +259,32 @@ Mac. Vulkan never had the fault. These options stay off on macOS. The patch also
 hazard cloud passes: read from the code, the old indices put two textures on one slot in passes 2 to 4. No one has
 run them on a Mac since the change.
 
+**Multisampling.** On Linux the MSAA setting multisamples the main scene only. The multisampled pair, a colour texture
+and a depth-stencil texture, sits inside `SdlGpuFrame` behind the post scene. The D3D9 present parameters stay single
+sample, and `PosixD3D9Caps.cpp` still refuses every count above none: a count there would bind a second depth surface
+with the scene and the main view would be refused. The counts are 2, 4 and 8, and 16 runs as 8. A count is granted
+only if the depth can be sampled at it and both textures are created, otherwise the next lower count is tried. A
+failure is remembered until a resize. SDL fixes a pass's store operation when the pass begins, before the next reader
+of the scene is known, so the colour resolve is a pass of its own, made when something is about to read it. SDL has no
+depth resolve, so depth readers take sample 0 with a `Texture2DMS` program, as Windows does, and after the chain sample
+0 is written back to the ordinary depth that the back buffer shares. SDL's debug mode refuses to sample a multisampled
+texture, so with `ZH_GPU_DEBUG` set the scene stays at one sample. The black-and-white, cross-fade and motion-blur
+filters render into a single-sample texture, so the world has no averaged edges while one runs. The Mac build does not
+use any of this, and its MSAA row is greyed.
+
+Costs at 4K on a Radeon 890M and an RTX 5090 Laptop. In the GPU test's scene, 200,000 triangles in 2,000 draws at 4x,
+a frame took 20.4 ms single-sampled, 36.0 ms with the resolve and 38.2 ms with the resolve and a sample 0 depth read
+on the Radeon, and 1.7, 2.3 and 2.7 ms on the RTX. In live play, in a battle on Golden Oasis with Modern graphics at
+quality step 10 and only MSAA changed, the mean frame over 1200 timed frames was 24.5 ms without MSAA, 29.5 ms at 2x,
+34.9 ms at 4x and 54.0 ms at 8x on the Radeon. On the RTX, which waits on the CPU in that scene, it was 9.9 ms without
+MSAA and 10.4 ms at 2x, 4x and 8x. The default chain made about one resolve a frame there at every count on both
+cards. Classic graphics took 7.7 ms without MSAA and 16.6 ms at 4x on the Radeon, and 6.0 and 5.7 ms on the RTX, and
+with its glow filter does three resolves and two blits a frame. 2x is the sensible setting on integrated
+graphics at 4K.
+
+Render scale and DLSS do not run on Linux yet. They will meet multisampling in `Begin_Post`, where the scene's size is
+chosen, and in the pair, which takes its size from the scene target. Windows turns DLSS off while multisampling is on.
+
 **Wide characters.** `WideChar` was `wchar_t`: 2 bytes on MSVC, 4 on Clang and GCC, which would change string
 CRCs, network messages and replays. It is now `char16_t` on every platform (`Lib/WideChar.h`), with the
 engine's own string functions in `Lib/WideCharFns.h` instead of the `wcs*` family. Non-ASCII in a literal is

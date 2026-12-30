@@ -41985,29 +41985,6 @@ TEST(flowfield_deck_overlapping_its_bank_strands_nobody)
 	}
 }
 
-TEST(flowfield_low_bridge_corners_leave_a_ramp_at_each_end)
-{
-	CHECK( Bridge::isWithinStepOfDeck(-10.0f, TRUE) );
-	CHECK( !Bridge::isWithinStepOfDeck(11.0f, TRUE) );
-	CHECK( Bridge::isWithinStepOfDeck(-20.0f, FALSE) );
-	CHECK( !Bridge::isWithinStepOfDeck(-21.0f, FALSE) );
-
-	const ICoord2D start = { 259, 120 }, end = { 300, 120 };
-	const int32_t a = 120 * 512 + 259, b = 120 * 512 + 300;
-	std::vector<int32_t> portals = { a, a + 1, b, a + 512, a + 513, b + 512 };
-	// Only the first bank has a usable ramp. Keep the other bank's connections.
-	FlowFieldEngine::dropPortalsOutOfReach(portals, 512, start, end, [=](int32_t cell)
-	{
-		return Bridge::isWithinStepOfDeck(cell == a + 1 ? -10.0f : -14.0f, TRUE);
-	});
-	CHECK( (portals == std::vector<int32_t>{ a + 1, b, b + 512 }) );
-	FlowFieldEngine::dropPortalsOutOfReach(portals, 512, start, end, [=](int32_t cell)
-	{
-		return cell == b + 512;
-	});
-	CHECK( (portals == std::vector<int32_t>{ a + 1, b + 512 }) );
-}
-
 TEST(flowfield_deck_beside_an_overlapping_ground_portal_has_a_way_on)
 {
 	FlowFieldEngine engine;

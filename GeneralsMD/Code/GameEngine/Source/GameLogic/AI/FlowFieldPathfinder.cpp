@@ -520,34 +520,6 @@ void FlowFieldEngine::rebuildBridgeLookup()
 	}
 }
 
-/* A cell at the corner of a bridge's mouth can lie too far under the deck for the unit on it to be taken
-	 up.  While it counted as a way up, the field told the unit to step up on the spot and it stood there for
-	 good: a Missile Defender on three cells of Golden Oasis, 11 to 14 below the deck.  An end with no cell
-	 in reach keeps them all, or the field would call the bridge shut. */
-void FlowFieldEngine::dropPortalsOutOfReach(std::vector<int32_t> &portals, int32_t mapWidth,
-	const ICoord2D &startCell, const ICoord2D &endCell, const std::function<Bool(int32_t)> &isInReach)
-{
-	const auto isAtStart = [&](int32_t portal)
-	{
-		const auto distanceSqr = [&](const ICoord2D &cell)
-		{
-			const int32_t dx = portal % mapWidth - cell.x, dy = portal / mapWidth - cell.y;
-			return dx * dx + dy * dy;
-		};
-		return distanceSqr(startCell) <= distanceSqr(endCell);
-	};
-	Bool startHasOne = FALSE, endHasOne = FALSE;
-	for (int32_t portal : portals)
-	{
-		if (isInReach(portal))
-			(isAtStart(portal) ? startHasOne : endHasOne) = TRUE;
-	}
-	portals.erase(std::remove_if(portals.begin(), portals.end(), [&](int32_t portal)
-	{
-		return (isAtStart(portal) ? startHasOne : endHasOne) && !isInReach(portal);
-	}), portals.end());
-}
-
 void FlowFieldEngine::initFromMap(
 	PathfindCell **map,
 	PathfindLayer layers[],
@@ -632,21 +604,6 @@ void FlowFieldEngine::initFromMap(
 				}
 			}
 
-			Bridge *bridge = TheTerrainLogic ? TheTerrainLogic->getFirstBridge() : NULL;
-			while (bridge && bridge->getLayer() != b.layer)
-				bridge = bridge->getNext();
-			if (bridge)
-			{
-				dropPortalsOutOfReach(b.groundPortals, width_, b.startCell, b.endCell, [&](int32_t portal)
-				{
-					Coord3D center;
-					center.x = (portal % width_ + 0.5f) * PATHFIND_CELL_SIZE_F;
-					center.y = (portal / width_ + 0.5f) * PATHFIND_CELL_SIZE_F;
-					center.z = TheTerrainLogic->getLayerHeight(center.x, center.y, LAYER_GROUND);
-					const Real height = bridge->getBridgeHeight(&center, NULL);
-					return Bridge::isWithinStepOfDeck(center.z - height, bridge->isPointOnBridge(&center));
-				});
-			}
 			if (b.groundPortals.empty())
 			{
 				if (inBounds(b.startCell.x, b.startCell.y))

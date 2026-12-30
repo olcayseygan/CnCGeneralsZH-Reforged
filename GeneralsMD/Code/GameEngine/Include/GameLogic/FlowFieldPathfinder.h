@@ -8,7 +8,6 @@
 #include <array>
 #include <atomic>
 #include <cstdint>
-#include <functional>
 #include <vector>
 
 class PathfindCell;
@@ -74,9 +73,6 @@ struct FlowBridgeDesc
 class FlowFieldEngine
 {
 public:
-	static void dropPortalsOutOfReach(std::vector<int32_t> &portals, int32_t mapWidth,
-		const ICoord2D &startCell, const ICoord2D &endCell, const std::function<Bool(int32_t)> &isInReach);
-
 	static constexpr int32_t  kClusterSize       = 16;
 	static constexpr int32_t  kMaxPortalSpan     = 6;
 	static constexpr int32_t  kMaxClusterNodes   = 64;

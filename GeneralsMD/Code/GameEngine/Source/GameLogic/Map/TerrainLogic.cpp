@@ -974,7 +974,7 @@ Real Bridge::getBridgeHeight(const Coord3D *pLoc, Coord3D* normal)
 	const Real factor = 1000.0f;
 	Vector3 bottom(pLoc->x, pLoc->y, 0);
 	Vector3 top(pLoc->x, pLoc->y, factor);
-	Real t = 0.0f;	// A vertical plane has no intersection and leaves t untouched.
+	Real t = 0.0f;	// a vertical plane has no intersection and leaves t untouched
 	plane.Compute_Intersection(bottom, top, &t);
 	if (normal) {
 		normal->x = plane.N.X;
@@ -983,19 +983,6 @@ Real Bridge::getBridgeHeight(const Coord3D *pLoc, Coord3D* normal)
 	}
 
 	return t*factor;
-}
-
-/* The height test keeps a unit driving under the deck from being lifted onto it.  At the
-	 ramp mouth, before the unit is over the deck, its height is the bank's, and at the corners
-	 of the long bridge on Golden Oasis the bank sits nine to ten below the deck: the unit was
-	 taken onto the bridge, dropped back to the ground a few frames later as the bank fell
-	 away, and drove on under the deck to rock against the bank there for good.  An Overlord,
-	 routed wide of the ramp by its size, came in at that corner, and one of eight never
-	 crossed.  So the mouth allows twice the gap the deck does. */
-Bool Bridge::isWithinStepOfDeck(Real heightDifference, Bool overDeck)
-{
-	const Real allowed = overDeck ? LAYER_Z_CLOSE_ENOUGH_F : LAYER_Z_CLOSE_ENOUGH_F * 2.0f;
-	return fabs(heightDifference) <= allowed;
 }
 
 //-------------------------------------------------------------------------------------------------
@@ -1915,8 +1902,11 @@ Bool TerrainLogic::objectInteractsWithBridgeLayer(Object *obj, Int layer, Bool c
 
 	while (pBridge ) {
 		if (pBridge->getLayer() == layer) {
+			Bool match = false;
 			const Bool overDeck = pBridge->isPointOnBridge(obj->getPosition());
-			Bool match = overDeck;
+			if (overDeck) {
+				match = true;
+			}
 
 			Real radius = obj->getGeometryInfo().getMinorRadius();
 			radius += PATHFIND_CELL_SIZE_F/2.0f;
@@ -1933,8 +1923,17 @@ Bool TerrainLogic::objectInteractsWithBridgeLayer(Object *obj, Int layer, Bool c
 			}
 
 			if (match) {
-				const Real height = pBridge->getBridgeHeight(obj->getPosition(), NULL);
-				if (!Bridge::isWithinStepOfDeck(obj->getPosition()->z - height, overDeck)) {
+				/* The height test keeps a unit driving under the deck from being lifted onto it.  At the
+					 ramp mouth, before the unit is over the deck, its height is the bank's, and at the corners
+					 of the long bridge on Golden Oasis the bank sits nine to ten below the deck: the unit was
+					 taken onto the bridge, dropped back to the ground a few frames later as the bank fell
+					 away, and drove on under the deck to rock against the bank there for good.  An Overlord,
+					 routed wide of the ramp by its size, came in at that corner, and one of eight never
+					 crossed.  So the mouth allows twice the gap the deck does. */
+				const Real allowed = overDeck ? LAYER_Z_CLOSE_ENOUGH_F : LAYER_Z_CLOSE_ENOUGH_F * 2.0f;
+				Real bridgeHeight = pBridge->getBridgeHeight(obj->getPosition(), NULL);
+				Real delta = fabs(obj->getPosition()->z-bridgeHeight);
+				if (delta>allowed) {
 					return false;
 				}
 

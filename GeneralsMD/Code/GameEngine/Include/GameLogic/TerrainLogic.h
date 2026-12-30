@@ -204,8 +204,6 @@ public:
 	void getBridgeInfo(class BridgeInfo *pInfo) {*pInfo = m_bridgeInfo; }
 	/// See if the point is on the bridge.
 	Bool isPointOnBridge(const Coord3D *pLoc);
-	/// See if the point's height is near enough to the deck's for a unit there to be taken onto it.
-	static Bool isWithinStepOfDeck(Real heightDifference, Bool overDeck);
 	Drawable *pickBridge(const Vector3 &from, const Vector3 &to, Vector3 *pos);
 	void updateDamageState(void); ///< Updates a bridge's damage info.
 	inline const BridgeInfo *peekBridgeInfo(void) const {return &m_bridgeInfo;}

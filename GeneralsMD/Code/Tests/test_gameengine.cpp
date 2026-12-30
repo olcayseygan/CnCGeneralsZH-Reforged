@@ -1015,6 +1015,13 @@ TEST(component_towers_take_one_upgrade_per_idle_building)
 TEST(a_reveal_powers_marker_is_told_from_a_building)
 {
 	CHECK( bootOnce() );
+	GlobalData *saved = TheWritableGlobalData;
+	TheWritableGlobalData = NEW GlobalData;
+	if( TheModuleFactory == NULL )
+	{
+		TheModuleFactory = NEW ModuleFactory;
+		TheModuleFactory->init();
+	}
 	if( TheThingFactory == NULL )
 		TheThingFactory = NEW ThingFactory;
 	writeFile( TEST_INI,
@@ -1036,6 +1043,8 @@ TEST(a_reveal_powers_marker_is_told_from_a_building)
 	CHECK( Object_isRevealMarker( TheThingFactory->findTemplate( "RevealInertProbe" ) ) );
 	CHECK( !Object_isRevealMarker( TheThingFactory->findTemplate( "RevealBuildingProbe" ) ) );
 	CHECK( !Object_isRevealMarker( TheThingFactory->findTemplate( "RevealSoldierProbe" ) ) );
+	delete TheWritableGlobalData;
+	TheWritableGlobalData = saved;
 }
 
 /* Data\INI\BalanceReforged.ini is loaded INI_LOAD_MULTIFILE after Weapon.ini: a Weapon block in it
@@ -31455,6 +31464,9 @@ TEST(skirmish_human_seat_is_editable_without_a_persona)
 
 	GlobalData *saved = TheWritableGlobalData;
 	TheWritableGlobalData = NEW GlobalData;
+	LabelsAsText labels;
+	GameTextInterface *const before = TheGameText;
+	TheGameText = &labels;		// a seat takes its occupant's name
 	SkirmishGameInfo game;
 	game.init();
 	game.enterGame();
@@ -31473,6 +31485,7 @@ TEST(skirmish_human_seat_is_editable_without_a_persona)
 	CHECK( picks.size() == 1 && picks[0].seat == 1 && picks[0].spot == 1 );
 	CHECK( RoomPickOccupant( &game, 1, SLOT_EASY_AI ) );
 	CHECK( RoomShowsPersona( *slot, FALSE ) );
+	TheGameText = before;
 	delete TheWritableGlobalData;
 	TheWritableGlobalData = saved;
 }

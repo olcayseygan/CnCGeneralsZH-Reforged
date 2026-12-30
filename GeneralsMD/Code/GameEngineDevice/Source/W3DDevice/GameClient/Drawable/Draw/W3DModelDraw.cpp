@@ -3298,6 +3298,7 @@ struct ShaderWreck
 	const char *turretBone;				///< NULL when no blow leaves the turret on: EA's hulk has none, or the machine has three gun mounts in one model
 	const char *keptPieces[2];		///< what the death throws that is still on the wreck when the turret is, or always without a turretBone
 	const char *lostParts[4];			///< by how their names begin, beside PARTS_A_WRECK_LOSES
+	const char *keptPart;					///< the one of PARTS_A_WRECK_LOSES that something else on this wreck hangs on
 };
 static const ShaderWreck SHADER_WRECKS[] =
 {
@@ -3325,7 +3326,7 @@ static const ShaderWreck SHADER_WRECKS[] =
 	{ "NVTClrI_D1", "NVTClrI" },
 	{ "nvconstdoz_D1", "nvconstdoz_a", NULL, {}, { "BUCKET", "ARMS", "DARMS" } },
 	{ "UVLiteTank_D1", "UVLiteTank", "TURRET", {}, { "TURRETEL01", "BARREL02", "MISSLERACK", "WEAPONA" } },
-	{ "UVMarauder_D1", "UVMarauder", "TURRET", { "UVMarauder_D2", "UVMarauder_D4" } },
+	{ "UVMarauder_D1", "UVMarauder", "TURRET", { "UVMarauder_D2", "UVMarauder_D4" }, {}, "HOUSECOLOR01" },	// the arms its front bar is on, bare metal: EA colours no Marauder's hulk
 	{ "UVTECHJEEP_D1", "UVTechTrck" },
 	{ "UVRadarVan_D1", "UVRadarVan", NULL, {}, { "RADAR", "DRADAR" } },
 	{ "UVRockBug_D1", "UVRockBug" },
@@ -3570,7 +3571,8 @@ static void hideLostParts( RenderObjClass &wreck, const ShaderWreck &kind, const
 		const char *part = dot ? dot + 1 : mesh->Get_Name();
 		const Int bone = wreck.Get_Sub_Object_Bone_Index( 0, i );
 		const bool ridesTurret = turretBone != 0 && (bone == turretBone || SubObjectBoneWalk::isBelow( parentOf, turretBone, bone ));
-		if( startsWithAny( part, PARTS_A_WRECK_LOSES ) || startsWithAny( part, kind.lostParts )
+		const bool isKeptPart = kind.keptPart && strcasecmp( part, kind.keptPart ) == 0;
+		if( (startsWithAny( part, PARTS_A_WRECK_LOSES ) && !isKeptPart) || startsWithAny( part, kind.lostParts )
 			|| (!isTurretKept && (ridesTurret || startsWithAny( part, PARTS_OF_A_TURRET ))) )
 			mesh->Set_Hidden( TRUE );
 		mesh->Release_Ref();

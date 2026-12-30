@@ -371,6 +371,13 @@ Int RoomMapPercent( const GameInfo *game )
 	return listed && listed->state == MAP_COMING ? listed->percent : -1;
 }
 
+Bool RoomMapIsOnSite( const GameInfo *game )
+{
+	const Int seat = game->getLocalSlotNum();
+	const MapDownload *listed = seat < 0 || game->getConstSlot( seat )->hasMap() ? NULL : MapDownloadOf( game->getMap() );
+	return listed && listed->state != MAP_FAILED && listed->state != MAP_HERE;
+}
+
 /// a mission plays by its own script: the rules of a game played alone, never those of the host's last Classic room
 static void setMissionRules( GameInfo *game )
 {

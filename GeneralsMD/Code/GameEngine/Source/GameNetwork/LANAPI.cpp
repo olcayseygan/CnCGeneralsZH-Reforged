@@ -971,7 +971,7 @@ void LANAPI::RequestHasMap( void )
 	msg.MapStatus.mapCRC = mapNameCRC.get();
 	sendMessage(&msg);
 
-	if (!msg.MapStatus.hasMap && RoomMapPercent(m_currentGame) < 0)		// on its way from the site it needs no word
+	if (!msg.MapStatus.hasMap && !RoomMapIsOnSite(m_currentGame))		// from the site it needs no word, not begun yet either
 	{
 		UnicodeString text;
 		UnicodeString mapDisplayName;

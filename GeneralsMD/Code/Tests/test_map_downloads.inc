@@ -387,8 +387,14 @@ TEST(a_guest_fetches_the_rooms_map)
 	CHECK( !guests.getConstSlot( 1 )->hasMap() );
 	CHECK_EQ( RoomMapPercent( &guests ), -1 );
 	CHECK( RoomMapTravels( &guests ) );
+	CHECK( !RoomMapIsOnSite( &guests ) );		// nobody knows yet what the site has
 
-	// the list comes, then the map, and nobody pressed anything
+	// the list comes, and from then on his host need not send the map, though its download has not begun
+	CHECK( tickUntil( [ & ] { return MapDownloadOf( canyon ) != NULL; } ) );
+	CHECK( RoomMapIsOnSite( &guests ) );
+	CHECK_EQ( RoomMapPercent( &guests ), -1 );
+
+	// then the map, and nobody pressed anything
 	Bool hasChanged = FALSE;
 	CHECK( tickUntil( [ & ] { hasChanged = hasChanged || RoomFetchMap( &guests ); return RoomMapPercent( &guests ) >= 0; } ) );
 	CHECK( !hasChanged );
@@ -398,6 +404,7 @@ TEST(a_guest_fetches_the_rooms_map)
 	map.m_CRC = ROOMS_CRC;
 	CHECK( RoomFetchMap( &guests ) );
 	CHECK( guests.getConstSlot( 1 )->hasMap() );
+	CHECK( !RoomMapIsOnSite( &guests ) );
 	CHECK( !RoomFetchMap( &guests ) );
 	CHECK_EQ( RoomMapPercent( &guests ), -1 );
 
@@ -417,6 +424,7 @@ TEST(a_guest_fetches_the_rooms_map)
 	CHECK( RoomMapPercent( &guests ) >= 0 );
 	CHECK( tickUntil( [ & ] { return RoomMapPercent( &guests ) < 0; } ) );
 	CHECK_EQ( stateOf( basin ), MAP_FAILED );
+	CHECK( !RoomMapIsOnSite( &guests ) );
 	CHECK( !RoomFetchMap( &guests ) );
 	CHECK_EQ( RoomMapPercent( &guests ), -1 );		// nor asked again at once
 	CHECK( RoomMapTravels( &guests ) );

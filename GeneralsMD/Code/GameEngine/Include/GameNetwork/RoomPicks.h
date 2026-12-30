@@ -83,6 +83,8 @@ Bool RoomMapTravels( const GameInfo *game );
 Bool RoomFetchMap( GameInfo *game );
 /// how much of it is here in percent, -1 while none is on its way
 Int RoomMapPercent( const GameInfo *game );
+/// the site has the map this player lacks, and his download has not failed: his host need not send it
+Bool RoomMapIsOnSite( const GameInfo *game );
 
 /** The army was picked in a room that had that many seats to play in: one who watches now leaves his to somebody else,
 	* and one who plays again takes an empty one.  The host's alone.  Direct Strike seats its lane itself, and so does a

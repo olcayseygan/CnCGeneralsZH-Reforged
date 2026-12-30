@@ -5,6 +5,7 @@
 #include "Platform/HazardCloudCore.h"
 #include "WW3D2/sdl3shadercompile.h"
 #include "SdlGpuFrame.h"
+#include "SdlHazardCloudScene.h"
 
 #include <SDL3/SDL.h>
 #include <algorithm>
@@ -20,7 +21,7 @@ namespace {
 SDL_GPUDevice *gpu = nullptr;
 SDL_GPUShader *vertexShader = nullptr;
 SDL_GPUShader *pixelShader = nullptr;
-SDL_GPUGraphicsPipeline *pipeline = nullptr;
+SdlCloudPipelines pipelines;
 SDL_GPUSampler *depthSampler = nullptr;
 bool failed = false;
 unsigned renderedFrames = 0;
@@ -32,19 +33,9 @@ bool fail(const char *reason)
     return false;
 }
 
-bool makeResources(SdlGpuFrame *frame)
+bool preparePipeline(SdlGpuFrame *frame, const SdlTarget &target)
 {
-    gpu = frame->Device();
-    std::vector<unsigned char> spirv;
-    std::string log;
-    if (!SDL3_Compile_HLSL_To_SPIRV(HazardCloud::emberVertexShader(true), true, spirv, log)
-        || !(vertexShader = SDL3_Create_Shader(gpu, spirv, true, log)))
-        return fail(("vertex shader: " + log).c_str());
-    if (!SDL3_Compile_HLSL_To_SPIRV(HazardCloud::emberPixelShader(true), false, spirv, log)
-        || !(pixelShader = SDL3_Create_Shader(gpu, spirv, false, log)))
-        return fail(("pixel shader: " + log).c_str());
     SDL_GPUColorTargetDescription colour = {};
-    colour.format = static_cast<SDL_GPUTextureFormat>(SdlGpuFrame::Target_Format());
     colour.blend_state.enable_blend = true;
     colour.blend_state.src_color_blendfactor = SDL_GPU_BLENDFACTOR_ONE;
     colour.blend_state.dst_color_blendfactor = SDL_GPU_BLENDFACTOR_ONE;
@@ -67,8 +58,21 @@ bool makeResources(SdlGpuFrame *frame)
     // Clouds render only into the main scene. Its implicit and mirrored depth
     // surfaces use the frame's scene format, independently of shadow targets.
     description.target_info.depth_stencil_format = static_cast<SDL_GPUTextureFormat>(frame->Depth_Format());
-    pipeline = SDL_CreateGPUGraphicsPipeline(gpu, &description);
-    if (!pipeline) return fail(SDL_GetError());
+    return pipelines.Prepare(*frame, target, description) || fail(SDL_GetError());
+}
+
+bool makeResources(SdlGpuFrame *frame)
+{
+    gpu = frame->Device();
+    std::vector<unsigned char> spirv;
+    std::string log;
+    if (!SDL3_Compile_HLSL_To_SPIRV(HazardCloud::emberVertexShader(true), true, spirv, log)
+        || !(vertexShader = SDL3_Create_Shader(gpu, spirv, true, log)))
+        return fail(("vertex shader: " + log).c_str());
+    if (!SDL3_Compile_HLSL_To_SPIRV(HazardCloud::emberPixelShader(true), false, spirv, log)
+        || !(pixelShader = SDL3_Create_Shader(gpu, spirv, false, log)))
+        return fail(("pixel shader: " + log).c_str());
+    if (!preparePipeline(frame, frame->Back_Buffer_Target())) return false;
     SDL_GPUSamplerCreateInfo sampler = {};
     sampler.min_filter = sampler.mag_filter = SDL_GPU_FILTER_NEAREST;
     sampler.mipmap_mode = SDL_GPU_SAMPLERMIPMAPMODE_NEAREST;
@@ -84,7 +88,7 @@ bool makeResources(SdlGpuFrame *frame)
 bool initialize(SdlGpuFrame *frame)
 {
     if (failed || !frame || !frame->Device()) return false;
-    if (!pipeline && !makeResources(frame)) return false;
+    if (!depthSampler && !makeResources(frame)) return false;
     return gpu == frame->Device() || fail("the graphics device was replaced");
 }
 
@@ -97,6 +101,7 @@ bool prepare(SdlGpuFrame *frame, const SdlTarget &target,
         if (!HazardCloud::emberField(fields[i])) continue;
         if (!initialize(frame)) return false;
         if (gpu != frame->Device()) return fail("the graphics device was replaced");
+        if (!preparePipeline(frame, target)) return false;
     }
     return true;
 }
@@ -122,6 +127,7 @@ bool render(SdlGpuFrame *frame, const SdlTarget &target, SDL_GPUTexture *sceneDe
         if (!HazardCloud::emberField(fields[i])) continue;
         if (!initialize(frame)) return false;
         if (gpu != frame->Device()) return fail("the preview graphics device was replaced");
+        if (!preparePipeline(frame, target)) return false;
         HazardCloud::EmberConstants constants;
         const unsigned emberCount = HazardCloud::emberConstants(fields[i], i,
             terrainTexture && terrainEnabled && terrainEnabled[i], viewProjection, viewport,
@@ -129,7 +135,8 @@ bool render(SdlGpuFrame *frame, const SdlTarget &target, SDL_GPUTexture *sceneDe
         if (terrainDomain) HazardCloud::setEmberTerrainDomain(terrainDomain, constants);
         const float pixelConstants[4] = { 1.0f / target.Width, 1.0f / target.Height, 0, 0 };
         SdlRecordedDraw draw = {};
-        draw.Pipeline = pipeline;
+        draw.Pipeline = pipelines.Use(SDL_CLOUD_EMBERS, *frame, target);
+        draw.KeepsDepth = true;
         // SV_VertexID creates each billboard; the common batch still binds a
         // valid staging buffer even though this pipeline has no vertex inputs.
         std::memset(frame->Stage(16, draw.VertexOffset), 0, 16);
@@ -162,7 +169,7 @@ bool validationPassed() { return !failed; }
 void shutdown()
 {
     if (gpu) {
-        if (pipeline) SDL_ReleaseGPUGraphicsPipeline(gpu, pipeline);
+        pipelines.Release(gpu);
         if (depthSampler) SDL_ReleaseGPUSampler(gpu, depthSampler);
         if (vertexShader) SDL_ReleaseGPUShader(gpu, vertexShader);
         if (pixelShader) SDL_ReleaseGPUShader(gpu, pixelShader);
@@ -174,7 +181,7 @@ void abandon()
 {
     gpu = nullptr;
     vertexShader = pixelShader = nullptr;
-    pipeline = nullptr;
+    pipelines = {};
     depthSampler = nullptr;
     renderedFrames = 0;
     failed = false;

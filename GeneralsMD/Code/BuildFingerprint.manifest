@@ -2976,6 +2976,7 @@ GameEngineDevice/Source/PosixDevice/Render/SdlGpuStorage.h
 GameEngineDevice/Source/PosixDevice/Render/SdlHazardCloud.cpp
 GameEngineDevice/Source/PosixDevice/Render/SdlHazardCloudEmbers.cpp
 GameEngineDevice/Source/PosixDevice/Render/SdlHazardCloudEmbers.h
+GameEngineDevice/Source/PosixDevice/Render/SdlHazardCloudScene.h
 GameEngineDevice/Source/PosixDevice/Render/SdlHazardCloudShared.cpp
 GameEngineDevice/Source/PosixDevice/Render/SdlMultisample.h
 GameEngineDevice/Source/PosixDevice/Render/SdlPipelineCache.cpp
@@ -4489,6 +4490,7 @@ Tests/test_sdl_gpu_depth_format.cpp
 Tests/test_sdl_gpu_frame.cpp
 Tests/test_sdl_gpu_particles.cpp
 Tests/test_sdl_gpu_particles_context.cpp
+Tests/test_sdl_hazard_cloud.cpp
 Tests/test_sdl_heat.cpp
 Tests/test_sdl_input.cpp
 Tests/test_sdl_msaa.cpp

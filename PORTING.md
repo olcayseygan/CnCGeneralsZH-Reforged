@@ -279,11 +279,16 @@ quality step 10 and only MSAA changed, the mean frame over 1200 timed frames was
 34.9 ms at 4x and 54.0 ms at 8x on the Radeon. On the RTX, which waits on the CPU in that scene, it was 9.9 ms without
 MSAA and 10.4 ms at 2x, 4x and 8x. The default chain made about one resolve a frame there at every count on both
 cards. Classic graphics took 7.7 ms without MSAA and 16.6 ms at 4x on the Radeon, and 6.0 and 5.7 ms on the RTX, and
-with its glow filter does three resolves and two blits a frame. 2x is the sensible setting on integrated
+with its glow filter does three resolves and two blits a frame. With a nuclear cloud and its heat at 4x a frame makes
+3 resolves, 2 blits and 1 depth read, against 1 resolve without a cloud. 2x is the sensible setting on integrated
 graphics at 4K.
 
 Render scale and DLSS do not run on Linux yet. They will meet multisampling in `Begin_Post`, where the scene's size is
 chosen, and in the pair, which takes its size from the scene target. Windows turns DLSS off while multisampling is on.
+
+**First volumetric cloud.** The cloud pipelines for the post scene are built when the first cloud is drawn. With a cold
+shader cache that first cloud costs about 20 to 105 ms on a Radeon 890M, once for each scene format and sample
+count. It has not been measured on the RTX.
 
 **Wide characters.** `WideChar` was `wchar_t`: 2 bytes on MSVC, 4 on Clang and GCC, which would change string
 CRCs, network messages and replays. It is now `char16_t` on every platform (`Lib/WideChar.h`), with the

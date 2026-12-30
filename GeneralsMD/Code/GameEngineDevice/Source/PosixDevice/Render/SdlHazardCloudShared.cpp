@@ -8,6 +8,7 @@
 #include "Platform/HazardCloudCore.h"
 #include "SdlGpuFrame.h"
 #include "SdlHazardCloudEmbers.h"
+#include "SdlHazardCloudScene.h"
 #include "PosixDevice9.h"
 #include "SdlResourceMirror.h"
 #include "WW3D2/dx8wrapper.h"
@@ -42,38 +43,9 @@ bool sceneTarget(SdlGpuFrame *frame, SdlTarget &target, std::string &error)
 {
 	auto *device = dynamic_cast<PosixDevice9 *>(DX8Wrapper::_Get_D3D_Device());
 	if (!device || device->Get_Gpu() != frame) { error = "the shared cloud GPU device was replaced"; return false; }
-	IDirect3DSurface9 *current = nullptr, *back = nullptr, *depth = nullptr;
-	device->GetRenderTarget(0,&current);
-	device->GetBackBuffer(0,0,D3DBACKBUFFER_TYPE_MONO,&back);
-	device->GetDepthStencilSurface(&depth);
-	SdlResourceMirrors *mirrors = device->Get_Mirrors();
 	target = {};
-	if (current && current == back) target = frame->Back_Buffer_Target();
-	else if (current && mirrors) {
-		D3DSURFACE_DESC description;
-		if (current->GetDesc(&description) == D3D_OK) {
-			target.Width = description.Width; target.Height = description.Height;
-			IDirect3DTexture9 *texture = nullptr;
-			if (current->GetContainer(IID_IDirect3DTexture9,reinterpret_cast<void **>(&texture)) == D3D_OK && texture) {
-				IDirect3DSurface9 *level = nullptr;
-				texture->GetSurfaceLevel(0,&level);
-				if (level == current) target.Colour = mirrors->Texture(texture,error);
-				if (level) level->Release();
-				texture->Release();
-			} else target.Colour = mirrors->Surface(current,false,error);
-		}
-	}
-	if (target.Colour && mirrors) {
-		D3DSURFACE_DESC description;
-		if (depth && mirrors->Has_Copy(depth) && depth->GetDesc(&description) == D3D_OK
-			&& description.Width == target.Width && description.Height == target.Height)
-			target.Depth = mirrors->Surface(depth,true,error);
-		else target.Depth = frame->Depth_For(target.Width,target.Height);
-	}
-	if (current) current->Release();
-	if (back) back->Release();
-	if (depth) depth->Release();
-	if (!target.Colour || !target.Depth) {
+	// the post chain's scene while it is routed, never the back buffer under it
+	if (!device->Current_Gpu_Target(target,error) || !target.Colour || !target.Depth) {
 		if (error.empty()) error = "could not resolve shared cloud scene target";
 		return false;
 	}
@@ -106,7 +78,8 @@ struct SdlRenderer::Impl {
 	RendererStats statistics;
 	CameraCore cameraCore;
 	SDL_GPUShader *vertex = nullptr, *pixels[5] = {};
-	SDL_GPUGraphicsPipeline *pipelines[5] = {};
+	SDL_GPUGraphicsPipeline *pipelines[3] = {};
+	SdlCloudPipelines composite, heat; // passes 3 and 4, into the scene
 	SDL_GPUSampler *point = nullptr, *linear = nullptr;
 	SdlTarget material = {}, low = {}, background = {};
 	struct Snapshot {
@@ -194,7 +167,7 @@ struct SdlRenderer::Impl {
 		SDL_GPUTexture *made = SDL_CreateGPUTexture(gpu, &info);
 		if (!made) { error = SDL_GetError(); return false; }
 		retire(target);
-		target = {made, nullptr, width, height};
+		target = {made, nullptr, width, height, 0, unsigned(info.format)};
 		return true;
 	}
 	bool upload(SdlTarget &target, const std::vector<float> &values, unsigned width,
@@ -216,6 +189,33 @@ struct SdlRenderer::Impl {
 		}
 		return true;
 	}
+	SDL_GPUGraphicsPipelineCreateInfo quad(unsigned pass, const SDL_GPUColorTargetDescription &colour) const
+	{
+		SDL_GPUGraphicsPipelineCreateInfo description = {};
+		description.vertex_shader = vertex; description.fragment_shader = pixels[pass];
+		description.primitive_type = SDL_GPU_PRIMITIVETYPE_TRIANGLELIST;
+		description.rasterizer_state.fill_mode = SDL_GPU_FILLMODE_FILL;
+		description.rasterizer_state.cull_mode = SDL_GPU_CULLMODE_NONE;
+		description.depth_stencil_state.compare_op = SDL_GPU_COMPAREOP_ALWAYS;
+		description.target_info.color_target_descriptions = &colour;
+		description.target_info.num_color_targets = 1;
+		description.target_info.has_depth_stencil_target = pass >= 3;
+		description.target_info.depth_stencil_format = pass >= 3
+			? static_cast<SDL_GPUTextureFormat>(frame->Depth_Format()) : SDL_GPU_TEXTUREFORMAT_INVALID;
+		return description;
+	}
+	bool prepareScene(unsigned pass, const SdlTarget &target, std::string &error)
+	{
+		SDL_GPUColorTargetDescription colour = {};
+		auto &blend = colour.blend_state;
+		blend.enable_blend = true;
+		blend.src_color_blendfactor = blend.src_alpha_blendfactor = SDL_GPU_BLENDFACTOR_ONE;
+		blend.dst_color_blendfactor = blend.dst_alpha_blendfactor = SDL_GPU_BLENDFACTOR_ONE_MINUS_SRC_ALPHA;
+		blend.color_blend_op = blend.alpha_blend_op = SDL_GPU_BLENDOP_ADD;
+		if ((pass == 3 ? composite : heat).Prepare(*frame, target, quad(pass, colour))) return true;
+		error = SDL_GetError();
+		return false;
+	}
 	bool programs(std::string &error)
 	{
 		std::vector<unsigned char> spirv;
@@ -227,26 +227,13 @@ struct SdlRenderer::Impl {
 				error = "shared cloud shader " + std::to_string(i) + ": " + error;
 				return false;
 			}
-			SDL_GPUColorTargetDescription colour = {};
-			colour.format = i < 3 ? VolumeFormat : static_cast<SDL_GPUTextureFormat>(SdlGpuFrame::Target_Format());
 			if (i >= 3) {
-				auto &blend = colour.blend_state;
-				blend.enable_blend = true;
-				blend.src_color_blendfactor = blend.src_alpha_blendfactor = SDL_GPU_BLENDFACTOR_ONE;
-				blend.dst_color_blendfactor = blend.dst_alpha_blendfactor = SDL_GPU_BLENDFACTOR_ONE_MINUS_SRC_ALPHA;
-				blend.color_blend_op = blend.alpha_blend_op = SDL_GPU_BLENDOP_ADD;
+				if (!prepareScene(i, frame->Back_Buffer_Target(), error)) return false;
+				continue;
 			}
-			SDL_GPUGraphicsPipelineCreateInfo description = {};
-			description.vertex_shader = vertex; description.fragment_shader = pixels[i];
-			description.primitive_type = SDL_GPU_PRIMITIVETYPE_TRIANGLELIST;
-			description.rasterizer_state.fill_mode = SDL_GPU_FILLMODE_FILL;
-			description.rasterizer_state.cull_mode = SDL_GPU_CULLMODE_NONE;
-			description.depth_stencil_state.compare_op = SDL_GPU_COMPAREOP_ALWAYS;
-			description.target_info.color_target_descriptions = &colour;
-			description.target_info.num_color_targets = 1;
-			description.target_info.has_depth_stencil_target = i >= 3;
-			description.target_info.depth_stencil_format = i >= 3
-				? static_cast<SDL_GPUTextureFormat>(frame->Depth_Format()) : SDL_GPU_TEXTUREFORMAT_INVALID;
+			SDL_GPUColorTargetDescription colour = {};
+			colour.format = VolumeFormat;
+			SDL_GPUGraphicsPipelineCreateInfo description = quad(i, colour);
 			pipelines[i] = SDL_CreateGPUGraphicsPipeline(gpu, &description);
 			if (!pipelines[i]) { error = SDL_GetError(); return false; }
 		}
@@ -265,7 +252,10 @@ struct SdlRenderer::Impl {
 			  unsigned slice = ~0u)
 	{
 		SdlRecordedDraw command = {};
-		command.Pipeline = pipelines[pass]; command.VertexOffset = vertexOffset; command.Count = 3;
+		command.Pipeline = pass < 3 ? pipelines[pass]
+			: (pass == 3 ? composite : heat).Use(pass == 3 ? SDL_CLOUD_COMPOSITE : SDL_CLOUD_HEAT, *frame, target);
+		command.KeepsDepth = pass >= 3;
+		command.VertexOffset = vertexOffset; command.Count = 3;
 		command.PixelConstants = frame->Constants(1, &constants, sizeof(constants));
 		command.PixelConstantsSize = sizeof(constants);
 		command.SamplerCount = 10;
@@ -504,9 +494,14 @@ bool SdlRenderer::render(const HazardCloud::Camera &camera, const Model &model, 
 		p.constantsFor(constants,snapshot);
 		p.statistics.bakedSources = snapshot.activeSources;
 		p.statistics.publicationAgeSeconds = (std::max)(0.0f,seconds - snapshot.seconds);
-		if (p.config.heat && snapshot.nuclear
-			&& !p.texture(p.background,target.Width,target.Height,
-				static_cast<SDL_GPUTextureFormat>(SdlGpuFrame::Target_Format()),true,error)) return false;
+		if (!p.prepareScene(3,target,error)) return false;
+		if (p.config.heat && snapshot.nuclear) {
+			const unsigned format = SdlGpuFrame::Target_Colour_Format(target);
+			if (p.background.ColourFormat != format) p.retire(p.background);
+			if (!p.prepareScene(4,target,error)
+				|| !p.texture(p.background,target.Width,target.Height,
+					static_cast<SDL_GPUTextureFormat>(format),true,error)) return false;
+		}
 		if (p.config.embers && snapshot.nuclear) {
 			for (const auto &source : snapshot.fields) {
 				if (!source.active || !HazardCloud::emberField(source.field)) continue;
@@ -544,6 +539,7 @@ bool SdlRenderer::render(const HazardCloud::Camera &camera, const Model &model, 
 			const std::int32_t rectangle[4] = {0,0,std::int32_t(target.Width),std::int32_t(target.Height)};
 			p.frame->Record_Blit(target.Colour,rectangle,p.background.Colour,rectangle,false);
 			p.draw(4,target,depth,constants,vertexOffset,camera,snapshot);
+			SdlCloudLastDrawn[SDL_CLOUD_HEAT].Copy = p.background.ColourFormat;
 		}
 	}
 	p.frame->Set_Target(target); p.usedBatch = p.frame->Batch();
@@ -573,6 +569,8 @@ void SdlRenderer::shutdown()
 		for (auto *target : snapshotTargets) if (target->Colour) SDL_ReleaseGPUTexture(p.gpu,target->Colour);
 	}
 	for (auto *pipeline : p.pipelines) if (pipeline) SDL_ReleaseGPUGraphicsPipeline(p.gpu,pipeline);
+	p.composite.Release(p.gpu);
+	p.heat.Release(p.gpu);
 	for (auto *shader : p.pixels) if (shader) SDL_ReleaseGPUShader(p.gpu,shader);
 	if (p.vertex) SDL_ReleaseGPUShader(p.gpu,p.vertex);
 	if (p.point) SDL_ReleaseGPUSampler(p.gpu,p.point);

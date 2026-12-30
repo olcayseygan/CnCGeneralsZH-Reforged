@@ -474,6 +474,8 @@ Drive a tank across a meadow and the grass goes down under its treads, pressed t
 
 This is drawn and never counted: no unit is slower for it, and an enemy you cannot see bends no grass you can see. It needs Foliage Quality at Medium or higher and Direct3D 11.
 
+A column on the move used to hide itself behind its own dust. Wheels and treads now raise a third of it, a thin haze in place of the brown clouds, so you can see and click the second tank in the line. Explosions throw up as much dirt as ever.
+
 ## Snow that remembers who drove through it
 
 A winter map had a white floor. Now snow lies on it in drifts the wind has laid, a long climb to the crest and a short drop behind it, thin enough in the hollows for last year's grass to show. A tank presses two furrows through it with the snow thrown up along their edges, a truck leaves its wheels, a soldier a shallow trail, and where an army went through the furrows cross and run into each other. A road is no exception: the tracks go over it and on into the field behind. Falling snow fills them again in about a minute and a half. On a clear day the wind takes three.

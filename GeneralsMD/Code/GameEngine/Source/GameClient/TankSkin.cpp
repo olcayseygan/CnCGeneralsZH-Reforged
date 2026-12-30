@@ -17,6 +17,7 @@
 #include "WW3D2/skinshader.h"
 
 #include <algorithm>
+#include <bitset>
 #include <mutex>
 #include <vector>
 
@@ -500,6 +501,7 @@ namespace
 	std::vector<SkinDef> theSkins;
 	std::mutex theLocalLoadoutLock;		// set by the online session's thread, read by the lobby
 	SkinLoadout theLocalLoadout;
+	std::bitset<MAX_PLAYER_COUNT> theHiddenPlayers;		// by player index, TankSkin_updateShown's
 	const Int BITS_IN_DIGIT = 4;
 	const Int MOST_DIGITS = ( TANK_SKIN_MAX_ID + 1 ) / BITS_IN_DIGIT;
 
@@ -1194,9 +1196,46 @@ Int TankSkin_seenPlayerIndex( const Object *obj )
 	return owner->getPlayerIndex();
 }
 
+Bool TankSkin_isShown( SkinWearer wearer )
+{
+	return (Int)wearer >= TheGlobalData->m_shownSkins;
+}
+
+SkinLoadout TankSkin_localShown( void )
+{
+	return TankSkin_isShown( SKIN_WEARER_SELF ) ? TankSkin_localLoadout() : SkinLoadout();
+}
+
+Bool TankSkin_updateShown( void )
+{
+	std::bitset<MAX_PLAYER_COUNT> hidden;
+	// out of a match TheGameInfo can still name a LAN game that is freed
+	if( TheGameLogic->isInGame() && TheGameInfo && TheGlobalData->m_shownSkins != SHOWN_SKINS_EVERYONES )
+	{
+		AsciiString seatName;
+		seatName.format( "player%d", TheGameInfo->getLocalSlotNum() );
+		const Player *seated = ThePlayerList->findPlayerWithNameKey( NAMEKEY( seatName ) );
+		const Player *viewer = seated && seated->isPlayableSide() ? seated : NULL;
+		for( Int i = 0; i < ThePlayerList->getPlayerCount(); ++i )
+		{
+			const Player *player = ThePlayerList->getNthPlayer( i );
+			const Bool isTeammate = viewer == NULL || viewer->getRelationship( player->getDefaultTeam() ) == ALLIES;
+			const SkinWearer wearer = player == viewer ? SKIN_WEARER_SELF : isTeammate ? SKIN_WEARER_TEAMMATE : SKIN_WEARER_OTHER;
+			hidden[ i ] = !TankSkin_isShown( wearer );
+		}
+	}
+	const Bool isChanged = hidden != theHiddenPlayers;
+	theHiddenPlayers = hidden;
+	if( isChanged )
+		DEBUG_LOG(( "ShownSkins %d hides the skins of players %s, player 0 last\n", TheGlobalData->m_shownSkins, hidden.to_string().c_str() ));
+	return isChanged;
+}
+
 SkinLoadout TankSkin_ofPlayer( Int playerIndex )
 {
 	if( TheGameInfo == NULL || ThePlayerList == NULL )
+		return 0;
+	if( isValidPlayerIndex( playerIndex ) && theHiddenPlayers[ playerIndex ] )
 		return 0;
 	// set as the match starts and never changed in it, so the overlap window may read it too
 	const Int slot = ThePlayerList->getSlotIndex( playerIndex );

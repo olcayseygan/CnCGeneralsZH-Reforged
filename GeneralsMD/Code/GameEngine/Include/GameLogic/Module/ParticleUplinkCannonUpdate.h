@@ -249,6 +249,7 @@ protected:
 	Bool						m_scriptedWaypointMode;
 	Bool						m_clientShroudedLastFrame;
 	Bool						m_upBonesToRead;		///< calculateUpBonePositions asked in this setClientStatus; not saved, a save is never inside a tick
+	Int							m_wornSkin;					///< the skin setClientStatus laid the light in; drawing only, not saved
 };
 
 

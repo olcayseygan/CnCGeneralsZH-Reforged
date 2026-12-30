@@ -219,6 +219,7 @@ ParticleUplinkCannonUpdate::ParticleUplinkCannonUpdate( Thing *thing, const Modu
 	m_lastDrivingClickFrame = 0;
 	m_2ndLastDrivingClickFrame = 0;
 	m_clientShroudedLastFrame = FALSE;
+	m_wornSkin = 0;
 
 	for( Int i = 0; i < MAX_OUTER_NODES; i++ )
 	{
@@ -842,11 +843,13 @@ UpdateSleepTime ParticleUplinkCannonUpdate::update()
 				 model state it had then, and a bone count short by one sets m_invalidSettings - which
 				 stops the cannon for good on this machine only.  An idle cannon has nothing to show. */
 			Bool revealThisFrame = m_clientShroudedLastFrame != shrouded;
-			if( revealThisFrame && m_defaultInfoCached )
+			// a charged cannon keeps its light for as long as it waits, so a skin put on or off lays it anew
+			const Bool isSkinChanged = wornSkin( me, data ) != m_wornSkin;
+			if( ( revealThisFrame || isSkinChanged ) && m_defaultInfoCached )
 			{
 				//Only if we reveal this frame, will we add client effects. The logic can take it from
 				//here on... unless of course we lose sight again.
-				setClientStatus( m_status, revealThisFrame );
+				setClientStatus( m_status, TRUE );
 			}
 		}
 		m_clientShroudedLastFrame = shrouded;
@@ -1422,6 +1425,7 @@ void ParticleUplinkCannonUpdate::setClientStatus( PUCStatus newStatus, Bool reve
 	//Therefore, the new philosophy is to delete EVERYTHING between status changes and 
 	//create the ones we want!
 	removeAllEffects();
+	m_wornSkin = wornSkin( getObject(), data );
 
 	//Handle entering new status
 	switch( newStatus )

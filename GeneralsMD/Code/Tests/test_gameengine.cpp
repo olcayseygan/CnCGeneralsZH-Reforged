@@ -167,6 +167,7 @@ static int GetSystemMetrics( int which )
 #include "GameClient/Gadget.h"
 #include "GameClient/GadgetTabControl.h"
 #include "GameClient/PlayerColorScheme.h"
+#include "GameClient/TankSkin.h"
 #include "GameClient/Image.h"
 #include "GameNetwork/NetworkUtil.h"
 #include "GameNetwork/NetCommandList.h"
@@ -13715,6 +13716,33 @@ TEST(player_color_scheme_round_trips_through_options_ini)
 	TheWritableGlobalData->m_playerColorScheme = PLAYER_COLORS_ORIGINAL;
 	invalidatePlayerColorScheme();
 
+	delete TheWritableGlobalData;
+	TheWritableGlobalData = saved;
+}
+
+/// Everybody's skins are drawn until the player says otherwise, and each choice leaves one more kind of wearer out.
+TEST(shown_skins_leaves_out_others_then_the_team_then_everybody)
+{
+	GlobalData *saved = TheWritableGlobalData;
+	TheWritableGlobalData = NEW GlobalData;
+	CHECK_EQ( TheGlobalData->m_shownSkins, (Int)SHOWN_SKINS_EVERYONES );
+
+	const struct { Bool other, teammate, self; } SHOWN[ SHOWN_SKINS_COUNT ] = { { TRUE, TRUE, TRUE }, { FALSE, TRUE, TRUE }, { FALSE, FALSE, TRUE }, { FALSE, FALSE, FALSE } };
+	const SkinLoadout own = TankSkin_setLocalLoadout( "1" );
+	for( Int choice = 0; choice < SHOWN_SKINS_COUNT; ++choice )
+	{
+		UserPreferences preferences;
+		preferences[ AsciiString( "ShownSkins" ) ].format( "%d", choice );
+		loadOptionsFromPreferences( preferences );
+		CHECK_EQ( TheGlobalData->m_shownSkins, choice );
+		CHECK_EQ( TankSkin_isShown( SKIN_WEARER_OTHER ), SHOWN[ choice ].other );
+		CHECK_EQ( TankSkin_isShown( SKIN_WEARER_TEAMMATE ), SHOWN[ choice ].teammate );
+		CHECK_EQ( TankSkin_isShown( SKIN_WEARER_SELF ), SHOWN[ choice ].self );
+		CHECK( TankSkin_localShown() == ( SHOWN[ choice ].self ? own : SkinLoadout() ) );
+		CHECK( TankSkin_localLoadout() == own );
+	}
+
+	TankSkin_setLocalLoadout( "" );
 	delete TheWritableGlobalData;
 	TheWritableGlobalData = saved;
 }
@@ -34846,7 +34874,6 @@ TEST(handicap_rides_the_slot_entry_and_full_health_leaves_the_string_unchanged)
 #include "GameClient/SkinProp.h"
 #include "GameClient/BoardPaint.h"
 #include "GameClient/SkinScreen.h"
-#include "GameClient/TankSkin.h"
 #include "GameClient/TreeGust.h"
 #include "GameLogic/DayNightCycle.h"
 #include "WW3D2/skinshader.h"

@@ -71,9 +71,22 @@ SkinLoadout TankSkin_fromSlotField( const char *field );
 SkinLoadout TankSkin_setLocalLoadout( const char *ids );
 SkinLoadout TankSkin_localLoadout( void );
 
+/** Whose skins this machine draws, the options' ShownSkins row (GlobalData m_shownSkins); the others of the match never
+	* know.  Strings: GUI:ShownSkins, GUI:ShownSkins0..3, OPTIONTIP:ShownSkins. */
+enum { SHOWN_SKINS_EVERYONES, SHOWN_SKINS_TEAMS, SHOWN_SKINS_MINE, SHOWN_SKINS_NONE, SHOWN_SKINS_COUNT };
+/// who wears a skin to the one who sees it, in the order ShownSkins leaves them out
+enum SkinWearer { SKIN_WEARER_OTHER, SKIN_WEARER_TEAMMATE, SKIN_WEARER_SELF };
+Bool TankSkin_isShown( SkinWearer wearer );
+/** Works out whose skins TankSkin_ofPlayer keeps back, once a pass on the main thread: the seat this machine plays, or
+	* the recorder's in a replay, is the one who sees.  Somebody who only watches takes nobody's side, so every player is a
+	* teammate to him.  TRUE when a player's skins came or went. */
+Bool TankSkin_updateShown( void );
+/// the local loadout as this player's own screen, cards and radar wear it: none with skins off
+SkinLoadout TankSkin_localShown( void );
+
 /** The loadout the seat behind this player index wore; none outside a lobby game, for an AI seat,
-	* the neutral player and -1.  An index rather than a Player, so the render's overlap window can ask
-	* with Drawable::getObjectForDraw's copy and touch nothing the tick is changing. */
+	* the neutral player and -1, nor for a player whose skins the options hide here.  An index rather than a Player,
+	* so the render's overlap window can ask with Drawable::getObjectForDraw's copy and touch nothing the tick is changing. */
 SkinLoadout TankSkin_ofPlayer( Int playerIndex );
 
 /** The player whose skins this machine sees on obj: its controller, or for a disguised unit (the Bomb

@@ -34,6 +34,7 @@
 #include "GameClient/MatchMessages.h"
 #include "GameClient/Mouse.h"
 #include "GameClient/PlayerColorScheme.h"
+#include "GameClient/TankSkin.h"
 #include "GameClient/View.h"
 #include "GameLogic/GameLogic.h"
 
@@ -190,6 +191,7 @@ static void set_m_gridKeys( Int value )
 }
 OPTION_INT_ACCESSORS( m_hudWidth )
 OPTION_INT_ACCESSORS( m_playerColorScheme )
+OPTION_INT_ACCESSORS( m_shownSkins )
 OPTION_INT_ACCESSORS( m_textLanguage )
 OPTION_BOOL_ACCESSORS( m_showOrderLines )
 OPTION_BOOL_ACCESSORS( m_builderLines )
@@ -980,6 +982,12 @@ const OptionDef TheOptionCatalog[] =
 	{ "PlayerColors",							OPT_WND( "ComboBoxPlayerColors" ), "GUI:PlayerColors",
 		OPTION_ENUM, APPLY_LIVE, 0, PLAYER_COLOR_SCHEME_COUNT - 1,
 		get_m_playerColorScheme, set_m_playerColorScheme },
+
+	// Whose skins this screen draws: everybody's, the player's team's, his own or nobody's.  The match
+	// still carries every seat's loadout, so the others see theirs whatever is picked here.
+	{ "ShownSkins",								OPT_WND( "ComboBoxShownSkins" ), "GUI:ShownSkins",
+		OPTION_ENUM, APPLY_LIVE, 0, SHOWN_SKINS_COUNT - 1,
+		get_m_shownSkins, set_m_shownSkins },
 
 	// The line from each selected unit to where it is going, with every point of a shift queue after
 	// it.  The list is rebuilt from the units every frame, so turning it off takes the lines away at

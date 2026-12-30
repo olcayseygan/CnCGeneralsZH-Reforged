@@ -345,7 +345,7 @@ static void drawCard( const MatchDropMoment &now )
 	const Real down = TheDisplay->getHeight() / 2.0f - now.up * FILM_UNIT * pixel;
 	const IRegion2D card = around( across, down, wide, CARD_TALL * pixel * now.size );
 	const Color color = TankSkin_rarityColor( s_skin.grade );
-	const SkinLoadout worn = TankSkin_localLoadout();
+	const SkinLoadout worn = TankSkin_localShown();
 	homeFill( card, GROUND );
 	if (facing > 0.0f)
 		drawCardFace( card, now.size, now.words );
@@ -429,7 +429,7 @@ static void drawDrop( GameWindow *pane, WinInstanceData * )
 	board.zero = homeRect( 0, 0, 0, 0 );
 	s_film.draw();
 	const MatchDropMoment now = MatchDrop_at( s_skin.grade, s_seconds );
-	if (!s_isArriving && TankSkin_wearsScreen( TankSkin_localLoadout(), SKIN_SCREEN_CRATE_LIGHT ))
+	if (!s_isArriving && TankSkin_wearsScreen( TankSkin_localShown(), SKIN_SCREEN_CRATE_LIGHT ))
 		SkinScreen_drawCrateLight( s_seconds, MatchDrop_burst( s_skin.grade ) );
 	if (s_isArriving || now.isClimbing)
 		homeCell( pane, board.sight, pressSkip );

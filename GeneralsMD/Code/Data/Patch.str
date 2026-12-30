@@ -1398,6 +1398,26 @@ TOOLTIP:PlayerColors
 "You, allies, enemies paints you blue, everyone on your side green and everyone shooting at you red. By team gives each alliance its own color and each member of it a shade. Your own screen only, so it changes nothing for anyone else in the game."
 END
 
+GUI:ShownSkins
+"Skins"
+END
+
+GUI:ShownSkins0
+"Everyone"
+END
+
+GUI:ShownSkins1
+"My Team"
+END
+
+GUI:ShownSkins2
+"Only Mine"
+END
+
+GUI:ShownSkins3
+"Off"
+END
+
 GUI:TargetMarkers
 "Target Markers"
 END
@@ -8688,8 +8708,8 @@ OPTIONNEWS:DepthOfField
 "A lens's soft focus in cutscenes."
 END
 
-OPTIONNEWS:FoliageQuality
-"One list now, with an Ultra."
+OPTIONNEWS:ShownSkins
+"Choose whose skins you see."
 END
 
 // A day of the year, one line a month
@@ -9640,6 +9660,10 @@ END
 
 OPTIONTIP:PlayerColors
 "You, Allies, Enemies paints you blue, friends green and foes red. Only your screen changes."
+END
+
+OPTIONTIP:ShownSkins
+"Whose skins you see; My Team includes yours. Only your screen changes."
 END
 
 OPTIONTIP:TargetMarkers

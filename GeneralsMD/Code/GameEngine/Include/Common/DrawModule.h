@@ -230,6 +230,7 @@ public:
 	virtual void returnToScene() = 0;								///< where the fog's ghost of a wreck's object had taken the model out of it
 	virtual void replaceModelConditionState(const ModelConditionFlags& a) = 0;
 	virtual void replaceIndicatorColor(Color color) = 0;
+	virtual void refreshSkin() = 0;									///< the owner's skins as this machine shows them now (TankSkin.h)
 	virtual Bool handleWeaponFireFX(WeaponSlotType wslot, Int specificBarrelToUse, const FXList* fxl, Real weaponSpeed, const Coord3D* victimPos, Real damageRadius) = 0;
 	virtual Int getBarrelCount(WeaponSlotType wslot) const = 0;
 

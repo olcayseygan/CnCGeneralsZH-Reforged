@@ -23033,6 +23033,30 @@ OPTIONTIP:PlayerColors
 "خيار أنت/حليف/عدو يلوّنك بالأزرق وأصدقاءك بالأخضر وأعداءك بالأحمر. تتغير شاشتك فقط."
 END
 
+GUI:ShownSkins
+"المظاهر"
+END
+
+GUI:ShownSkins0
+"الجميع"
+END
+
+GUI:ShownSkins1
+"فريقي"
+END
+
+GUI:ShownSkins2
+"مظاهري فقط"
+END
+
+GUI:ShownSkins3
+"إيقاف"
+END
+
+OPTIONTIP:ShownSkins
+"المظاهر التي تراها؛ ويشمل خيار فريقي مظاهرك أيضًا. تتغير شاشتك فقط."
+END
+
 OPTIONTIP:TargetMarkers
 "الحلقة تحت موضع تصويب القدرة وحيث تسقط. كلاسيكية تعيد دوائر اللعبة الأصلية."
 END
@@ -25077,8 +25101,8 @@ OPTIONNEWS:DepthOfField
 "تركيز ناعم للعدسة في المشاهد السينمائية."
 END
 
-OPTIONNEWS:FoliageQuality
-"قائمة واحدة الآن، وفيها فائق."
+OPTIONNEWS:ShownSkins
+"اختر المظاهر التي تراها."
 END
 
 GUI:MonthDay1

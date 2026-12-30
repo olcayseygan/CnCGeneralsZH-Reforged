@@ -24149,6 +24149,30 @@ OPTIONTIP:PlayerColors
 "Amis/ennemis vous peint en bleu, vos amis en vert et vos ennemis en rouge. Seul votre écran change."
 END
 
+GUI:ShownSkins
+"Skins"
+END
+
+GUI:ShownSkins0
+"Tous"
+END
+
+GUI:ShownSkins1
+"Mon équipe"
+END
+
+GUI:ShownSkins2
+"Les miens"
+END
+
+GUI:ShownSkins3
+"Désactivé"
+END
+
+OPTIONTIP:ShownSkins
+"Les skins que vous voyez ; Mon équipe comprend les vôtres. Seul votre écran change."
+END
+
 OPTIONTIP:TargetMarkers
 "L'anneau là où un pouvoir est visé et là où il frappe. Classique reprend les cercles du jeu d'origine."
 END
@@ -26113,8 +26137,8 @@ OPTIONNEWS:DepthOfField
 "Le flou doux d'un objectif dans les cinématiques."
 END
 
-OPTIONNEWS:FoliageQuality
-"Une seule liste à présent, avec Ultra."
+OPTIONNEWS:ShownSkins
+"Choisissez les skins que vous voyez."
 END
 
 GUI:MonthDay1

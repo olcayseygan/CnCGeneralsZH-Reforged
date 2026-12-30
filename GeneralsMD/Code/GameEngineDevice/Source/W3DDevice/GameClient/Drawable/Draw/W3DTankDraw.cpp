@@ -139,6 +139,15 @@ void W3DTankDraw::tossEmitters( void )
 }
 
 //-------------------------------------------------------------------------------------------------
+void W3DTankDraw::onLoadoutChanged( void )
+{
+	if (m_treadDebrisLeft == NULL && m_treadDebrisRight == NULL)
+		return;		// a wreck let them go
+	tossEmitters();
+	createEmitters();
+}
+
+//-------------------------------------------------------------------------------------------------
 //-------------------------------------------------------------------------------------------------
 void W3DTankDraw::createEmitters( void )
 {

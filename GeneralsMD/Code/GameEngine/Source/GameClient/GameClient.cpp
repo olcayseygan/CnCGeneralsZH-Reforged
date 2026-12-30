@@ -1210,12 +1210,30 @@ void GameClient::update( void )
 	// from inside a game, and a script can make or break an alliance. A model's tint is baked into
 	// its render object when the model is built and nothing repaints itself, so when the table
 	// actually changes every drawable is handed its colour again. The draw module compares before
-	// rebuilding, so the ones whose colour did not move cost a comparison.
-	if( updatePlayerColorScheme() )
+	// rebuilding, so the ones whose colour did not move cost a comparison.  A skin is baked in with it,
+	// and goes or comes as the options' Skins row or a new alliance says.
+	const Bool isColorChanged = updatePlayerColorScheme();
+	const Bool isSkinChanged = TankSkin_updateShown();
+	if( isColorChanged || isSkinChanged )
 	{
 		for( Drawable *draw = m_drawableList; draw; draw = draw->getNextDrawable() )
-			draw->refreshIndicatorColor();
-
+		{
+			Object *object = draw->getObject();
+			// one that does not name this drawable back is freed (the walk below says so)
+			if( object && object->getDrawable() != draw )
+				continue;
+			if( isColorChanged )
+				draw->refreshIndicatorColor();
+			if( !isSkinChanged )
+				continue;
+			draw->refreshSkin();
+			// the fire on a damaged body is dressed as it is lit
+			if( object && object->getBodyModule() )
+				object->getBodyModule()->updateBodyParticleSystems();
+		}
+	}
+	if( isColorChanged )
+	{
 		// the observer bar writes its names' colours once, when it is filled, so it is filled again
 		if( TheControlBar->isObserverControlBarOn() )
 		{
@@ -1223,6 +1241,8 @@ void GameClient::update( void )
 			TheControlBar->populateObserverInfoWindow();
 		}
 	}
+	if( isSkinChanged )
+		TheControlBar->markUIDirty();		// the command buttons' pictures are skins too
 
 	Bool freezeTime = TheTacticalView->isTimeFrozen() && !TheTacticalView->isCameraMovementFinished();
 	freezeTime = freezeTime || TheScriptEngine->isTimeFrozenDebug();

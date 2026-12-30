@@ -63,6 +63,7 @@
 #include "GameClient/Color.h"
 #include "GameClient/Drawable.h"	// PLACEMENT_SILHOUETTE_OPACITY, the default for BuildPlacementOpacity
 #include "GameClient/PlayerColorScheme.h"	// PLAYER_COLORS_ORIGINAL, the default for PlayerColors
+#include "GameClient/TankSkin.h"	// SHOWN_SKINS_EVERYONES, the default for ShownSkins
 #include "GameClient/TerrainVisual.h"
 
 #include "GameNetwork/FirewallHelper.h"
@@ -1080,6 +1081,7 @@ GlobalData::GlobalData()
 	m_mouseStyle = MOUSE_STYLE_CLASSIC;
 	// the lobby's own colours until somebody asks for something else
 	m_playerColorScheme = PLAYER_COLORS_ORIGINAL;
+	m_shownSkins = SHOWN_SKINS_EVERYONES;
 	// the words the game shipped with until somebody picks a translation
 	m_textLanguage = TEXT_LANGUAGE_ENGLISH;
 	m_showOrderLines = FALSE;

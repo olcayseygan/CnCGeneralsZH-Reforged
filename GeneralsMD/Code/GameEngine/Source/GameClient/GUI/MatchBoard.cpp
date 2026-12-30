@@ -1043,7 +1043,7 @@ void MatchBoard::drawTable( void )
 	}
 
 	const Image *map = m_match.map ? m_match.map : imageOf( "MatchHiddenMap" );
-	const Bool isDescent = TankSkin_wearsScreen( TankSkin_localLoadout(), SKIN_SCREEN_SATELLITE );
+	const Bool isDescent = TankSkin_wearsScreen( TankSkin_localShown(), SKIN_SCREEN_SATELLITE );
 	if (isDescent)
 	{
 		static const Real HEIGHT_ABOVE = 30.0f;

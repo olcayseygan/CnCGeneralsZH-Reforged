@@ -22841,8 +22841,8 @@ OPTIONNEWS:DepthOfField
 "Ara sahnelerde merceğin yumuşak odağı."
 END
 
-OPTIONNEWS:FoliageQuality
-"Artık tek liste, Ultra da var."
+OPTIONNEWS:ShownSkins
+"Kimin skinlerini göreceğini seç."
 END
 
 GUI:MonthDay1
@@ -23791,6 +23791,30 @@ END
 
 OPTIONTIP:PlayerColors
 "Siz/Dost/Düşman sizi maviye, dostları yeşile, düşmanları kırmızıya boyar. Yalnızca sizin ekranınız değişir."
+END
+
+GUI:ShownSkins
+"Skinler"
+END
+
+GUI:ShownSkins0
+"Herkes"
+END
+
+GUI:ShownSkins1
+"Takımım"
+END
+
+GUI:ShownSkins2
+"Sadece Ben"
+END
+
+GUI:ShownSkins3
+"Kapalı"
+END
+
+OPTIONTIP:ShownSkins
+"Kimin skinlerini göreceğiniz; Takımım sizinkileri de kapsar. Yalnızca sizin ekranınız değişir."
 END
 
 OPTIONTIP:TargetMarkers

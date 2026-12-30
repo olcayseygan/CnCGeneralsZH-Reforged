@@ -72,6 +72,9 @@ Bool RoomPickOccupant( GameInfo *game, Int seat, Int pick );
 /// the start a Direct Strike room's seat stands on, -1 for a seat off the lane
 Int RoomLaneOf( const GameInfo *game, Int seat );
 
+/// a room with more seats to play in than MAX_MATCH_PLAYERS, off a large map or an older version's room, at that many
+void RoomFitPlayers( GameInfo *game );
+
 /** The generated map made again for the seats taken, and those seats put under the mode's rules.  TRUE when that
 	* changed the room.  The host's alone. */
 Bool RoomFitMode( GameInfo *game );

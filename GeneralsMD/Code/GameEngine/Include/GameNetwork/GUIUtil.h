@@ -524,7 +524,7 @@ std::vector<LobbyPreset> RoomShapes( Int seats );
 /// the seats to play in, and the players in them: whoever watches counts in neither, nor does a seat kept for him
 Int RoomSeatCount( const GameInfo *game );
 Int RoomHumanCount( const GameInfo *game );
-/// the room at that many seats, or at its players where they are more; nobody in it moves or changes.  A new seat takes
+/// the room at that many seats, MAX_MATCH_PLAYERS at most, or at its players where they are more; nobody in it moves or changes.  A new seat takes
 /// the pick (SlotApplyPick, or LOBBY_PRESET_MIXED) in the smallest team, in none where there are no teams.  What closes
 /// is an empty seat before a computer's, from the largest team
 void RoomSetSeats( GameInfo *game, Int count, Int filling );

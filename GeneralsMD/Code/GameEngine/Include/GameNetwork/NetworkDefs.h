@@ -51,6 +51,10 @@ extern Int FRAMES_TO_KEEP;
 /// The seats in a network game, and the one place that number is set.  EA's was 8.
 static const Int MAX_SLOTS = 32;
 
+/** The most who play in one room, people and computers together.  The seats past it are for observers: MAX_SLOTS
+	* stays the width of the wire, the saves and the replays. */
+static const Int MAX_MATCH_PLAYERS = 16;
+
 enum ConnectionNumbers
 {
 	MAX_PLAYER = MAX_SLOTS - 1,			// The index of the highest possible player number.  This is 0 based, so the most players allowed in a game is MAX_PLAYER+1.

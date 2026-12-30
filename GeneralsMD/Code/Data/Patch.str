@@ -4675,58 +4675,6 @@ GUI:SkirmishPreset4x4
 "4 teams of 4, Medium AIs"
 END
 
-GUI:SkirmishPreset23v1
-"23 v 1: you against 23 Hard AIs"
-END
-
-GUI:SkirmishPreset12v12
-"12 v 12, Hard AIs"
-END
-
-GUI:SkirmishPresetFFA24
-"24-player free-for-all, mixed AIs"
-END
-
-GUI:SkirmishPreset3x8
-"3 teams of 8, Medium AIs"
-END
-
-GUI:SkirmishPreset31v1
-"31 v 1: you against 31 Hard AIs"
-END
-
-GUI:SkirmishPreset16v16
-"16 v 16: you and 15 Hard allies against 16 Hard AIs"
-END
-
-GUI:SkirmishPresetFFA32
-"32-player free-for-all, mixed AIs"
-END
-
-GUI:SkirmishPreset4Teams
-"4 teams of 8, Medium AIs"
-END
-
-GUI:SkirmishPreset8Teams
-"8 teams of 4, mixed AIs"
-END
-
-GUI:SkirmishPreset16v16Brutal
-"16 v 16, all Brutal"
-END
-
-GUI:SkirmishPreset4v28
-"4 v 28: you and 3 Medium allies against 28 Easy AIs"
-END
-
-GUI:SkirmishPresetLastStand
-"Last stand: you and 1 ally against 30 Hard AIs"
-END
-
-GUI:SkirmishPreset3Way
-"Three-way war: 11 v 11 v 10, Medium AIs"
-END
-
 GUI:SkirmishPresetFFA12
 "12-player free-for-all, mixed AIs"
 END
@@ -8044,7 +7992,7 @@ GUI:GameModeHint
 END
 
 GUI:GameModeClassicSeats
-"UP TO 32 PLAYERS"
+"UP TO 16 PLAYERS"
 END
 
 GUI:GameModeDirectStrikeSeats
@@ -8056,7 +8004,7 @@ GUI:GameModeApocalypseSeats
 END
 
 GUI:GameModeClassicSolo
-"YOU AND UP TO 31 AI"
+"YOU AND UP TO 15 AI"
 END
 
 GUI:GameModeDirectStrikeSolo

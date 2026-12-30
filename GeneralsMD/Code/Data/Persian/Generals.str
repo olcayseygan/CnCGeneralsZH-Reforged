@@ -19957,58 +19957,6 @@ GUI:SkirmishPreset4x4
 "4 تیم 4 نفره، کامپیوترهای متوسط"
 END
 
-GUI:SkirmishPreset23v1
-"23 به 1: شما در برابر 23 کامپیوتر سخت"
-END
-
-GUI:SkirmishPreset12v12
-"12 به 12، کامپیوترهای سخت"
-END
-
-GUI:SkirmishPresetFFA24
-"همه علیه همه 24 نفره، کامپیوترهای مختلط"
-END
-
-GUI:SkirmishPreset3x8
-"3 تیم 8 نفره، کامپیوترهای متوسط"
-END
-
-GUI:SkirmishPreset31v1
-"31 به 1: شما در برابر 31 کامپیوتر سخت"
-END
-
-GUI:SkirmishPreset16v16
-"16 به 16: شما و 15 متحد سخت در برابر 16 کامپیوتر سخت"
-END
-
-GUI:SkirmishPresetFFA32
-"همه علیه همه 32 نفره، کامپیوترهای مختلط"
-END
-
-GUI:SkirmishPreset4Teams
-"4 تیم 8 نفره، کامپیوترهای متوسط"
-END
-
-GUI:SkirmishPreset8Teams
-"8 تیم 4 نفره، کامپیوترهای مختلط"
-END
-
-GUI:SkirmishPreset16v16Brutal
-"16 به 16، همه بی‌رحم"
-END
-
-GUI:SkirmishPreset4v28
-"4 به 28: شما و 3 متحد متوسط در برابر 28 کامپیوتر آسان"
-END
-
-GUI:SkirmishPresetLastStand
-"آخرین ایستادگی: شما و 1 متحد در برابر 30 کامپیوتر سخت"
-END
-
-GUI:SkirmishPreset3Way
-"جنگ سه‌جانبه: 11 به 11 به 10، کامپیوترهای متوسط"
-END
-
 GUI:SkirmishPresetFFA12
 "همه علیه همه 12 نفره، کامپیوترهای مختلط"
 END
@@ -23170,7 +23118,7 @@ GUI:GameModeHint
 END
 
 GUI:GameModeClassicSeats
-"تا 32 بازیکن"
+"تا 16 بازیکن"
 END
 
 GUI:GameModeDirectStrikeSeats
@@ -23182,7 +23130,7 @@ GUI:GameModeApocalypseSeats
 END
 
 GUI:GameModeClassicSolo
-"شما و تا 31 کامپیوتر"
+"شما و تا 15 کامپیوتر"
 END
 
 GUI:GameModeDirectStrikeSolo

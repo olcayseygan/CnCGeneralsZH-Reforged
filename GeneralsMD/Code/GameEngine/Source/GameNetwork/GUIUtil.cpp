@@ -6931,21 +6931,6 @@ static const LobbyPreset theLobbyPresets[] =
 	{ "GUI:SkirmishPreset8v8",         { 8, 8 },                    FALSE, PRESET_HARD,   PRESET_HARD },
 	{ "GUI:SkirmishPresetFFA16",       { 16 },                      TRUE,  LOBBY_PRESET_MIXED, LOBBY_PRESET_MIXED },
 	{ "GUI:SkirmishPreset4x4",         { 4, 4, 4, 4 },              FALSE, SLOT_MED_AI,   SLOT_MED_AI },
-
-	{ "GUI:SkirmishPreset23v1",        { 1, 23 },                   FALSE, PRESET_HARD,   PRESET_HARD },
-	{ "GUI:SkirmishPreset12v12",       { 12, 12 },                  FALSE, PRESET_HARD,   PRESET_HARD },
-	{ "GUI:SkirmishPresetFFA24",       { 24 },                      TRUE,  LOBBY_PRESET_MIXED, LOBBY_PRESET_MIXED },
-	{ "GUI:SkirmishPreset3x8",         { 8, 8, 8 },                 FALSE, SLOT_MED_AI,   SLOT_MED_AI },
-
-	{ "GUI:SkirmishPreset31v1",        { 1, 31 },                   FALSE, PRESET_HARD,   PRESET_HARD },
-	{ "GUI:SkirmishPreset16v16",       { 16, 16 },                  FALSE, PRESET_HARD,   PRESET_HARD },
-	{ "GUI:SkirmishPreset16v16Brutal", { 16, 16 },                  FALSE, PRESET_BRUTAL, PRESET_BRUTAL },
-	{ "GUI:SkirmishPresetFFA32",       { 32 },                      TRUE,  LOBBY_PRESET_MIXED, LOBBY_PRESET_MIXED },
-	{ "GUI:SkirmishPreset4Teams",      { 8, 8, 8, 8 },              FALSE, SLOT_MED_AI,   SLOT_MED_AI },
-	{ "GUI:SkirmishPreset8Teams",      { 4, 4, 4, 4, 4, 4, 4, 4 },  FALSE, LOBBY_PRESET_MIXED, LOBBY_PRESET_MIXED },
-	{ "GUI:SkirmishPresetLastStand",   { 2, 30 },                   FALSE, PRESET_HARD,   PRESET_HARD },
-	{ "GUI:SkirmishPreset4v28",        { 4, 28 },                   FALSE, SLOT_MED_AI,   SLOT_EASY_AI },
-	{ "GUI:SkirmishPreset3Way",        { 11, 11, 10 },              FALSE, SLOT_MED_AI,   SLOT_MED_AI },
 };
 
 Int LobbyPresetCount(void)
@@ -7110,6 +7095,7 @@ std::vector<LobbyPreset> RoomShapes(Int seats)
 void RoomSetSeats(GameInfo *game, Int count, Int filling)
 {
 	enum { ALONE = -1 };
+	const Int wanted = min(count, MAX_MATCH_PLAYERS);
 	std::map<Int, Int> sizes;		// of the teams, whoever is alone in none
 	for (Int seat = 0; seat < MAX_SLOTS; ++seat)
 	{
@@ -7119,7 +7105,7 @@ void RoomSetSeats(GameInfo *game, Int count, Int filling)
 	}
 	const auto isSmaller = []( const std::pair<const Int, Int> &a, const std::pair<const Int, Int> &b ) { return a.second < b.second; };
 	Int seats = RoomSeatCount(game);
-	for (Int seat = 0; seat < MAX_SLOTS && seats < count; ++seat)
+	for (Int seat = 0; seat < MAX_SLOTS && seats < wanted; ++seat)
 	{
 		const GameSlot *slot = game->getConstSlot(seat);
 		if (slot->getState() != SLOT_CLOSED && !(slot->isOpen() && slot->isWatching()))
@@ -7130,7 +7116,7 @@ void RoomSetSeats(GameInfo *game, Int count, Int filling)
 			++sizes[team];
 		++seats;
 	}
-	for (; seats > count; --seats)
+	for (; seats > wanted; --seats)
 	{
 		Int leaving = -1;
 		std::pair<Bool, Int> best;		// an empty seat before a computer's, then the largest team's, then the last

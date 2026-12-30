@@ -280,7 +280,7 @@ static void drawFilmPicture( const Coord2D &jump, const IRegion2D &screen, Int d
 /// the look of the player's skin for this verdict
 static SkinScreenLook openingLook( Bool won )
 {
-	const SkinLoadout worn = TankSkin_localLoadout();
+	const SkinLoadout worn = TankSkin_localShown();
 	static const struct { SkinScreenLook look; Bool afterVictory, afterDefeat; } LOOKS[] = { { SKIN_SCREEN_NEWSPAPER, TRUE, TRUE }, { SKIN_SCREEN_POURED_WORD, TRUE, FALSE },
 		{ SKIN_SCREEN_OLD_FILM, FALSE, TRUE }, { SKIN_SCREEN_PARADE, TRUE, TRUE } };
 	for( size_t each = 0; each < ARRAY_SIZE( LOOKS ); each++ )

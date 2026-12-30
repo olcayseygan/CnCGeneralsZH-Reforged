@@ -1901,15 +1901,15 @@ const ModelConditionInfo* W3DModelDrawModuleData::findBestInfo(const ModelCondit
 //-------------------------------------------------------------------------------------------------
 /** The loadout of the owner this machine sees, 0 for none: the lobby seat's, or a disguised
 	unit's apparent owner's (TankSkin_seenPlayerIndex).  Inside the render's overlap window the object
-	may be changing or going away beside it, so the player comes from the copy taken at the sync point. */
+	may be changing or going away beside it, so the player comes from the copy taken at the sync point.
+	A wreck that outlived its object has nothing but that copy. */
 //-------------------------------------------------------------------------------------------------
 SkinLoadout ownerLoadout( const Drawable *draw )
 {
 	if (TheGameInfo == NULL)
 		return 0;		// a mission: nobody wears a skin, so no owner to look up
-	const Int playerIndex = LogicThread::isInsideWindow() ? draw->getObjectForDraw().skinPlayerIndex
-		: TankSkin_seenPlayerIndex(draw->getObject());
-	return TankSkin_ofPlayer(playerIndex);
+	const Bool isCopyAsked = LogicThread::isInsideWindow() || draw->getObject() == NULL;
+	return TankSkin_ofPlayer(isCopyAsked ? draw->getObjectForDraw().skinPlayerIndex : TankSkin_seenPlayerIndex(draw->getObject()));
 }
 
 //-------------------------------------------------------------------------------------------------
@@ -4985,8 +4985,9 @@ void W3DModelDraw::setModelState(const ModelConditionInfo* newState)
 			Bool swapsTexture = !data->m_replaceTextureOld.isEmpty();
 			// the owner's cosmetic skin; an owner change comes back through replaceIndicatorColor
 			const AsciiString modelName = drawnModelName(newState->m_modelName);
-			m_skin = ownerSkin(draw, modelName);
-			m_effectSkin = ownerSkin(draw, modelName, TANK_SKIN_EFFECT);
+			m_loadout = ownerLoadout(draw);
+			m_skin = TankSkin_forModel(m_loadout, modelName.str());
+			m_effectSkin = TankSkin_forModel(m_loadout, modelName.str(), TANK_SKIN_EFFECT);
 			findCommonEffects(m_commonEffects);
 			LOGIC_CENSUS( CENSUS_ASSET_LOAD );
 			m_renderObject = W3DDisplay::m_assetManager->Create_Render_Obj(modelName.str(), draw->getScale(), m_hexColor,
@@ -5180,29 +5181,64 @@ void W3DModelDraw::setSelectable(Bool selectable)
 //-------------------------------------------------------------------------------------------------
 void W3DModelDraw::replaceIndicatorColor(Color color)
 {
-	if (!getW3DModelDrawModuleData()->m_okToChangeModelColor)
+	// a new owner of the same colour (a relationship colour scheme) can still bring another skin
+	if (getW3DModelDrawModuleData()->m_okToChangeModelColor)
+		dressModel((color == 0) ? 0 : (color | 0xFF000000));
+}
+
+//-------------------------------------------------------------------------------------------------
+void W3DModelDraw::refreshSkin()
+{
+	dressModel(m_hexColor);
+}
+
+//-------------------------------------------------------------------------------------------------
+/** The model in that colour and in the skins its owner is drawn in now, built again only where either shows on it. */
+void W3DModelDraw::dressModel(Int hexColor)
+{
+	if (m_renderObject == NULL || m_curState == NULL)
+		return;
+	const SkinLoadout loadout = ownerLoadout(getDrawable());
+	const Bool isLoadoutChanged = loadout != m_loadout;
+	if (hexColor == m_hexColor && !isLoadoutChanged)
 		return;
 
-	if (getRenderObject())
+	const AsciiString drawnName = drawnModelName(m_curState->m_modelName);
+	const char* stateName = m_curState->m_modelName.str();
+	const Int effectSkin = TankSkin_forModel(loadout, drawnName.str(), TANK_SKIN_EFFECT);
+	std::vector<Int> commonEffects;
+	findCommonEffects(commonEffects);
+	const Bool isModelAsBefore = hexColor == m_hexColor && TankSkin_forModel(loadout, drawnName.str()) == m_skin && effectSkin == m_effectSkin
+		&& TankSkin_forModel(loadout, stateName, TANK_SKIN_ENGINE) == TankSkin_forModel(m_loadout, stateName, TANK_SKIN_ENGINE)
+		&& commonEffects == m_commonEffects;
+	if (isModelAsBefore)
 	{
-		Int newColor = (color == 0) ? 0 : (color | 0xFF000000);
-		// a new owner of the same colour (a relationship colour scheme) can still bring another skin
-		const Int skin = m_curState ? ownerSkin(getDrawable(), drawnModelName(m_curState->m_modelName)) : m_skin;
-		const Int effectSkin = m_curState ? ownerSkin(getDrawable(), drawnModelName(m_curState->m_modelName), TANK_SKIN_EFFECT) : m_effectSkin;
-		std::vector<Int> commonEffects;
-		findCommonEffects(commonEffects);
-		if (newColor != m_hexColor || skin != m_skin || effectSkin != m_effectSkin || commonEffects != m_commonEffects)
-		{
-			m_hexColor = newColor;
-
-			// set these to NULL to force a regen of everything in setModelState.
-			const ModelConditionInfo* tmp = m_curState;
-			m_curState = NULL;
-			m_nextState = NULL;
-			m_nextStateAnimLoopDuration = NO_NEXT_DURATION;
-			setModelState(tmp);
-		}
+		// its smoke and fire may still wear another ability's skin or a building's
+		m_loadout = loadout;
+		stopClientParticleSystems();
+		m_needRecalcBoneParticleSystems = true;
 	}
+	else
+	{
+		if (effectSkin != m_effectSkin && m_trackRenderObject)
+		{
+			TheTerrainTracksRenderObjClassSystem->unbindTrack(m_trackRenderObject);
+			m_trackRenderObject = NULL;		// setModelState binds one on the new skin's sheet
+		}
+
+		// no current state forces a regen of everything in setModelState; what a transition leads to is kept
+		const ModelConditionInfo* current = m_curState;
+		const ModelConditionInfo* next = m_nextState;
+		const UnsignedInt nextLoopDuration = m_nextStateAnimLoopDuration;
+		m_hexColor = hexColor;
+		m_curState = NULL;
+		m_nextState = NULL;
+		setModelState(current);
+		m_nextState = next;
+		m_nextStateAnimLoopDuration = nextLoopDuration;
+	}
+	if (isLoadoutChanged)
+		onLoadoutChanged();
 }
 
 //-------------------------------------------------------------------------------------------------

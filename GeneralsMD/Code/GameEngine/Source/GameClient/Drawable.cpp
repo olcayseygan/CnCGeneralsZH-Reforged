@@ -7816,6 +7816,17 @@ void Drawable::refreshIndicatorColor( void )
 	}
 }
 
+//-------------------------------------------------------------------------------------------------
+void Drawable::refreshSkin( void )
+{
+	for( DrawModule **module = getDrawModulesNonDirty(); *module; ++module )
+	{
+		ObjectDrawInterface *objectDraw = (*module)->getObjectDrawInterface();
+		if( objectDraw )
+			objectDraw->refreshSkin();
+	}
+}
+
 // ------------------------------------------------------------------------------------------------
 const GeometryInfo& Drawable::getDrawableGeometryInfo() const 
 { 

@@ -438,6 +438,7 @@ public:
 	void friend_dropObject( void ) { m_object = NULL; }		///< the same call, for a wreck that outlives its object (walkWreck)
 	void setIndicatorColor(Color color);
 	void refreshIndicatorColor( void );			///< re-apply the last colour asked for, under whatever scheme is on now
+	void refreshSkin( void );								///< dress the models as TankSkin_ofPlayer says now; GameClient::update's, never inside a tick
 	
 	void setTintStatus( TintStatus statusBits ) { BitSet( m_tintStatus, statusBits ); };
 	void clearTintStatus( TintStatus statusBits ) { BitClear( m_tintStatus, statusBits ); };

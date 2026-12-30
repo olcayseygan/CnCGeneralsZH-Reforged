@@ -44,6 +44,8 @@ These effects are not for sale and not a gift for signing up. They drop: an onli
 
 When one falls, the end screen gives way to a crate. Your army brings it: a Chinook lowers it on its sling for the USA, a supply truck brakes hard and throws it off the bed for China, and for the GLA a Worker carries it in on his back, drops it and stands there catching his breath. It shakes, and every shake lights the next grade, so a crate still shaking after the third is one to hold your breath for. Then it bursts, the card spins out and lands beside its name, and one press puts it on your unit there and then. Escape takes you past it.
 
+You no longer have to look at the other side's paint. Options > Interface > Skins has Everyone, My Team, Only Mine and Off, and picking one in the middle of a match repaints what stands on the map right then. My Team counts you in, and in a free-for-all that leaves you alone. Nobody else notices: they go on seeing your skins, and theirs. A replay is seen from the seat of whoever recorded it, and somebody who only watches has every player on his team.
+
 Jets in the menus and on the loading screen burn the flame they have in a match, where they used to show a plain white glare.
 
 Splinter Camo looks like Splinter Camo again. In 6.0.0 and 6.0.1 a Crusader, a Battlemaster or a Scorpion that wore it drove out in old gold paint with a 1K on its side, because an earlier draft of the three skins went out with those releases. The hard-edged shards are back, in the Reforged picture and in Classic Graphics. The skin was yours all along, so there is nothing to pick again.

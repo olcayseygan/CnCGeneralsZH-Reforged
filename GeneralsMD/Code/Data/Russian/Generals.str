@@ -24133,6 +24133,30 @@ OPTIONTIP:PlayerColors
 "«Вы/союзн./враги» красит вас в синий, своих в зелёный, а врагов в красный. Меняется только ваш экран."
 END
 
+GUI:ShownSkins
+"Скины"
+END
+
+GUI:ShownSkins0
+"Все"
+END
+
+GUI:ShownSkins1
+"Моя команда"
+END
+
+GUI:ShownSkins2
+"Только мои"
+END
+
+GUI:ShownSkins3
+"Выкл."
+END
+
+OPTIONTIP:ShownSkins
+"Чьи скины вы видите; «Моя команда» включает и ваши. Меняется только ваш экран."
+END
+
 OPTIONTIP:TargetMarkers
 "Кольцо там, куда нацелено умение и куда оно попадёт. «Классические» возвращают круги оригинальной игры."
 END
@@ -26097,8 +26121,8 @@ OPTIONNEWS:DepthOfField
 "Мягкий фокус объектива в роликах."
 END
 
-OPTIONNEWS:FoliageQuality
-"Теперь один список, и в нём есть Ультра."
+OPTIONNEWS:ShownSkins
+"Выберите, чьи скины вы видите."
 END
 
 GUI:MonthDay1

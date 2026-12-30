@@ -2956,6 +2956,7 @@ namespace
 	};
 	const LookNews TheLookNews[] =
 	{
+		{ "ShownSkins", NULL, 2026, 12, 30, FALSE },
 		{ "FeedDefeated", "Notifications", 2026, 12, 22, FALSE },
 		{ "StructureCollapse", NULL, 2026, 12, 22, TRUE },
 		{ "SnowCover", NULL, 2026, 12, 22, FALSE },
@@ -2963,7 +2964,6 @@ namespace
 		{ "UnitContrast", NULL, 2026, 12, 22, FALSE },
 		{ "ProductionBadge", NULL, 2026, 12, 21, FALSE },
 		{ "DepthOfField", NULL, 2026, 12, 21, FALSE },
-		{ "FoliageQuality", NULL, 2026, 12, 19, TRUE },
 	};
 	enum { LOOK_NEWS_CARDS = 8 };		///< the layout's, NEWS_CARDS in the script
 	const char LOOK_NEWS_CLOSED_KEY[] = "SettingsNewsClosed";

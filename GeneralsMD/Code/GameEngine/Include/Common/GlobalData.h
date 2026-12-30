@@ -467,6 +467,7 @@ public:
 	Bool leftButtonOrders() const { return !alternateMouse(); }
 	Bool rightButtonOrders() const { return !leftButtonOrders(); }
 	Int m_playerColorScheme;			///< PlayerColorSchemeType: whose colour the client draws (client only)
+	Int m_shownSkins;							///< "ShownSkins": whose skins the client draws (TankSkin.h, client only)
 	Int m_textLanguage;						///< TextLanguageType: the translation GameText lays over the CSF, read once at startup (client only)
 	Bool m_showOrderLines;				///< draw a line from each selected unit to where it is going, and its queue (client only)
 	Bool m_builderLines;					///< "BuilderLines": the dashes from each dozer and worker to the building it goes to put up (client only)

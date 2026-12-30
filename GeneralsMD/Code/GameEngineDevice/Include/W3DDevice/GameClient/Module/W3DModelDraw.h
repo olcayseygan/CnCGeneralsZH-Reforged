@@ -450,6 +450,7 @@ public:
 	virtual void setHidden(Bool h);
 	virtual void replaceModelConditionState(const ModelConditionFlags& c);
 	virtual void replaceIndicatorColor(Color color);
+	virtual void refreshSkin();
 	virtual Bool handleWeaponFireFX(WeaponSlotType wslot, Int specificBarrelToUse, const FXList* fxl, Real weaponSpeed, const Coord3D* victimPos, Real damageRadius);
 	virtual Int getBarrelCount(WeaponSlotType wslot) const;
 	virtual void setSelectable(Bool selectable); // Change the selectability of the model.
@@ -501,8 +502,11 @@ public:
 protected:
 
 	virtual void onRenderObjRecreated(void){};
+	virtual void onLoadoutChanged( void ) {}		///< the owner's shown skins changed: remake what was dressed as it was made
 
 	inline const ModelConditionInfo* getCurState() const { return m_curState; }
+
+	void dressModel(Int hexColor);
 
 	void setModelState(const ModelConditionInfo* newState);
 	const ModelConditionInfo* findBestInfo(const ModelConditionFlags& c) const;
@@ -579,7 +583,8 @@ private:
 	const ModelConditionInfo*			m_nextState;
 	UnsignedInt										m_nextStateAnimLoopDuration;			
 	Int														m_hexColor;
-	Int														m_skin;														///< the owner's skin id the render object was made with (TankSkin.h), 0 for none
+	SkinLoadout										m_loadout;												///< the owner's as it was drawn when the render object was made
+	Int														m_skin;														///< his skin id the render object was made with (TankSkin.h), 0 for none
 	Int														m_effectSkin;											///< the owner's effect skin for that model, 0 for none
 	std::vector<Int>							m_commonEffects;									///< his effect skins for every building that burn or glow, on a building's first model alone
 	Int														m_whichAnimInCurState;						///< the index of the currently playing anim in cur state (if any)

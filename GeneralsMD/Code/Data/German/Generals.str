@@ -22637,6 +22637,30 @@ OPTIONTIP:PlayerColors
 "Du, Team, Feind malt dich blau, Freunde grün und Feinde rot. Nur dein Bildschirm ändert sich."
 END
 
+GUI:ShownSkins
+"Skins"
+END
+
+GUI:ShownSkins0
+"Alle"
+END
+
+GUI:ShownSkins1
+"Mein Team"
+END
+
+GUI:ShownSkins2
+"Nur meine"
+END
+
+GUI:ShownSkins3
+"Aus"
+END
+
+OPTIONTIP:ShownSkins
+"Wessen Skins du siehst; Mein Team schließt deine ein. Nur dein Bildschirm ändert sich."
+END
+
 OPTIONTIP:TargetMarkers
 "Der Ring dort, wo du mit einer Generalsfähigkeit zielst und wo sie einschlägt. Klassisch bringt die Kreise des Originalspiels zurück."
 END
@@ -24601,8 +24625,8 @@ OPTIONNEWS:DepthOfField
 "Die weiche Unschärfe eines Objektivs in Zwischensequenzen."
 END
 
-OPTIONNEWS:FoliageQuality
-"Jetzt eine einzige Liste, mit Ultra."
+OPTIONNEWS:ShownSkins
+"Wähle, wessen Skins du siehst."
 END
 
 GUI:MonthDay1

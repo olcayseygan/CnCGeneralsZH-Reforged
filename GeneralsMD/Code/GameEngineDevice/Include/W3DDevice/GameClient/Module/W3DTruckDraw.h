@@ -100,6 +100,7 @@ public:
 
 protected:
 	virtual void onRenderObjRecreated(void);
+	virtual void onLoadoutChanged( void ) { tossEmitters(); }		///< enableEmitters makes them again
 
 protected:
 	Bool						m_effectsInitialized;

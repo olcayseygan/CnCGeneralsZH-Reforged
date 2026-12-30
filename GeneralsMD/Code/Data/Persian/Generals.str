@@ -23789,8 +23789,8 @@ OPTIONNEWS:DepthOfField
 "تاری ملایم لنز در میان‌پرده‌ها."
 END
 
-OPTIONNEWS:FoliageQuality
-"اکنون یک فهرست، همراه فوق‌العاده."
+OPTIONNEWS:ShownSkins
+"انتخاب کنید پوسته‌های چه کسانی را ببینید."
 END
 
 GUI:MonthDay1
@@ -24739,6 +24739,30 @@ END
 
 OPTIONTIP:PlayerColors
 "حالت «شما، متحدان، دشمنان» شما را آبی، دوستان را سبز و دشمنان را سرخ می‌کند. فقط صفحه شما تغییر می‌کند."
+END
+
+GUI:ShownSkins
+"پوسته‌ها"
+END
+
+GUI:ShownSkins0
+"همه"
+END
+
+GUI:ShownSkins1
+"تیم من"
+END
+
+GUI:ShownSkins2
+"فقط خودم"
+END
+
+GUI:ShownSkins3
+"خاموش"
+END
+
+OPTIONTIP:ShownSkins
+"پوسته‌هایی که می‌بینید؛ «تیم من» پوسته‌های خودتان را هم دربر دارد. فقط صفحه شما تغییر می‌کند."
 END
 
 OPTIONTIP:TargetMarkers

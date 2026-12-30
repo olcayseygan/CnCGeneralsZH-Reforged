@@ -216,10 +216,12 @@ public:
 	uint8_t * Upload_Space(uint32_t size, uint32_t & offset);
 	uint64_t Pending_Upload_Bytes() const { return UploadBytes.size(); }
 	void Queue_Buffer_Upload(SDL_GPUBuffer * buffer, uint32_t upload_offset, uint32_t size);
-	void Queue_Texture_Upload(SDL_GPUTexture * texture, unsigned int level, unsigned int width, unsigned int height,
+	/// False, and nothing queued, when the region does not fit the level or its bytes are short.
+	bool Queue_Texture_Upload(SDL_GPUTexture * texture, unsigned int level, unsigned int width, unsigned int height,
 		uint32_t upload_offset);
+	size_t Queued_Uploads() const { return Uploads.size(); }
 	/// Partial mip updates must preserve the other levels and therefore must not cycle the texture.
-	void Queue_Texture_Upload(SDL_GPUTexture * texture, unsigned int level, unsigned int width, unsigned int height,
+	bool Queue_Texture_Upload(SDL_GPUTexture * texture, unsigned int level, unsigned int width, unsigned int height,
 		uint32_t upload_offset, bool cycle);
 	/// A constant block's bytes, for stage 0 (vertex) or 1 (pixel); the same bytes as that stage's block
 	/// before at the same slot share its offset, so the flush pushes only a change.

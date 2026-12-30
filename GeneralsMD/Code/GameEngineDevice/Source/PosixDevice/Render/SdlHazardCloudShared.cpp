@@ -209,7 +209,11 @@ struct SdlRenderer::Impl {
 		void *destination = frame->Upload_Space(bytes, offset);
 		std::memset(destination, 0, bytes);
 		if (!values.empty()) std::memcpy(destination, values.data(), values.size() * sizeof(float));
-		frame->Queue_Texture_Upload(target.Colour, 0, width, height, offset);
+		if (!frame->Queue_Texture_Upload(target.Colour, 0, width, height, offset)) {
+			error = "shared cloud texture upload refused";
+			retire(target);
+			return false;
+		}
 		return true;
 	}
 	bool programs(std::string &error)

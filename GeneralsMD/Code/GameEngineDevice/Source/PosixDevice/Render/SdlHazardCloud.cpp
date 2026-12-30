@@ -443,7 +443,10 @@ bool Layer::uploadTerrain()
     const uint32_t bytes = static_cast<uint32_t>(terrainPixels.size() * sizeof(float));
     uint32_t offset = 0;
     std::memcpy(frame->Upload_Space(bytes, offset), terrainPixels.data(), bytes);
-    frame->Queue_Texture_Upload(terrainTexture, 0, TerrainGridSide * 2, TerrainGridSide, offset);
+    if (!frame->Queue_Texture_Upload(terrainTexture, 0, TerrainGridSide * 2, TerrainGridSide, offset)) {
+        fail("terrain height upload was refused");
+        return false;
+    }
     terrainDirty = false;
     invalidateBake();
     return true;
@@ -475,7 +478,10 @@ bool Layer::uploadFlow()
     const uint32_t bytes = flow.width() * flow.height() * 4 * sizeof(float);
     uint32_t offset = 0;
     std::memcpy(frame->Upload_Space(bytes, offset), flow.data(), bytes);
-    frame->Queue_Texture_Upload(flowTexture, 0, flow.width(), flow.height(), offset);
+    if (!frame->Queue_Texture_Upload(flowTexture, 0, flow.width(), flow.height(), offset)) {
+        fail("interaction texture upload was refused");
+        return false;
+    }
     flowUploaded();
     return true;
 }

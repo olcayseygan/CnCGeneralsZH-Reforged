@@ -3003,6 +3003,7 @@ GameEngineDevice/Source/PosixDevice/Render/SdlSceneCapture.cpp
 GameEngineDevice/Source/PosixDevice/Render/SdlSceneCapture.h
 GameEngineDevice/Source/PosixDevice/Render/SdlSceneContext.h
 GameEngineDevice/Source/PosixDevice/Render/SdlSunShadowDebug.h
+GameEngineDevice/Source/PosixDevice/Render/SdlUploadExtent.h
 GameEngineDevice/Source/SdlDevice/Common/SdlDisplays.cpp
 GameEngineDevice/Source/SdlDevice/Common/SdlGameEngine.cpp
 GameEngineDevice/Source/SdlDevice/Common/SdlMessageBox.cpp

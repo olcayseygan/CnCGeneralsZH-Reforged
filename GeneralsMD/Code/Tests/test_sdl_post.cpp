@@ -2,6 +2,7 @@
 // Default mode checks SDL retargeting/reflection without a GPU; --gpu checks pixels/lifetimes.
 #include "SdlPostProcess.h"
 #include "SdlPostShader.h"
+#include "SdlUploadExtent.h"
 #include "sdl3shadercompile.h"
 #include <SDL3/SDL.h>
 #include <algorithm>
@@ -51,6 +52,47 @@ static void check_bindings()
     }
     CHECK(!Sdl_Post_Pixel_Source(POST_SHADER_HEAT_HAZE, hlsl)); CHECK(hlsl.empty());
     CHECK(!Sdl_Post_Pixel_Source(POST_SHADER_COUNT, hlsl)); CHECK(hlsl.empty());
+}
+
+static void check_upload_extent()
+{
+    SDL_GPUTextureCreateInfo info = {};
+    info.type = SDL_GPU_TEXTURETYPE_2D;
+    info.format = SDL_GPU_TEXTUREFORMAT_B8G8R8A8_UNORM;
+    info.width = 63; info.height = 61; info.layer_count_or_depth = 1; info.num_levels = 2;
+    const size_t plenty = 1 << 20;
+    CHECK(Sdl_Upload_Fits(info, {0, 0, 0, 0, 0, 63, 61, 1}, 63 * 61 * 4));
+    CHECK(!Sdl_Upload_Fits(info, {0, 0, 0, 0, 0, 63, 61, 1}, 63 * 61 * 4 - 1));
+    CHECK(!Sdl_Upload_Fits(info, {0, 0, 0, 0, 0, 64, 61, 1}, plenty));
+    CHECK(!Sdl_Upload_Fits(info, {0, 0, 0, 0, 0, 63, 62, 1}, plenty));
+    CHECK(!Sdl_Upload_Fits(info, {0, 0, 0, 0, 0, 63, 61, 2}, plenty));
+    CHECK(!Sdl_Upload_Fits(info, {0, 0, 1, 0, 0, 63, 61, 1}, plenty));
+    CHECK(!Sdl_Upload_Fits(info, {0, 0, 0, 1, 0, 63, 61, 1}, plenty));
+    CHECK(!Sdl_Upload_Fits(info, {0, 0, 0, 0, 1, 63, 61, 1}, plenty));
+    CHECK(!Sdl_Upload_Fits(info, {0, 1, 0, 0, 0, 63, 61, 1}, plenty));
+    CHECK(Sdl_Upload_Fits(info, {0, 0, 62, 60, 0, 1, 1, 1}, 4));
+    CHECK(Sdl_Upload_Fits(info, {1, 0, 0, 0, 0, 31, 30, 1}, 31 * 30 * 4));
+    CHECK(!Sdl_Upload_Fits(info, {1, 0, 0, 0, 0, 32, 30, 1}, plenty));
+    CHECK(!Sdl_Upload_Fits(info, {1, 0, 0, 0, 0, 31, 31, 1}, plenty));
+    CHECK(!Sdl_Upload_Fits(info, {2, 0, 0, 0, 0, 1, 1, 1}, plenty));
+    CHECK(!Sdl_Upload_Fits(info, {40, 0, 0, 0, 0, 1, 1, 1}, plenty));
+    CHECK(!Sdl_Upload_Fits(info, {0, 0, 0, 0, 0, 0, 61, 1}, plenty));
+    CHECK(!Sdl_Upload_Fits(info, {0, 0, 0, 0, 0, 63, 0, 1}, plenty));
+    CHECK(!Sdl_Upload_Fits(info, {0, 0, 0, 0, 0, 63, 61, 0}, plenty));
+    CHECK(!Sdl_Upload_Fits(info, {0, 0, 2, 0, 0, 0xffffffffu, 1, 1}, plenty));
+    CHECK(!Sdl_Upload_Fits(info, {0, 0, 0, 2, 0, 1, 0xffffffffu, 1}, plenty));
+    info.type = SDL_GPU_TEXTURETYPE_3D; info.layer_count_or_depth = 5;
+    CHECK(Sdl_Upload_Fits(info, {0, 0, 0, 0, 4, 63, 61, 1}, plenty));
+    CHECK(Sdl_Upload_Fits(info, {1, 0, 0, 0, 0, 31, 30, 2}, plenty));
+    CHECK(!Sdl_Upload_Fits(info, {1, 0, 0, 0, 0, 31, 30, 3}, plenty));
+    CHECK(!Sdl_Upload_Fits(info, {0, 1, 0, 0, 0, 1, 1, 1}, plenty));
+    info.type = SDL_GPU_TEXTURETYPE_2D_ARRAY;
+    CHECK(Sdl_Upload_Fits(info, {1, 4, 0, 0, 0, 31, 30, 1}, plenty));
+    CHECK(!Sdl_Upload_Fits(info, {0, 5, 0, 0, 0, 1, 1, 1}, plenty));
+    info.type = SDL_GPU_TEXTURETYPE_2D; info.layer_count_or_depth = 1;
+    info.format = SDL_GPU_TEXTUREFORMAT_BC1_RGBA_UNORM; info.width = info.height = 4; info.num_levels = 3;
+    CHECK(Sdl_Upload_Fits(info, {1, 0, 0, 0, 0, 2, 2, 1}, 8));
+    CHECK(!Sdl_Upload_Fits(info, {1, 0, 0, 0, 0, 2, 2, 1}, 7));
 }
 
 struct Colour { float R, G, B, A = 1; };
@@ -140,6 +182,22 @@ static int check_gpu()
         SDL_GetStringProperty(properties, SDL_PROP_GPU_DEVICE_NAME_STRING, "unknown"),
         SDL_GetGPUDeviceDriver(frame->Device()));
     {
+        SDL_GPUTextureCreateInfo oddInfo = {};
+        oddInfo.type = SDL_GPU_TEXTURETYPE_2D;
+        oddInfo.format = SDL_GPU_TEXTUREFORMAT_B8G8R8A8_UNORM;
+        oddInfo.usage = SDL_GPU_TEXTUREUSAGE_SAMPLER;
+        oddInfo.width = 63; oddInfo.height = 61; oddInfo.layer_count_or_depth = 1; oddInfo.num_levels = 2;
+        SDL_GPUTexture *odd = SDL_CreateGPUTexture(frame->Device(), &oddInfo);
+        uint32_t offset = 0;
+        CHECK(odd && frame->Upload_Space(64 * 64 * 4, offset));
+        const size_t queued = frame->Queued_Uploads();
+        CHECK(!frame->Queue_Texture_Upload(odd, 0, 64, 64, offset));
+        CHECK(!frame->Queue_Texture_Upload(odd, 1, 32, 30, offset));
+        CHECK(!frame->Queue_Texture_Upload(odd, 2, 1, 1, offset));
+        CHECK(frame->Queued_Uploads() == queued);
+        // Whatever was accepted above must never reach SDL: an oversize copy hangs the driver.
+        frame->Discard_Pending_Work_For_Teardown();
+        SDL_ReleaseGPUTexture(frame->Device(), odd);
         SdlPostProcess post;
         unsigned w = 129, h = 97;
         std::vector<uint8_t> copy, off, filtered, sharpened, legacy, wide, glow, noGlow, graded;
@@ -422,6 +480,7 @@ static int check_gpu()
 int main(int argc, char **argv)
 {
     check_bindings();
+    check_upload_extent();
     if (failures) return 1;
     const int result = argc > 1 && !std::strcmp(argv[1], "--gpu") ? check_gpu() : 0;
     std::printf("SDL native post: %d checks, %d failures\n", checks, failures);

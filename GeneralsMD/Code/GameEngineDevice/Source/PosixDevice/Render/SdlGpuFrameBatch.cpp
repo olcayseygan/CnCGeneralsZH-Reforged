@@ -20,6 +20,7 @@
 // as one copy pass and then the render passes.  See SdlGpuFrame.h.
 
 #include "SdlGpuFrame.h"
+#include "SdlUploadExtent.h"
 #include "sdl3shadercompile.h"
 
 
@@ -87,15 +88,23 @@ void SdlGpuFrame::Queue_Buffer_Upload(SDL_GPUBuffer * buffer, uint32_t upload_of
 	Uploads.push_back(upload);
 }
 
-void SdlGpuFrame::Queue_Texture_Upload(SDL_GPUTexture * texture, unsigned int level, unsigned int width,
+bool SdlGpuFrame::Queue_Texture_Upload(SDL_GPUTexture * texture, unsigned int level, unsigned int width,
 	unsigned int height, uint32_t upload_offset)
 {
-	Queue_Texture_Upload(texture, level, width, height, upload_offset, level == 0);
+	return Queue_Texture_Upload(texture, level, width, height, upload_offset, level == 0);
 }
 
-void SdlGpuFrame::Queue_Texture_Upload(SDL_GPUTexture * texture, unsigned int level, unsigned int width,
+bool SdlGpuFrame::Queue_Texture_Upload(SDL_GPUTexture * texture, unsigned int level, unsigned int width,
 	unsigned int height, uint32_t upload_offset, bool cycle)
 {
+	// SDL has no getter; every backend's texture starts with its create info (TextureCommonHeader).
+	const SDL_GPUTextureCreateInfo * info = reinterpret_cast<const SDL_GPUTextureCreateInfo *>(texture);
+	const size_t bytes = upload_offset < UploadBytes.size() ? UploadBytes.size() - upload_offset : 0;
+	if (info == NULL || !Sdl_Upload_Fits(*info, { level, 0, 0, 0, 0, width, height, 1 }, bytes)) {
+		fprintf(stderr, "SdlGpuFrame: refused a %ux%u upload to level %u of a %ux%u texture with %zu bytes\n",
+			width, height, level, info ? info->width : 0, info ? info->height : 0, bytes);
+		return false;
+	}
 	Upload upload;
 	memset(&upload, 0, sizeof(upload));
 	upload.Texture = texture;
@@ -105,6 +114,7 @@ void SdlGpuFrame::Queue_Texture_Upload(SDL_GPUTexture * texture, unsigned int le
 	upload.Offset = upload_offset;
 	upload.CycleTexture = cycle;
 	Uploads.push_back(upload);
+	return true;
 }
 
 uint32_t SdlGpuFrame::Constants(unsigned int stage, const void * bytes, uint32_t size, unsigned int slot)

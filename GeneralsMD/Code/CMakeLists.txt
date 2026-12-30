@@ -203,6 +203,24 @@ if(NOT _zh_lzhl_patched)
   message(FATAL_ERROR "LZH-Light lacks lzhl-clear-history.patch. ${VENDOR_HINT}")
 endif()
 
+# SdlUploadExtent.h reads a texture's create info from the start of SDL's handle.
+if(NOT ZH_PLATFORM_WINDOWS)
+  set(_zh_sdl3_gpu ${CMAKE_CURRENT_SOURCE_DIR}/Libraries/Source/SDL3/src/gpu)
+  file(READ ${_zh_sdl3_gpu}/SDL_sysgpu.h _zh_sdl3_sysgpu)
+  if(NOT _zh_sdl3_sysgpu MATCHES "typedef struct TextureCommonHeader[ \t\r\n]*{[ \t\r\n]*SDL_GPUTextureCreateInfo info;")
+    message(FATAL_ERROR "SDL's TextureCommonHeader no longer starts with the create info; see SdlUploadExtent.h.")
+  endif()
+  foreach(backend vulkan/SDL_gpu_vulkan.c:VulkanTextureContainer metal/SDL_gpu_metal.m:MetalTextureContainer)
+    string(REPLACE ":" ";" backend ${backend})
+    list(GET backend 0 source)
+    list(GET backend 1 container)
+    file(READ ${_zh_sdl3_gpu}/${source} _zh_sdl3_backend)
+    if(NOT _zh_sdl3_backend MATCHES "struct ${container}[ \t\r\n]*{[ \t\r\n]*TextureCommonHeader header;")
+      message(FATAL_ERROR "SDL's ${container} no longer starts with TextureCommonHeader; see SdlUploadExtent.h.")
+    endif()
+  endforeach()
+endif()
+
 # The _CRT_ pair only tells MSVC's own headers to stop deprecating the C library this code is
 # written against.  They mean nothing to any other compiler and cost nothing there, so they stay
 # unconditional.  WIN32 and _WINDOWS are statements about the operating system, and most of the

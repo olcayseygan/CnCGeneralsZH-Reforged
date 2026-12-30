@@ -1467,6 +1467,6 @@ bool SdlGpuFrame::Prepare_Clean_Water(const WaterCleanPrecompute::Atlas &atlas)
     uint32_t offset=0;const size_t size=image.pixels.size()*sizeof(WaterCleanPrecompute::Pixel);
     uint8_t *bytes=Upload_Space(uint32_t(size),offset);if(!bytes)return fail();
     memcpy(bytes,image.pixels.data(),size);
-    Queue_Texture_Upload(next,0,image.width,image.height,offset);
+    if(!Queue_Texture_Upload(next,0,image.width,image.height,offset))return fail();
     CleanWaterEntries.push_back({image.revision,next});CleanWaterTexture=next;return true;
 }

@@ -51,6 +51,9 @@
 
 #include "W3DDevice/GameClient/HeightMap.h"
 #include "Platform/RenderLighting.h"
+#if defined(__linux__)
+#include "Platform/RenderTerrain.h"
+#endif
 #include "Lib/Clock.h"
 
 #ifndef USE_FLAT_HEIGHT_MAP // Flat height map uses flattened textures. jba. [3/20/2003]
@@ -1020,11 +1023,20 @@ m_snowLies(FALSE)
 		then take the whole light again at the next rebuild. */
 static Bool s_sunPerPixelRefused = FALSE;
 
+static Bool groundTakesSun(void)
+{
+#if defined(__linux__)
+	return RenderTerrain::Available();
+#else
+	return Direct3D11_Present_Is_Enabled();
+#endif
+}
+
 //=============================================================================
 // HeightMapRenderObjClass::sunPerPixelWanted
 //=============================================================================
-/** The Direct3D 11 frame, not Classic, not -vertexTerrainSun.  Read at every whole rebuild and checked
-every frame.  Only this object, the full terrain detail, ever asks: the lower details
+/** Direct3D 11's frame (Linux: ground programs), not Classic, not -vertexTerrainSun.
+Read at every whole rebuild and checked every frame.  Only this object, the full terrain detail, ever asks: the lower details
 (FlatHeightMapRenderObjClass and its W3DTerrainBackground tiles) keep EA's sun in the vertex
 colour, and so do the bridges, which are models lit by their own normals over ground they do not
 lie on. */
@@ -1033,7 +1045,7 @@ Bool HeightMapRenderObjClass::sunPerPixelWanted(void)
 {
 	return !s_sunPerPixelRefused && TheGlobalData != NULL && !TheGlobalData->m_headless
 		&& !TheGlobalData->m_classicGraphics && !TheGlobalData->m_vertexTerrainSun
-		&& Direct3D11_Present_Is_Enabled();
+		&& groundTakesSun();
 }
 
 //=============================================================================
@@ -1055,6 +1067,34 @@ void HeightMapRenderObjClass::setSunPerPixel(Bool on)
 		m_roadBuffer->updateLighting();
 	}
 #endif
+}
+
+void HeightMapRenderObjClass::takeSunPerPixel(void)
+{
+	// the heights go up before the tiles drop the sun, or a refusal leaves a frame with no sun at all
+	const Bool on = sunPerPixelWanted() && sendSunHeights();
+	setSunPerPixel(on);
+	if (on) {
+		m_sunHeightsVersion = m_terrainContentVersion;
+	}
+}
+
+Bool HeightMapRenderObjClass::sendSunHeights(void)
+{
+	if (m_map == NULL || (m_sunHeightsMap == m_map && m_sunHeightsVersion == m_terrainContentVersion
+			&& Direct3D11_Holds_Terrain_Heights())) {
+		return TRUE;
+	}
+	if (!Direct3D11_Set_Terrain_Heights(m_map->getDataPtr(), (unsigned)m_map->getXExtent(),
+			(unsigned)m_map->getYExtent())) {
+		DEBUG_LOG(("TERRAIN SUN PER PIXEL: no texture for %dx%d heights, back to the vertex light\n",
+			m_map->getXExtent(), m_map->getYExtent()));
+		s_sunPerPixelRefused = TRUE;
+		return FALSE;
+	}
+	m_sunHeightsMap = m_map;
+	m_sunHeightsVersion = m_terrainContentVersion;
+	return TRUE;
 }
 
 //=============================================================================
@@ -1315,18 +1355,9 @@ Bool HeightMapRenderObjClass::prepareSunPerPixel(void)
 	if (!m_sunPerPixel) {
 		return FALSE;
 	}
-	if (m_sunHeightsMap != m_map || m_sunHeightsVersion != m_terrainContentVersion
-			|| !Direct3D11_Holds_Terrain_Heights()) {
-		if (!Direct3D11_Set_Terrain_Heights(m_map->getDataPtr(), (unsigned)m_map->getXExtent(),
-				(unsigned)m_map->getYExtent())) {
-			DEBUG_LOG(("TERRAIN SUN PER PIXEL: no texture for %dx%d heights, back to the vertex light\n",
-				m_map->getXExtent(), m_map->getYExtent()));
-			s_sunPerPixelRefused = TRUE;
-			m_needFullUpdate = true;
-			return FALSE;
-		}
-		m_sunHeightsMap = m_map;
-		m_sunHeightsVersion = m_terrainContentVersion;
+	if (!sendSunHeights()) {
+		m_needFullUpdate = true;
+		return FALSE;
 	}
 
 	// doTheLight's inputs in its own terms: the ray it dots with the normal is minus the light's
@@ -1393,18 +1424,23 @@ Bool HeightMapRenderObjClass::prepareRelief(void)
 		m_reliefBuilt = built;
 		m_ledgesVersion = -1;
 	}
-	// the cliffs' ledges follow the heights as well as the atlas
-	if (m_reliefBuilt && m_ledgesVersion != m_terrainContentVersion) {
+	// the cliffs' ledges follow the heights as well as the atlas; relights move neither
+	if (m_reliefBuilt && m_ledgesVersion != (Int)m_drawnRevision) {
 		const Int start = (Int)Clock_Milliseconds_Coarse();
 		std::vector<UnsignedInt> ledges;
 		Int width = 0, height = 0;
-		const Bool built = m_map->buildTerrainLedges(ledges, width, height)
+		const Bool built = buildLedges(ledges, width, height)
 			&& Direct3D11_Set_Terrain_Ledges_Map(ledges.data(), (unsigned)width, (unsigned)height);
 		DEBUG_LOG(("TERRAIN LEDGES: %dx%d %s in %d ms\n", width, height, built ? "made" : "refused",
 			(Int)Clock_Milliseconds_Coarse() - start));
-		m_ledgesVersion = m_terrainContentVersion;
+		m_ledgesVersion = (Int)m_drawnRevision;
 	}
 	return m_reliefBuilt;
+}
+
+Bool HeightMapRenderObjClass::buildLedges(std::vector<UnsignedInt> &ledges, Int &width, Int &height)
+{
+	return m_map->buildTerrainLedges(ledges, width, height);
 }
 
 //=============================================================================
@@ -1698,7 +1734,7 @@ Int HeightMapRenderObjClass::initHeightData(Int x, Int y, WorldHeightMap *pMap, 
 		allocateTileBuffers(x, y);
 	}
 
-	setSunPerPixel(sunPerPixelWanted());
+	takeSunPerPixel();
 	updateBlock(0,0,x-1,y-1,pMap,pLightsIterator);
 
 	return 0;
@@ -2115,7 +2151,7 @@ void HeightMapRenderObjClass::updateCenter(CameraClass *camera , RefRenderObjLis
 		m_spreadRelightRow = -1;	// the whole rebuild relights what a spread one had left
 		m_spreadRowsLeft = 0;
 		// A whole rebuild is where the tiles may change which light they hold, and their shape.
-		setSunPerPixel(sunPerPixelWanted());
+		takeSunPerPixel();
 		if (setSubdivided(subdivideWanted())) {
 			allocateTileBuffers(m_x, m_y);
 		}
@@ -2439,6 +2475,11 @@ void HeightMapRenderObjClass::Render(RenderInfoClass & rinfo)
 	// The Snow Cover option's snow, in the mirror too: it changes the ground's colour, and a white bank
 	// over a brown one shows through any blur.  A second call in a frame finds no snow fallen since.
 	const Bool snow = sunPerPixel && prepareSnow();
+#if defined(__linux__)
+	// Not the mirror, which has no relief, nor a frame waiting for its rebuild
+	if (m_map != NULL && !ShaderClass::Is_Backface_Culling_Inverted() && sunPerPixelWanted() == m_sunPerPixel)
+		RenderTerrain::Report(sunPerPixel, relief);
+#endif
 	// A frame whose wish no longer matches the tiles' shape asks for the whole rebuild that remakes
 	// them, and draws them as they are: the draw's counts follow the tiles, not the wish.
 	if (m_map != NULL && subdivideWanted() != m_subdivided)

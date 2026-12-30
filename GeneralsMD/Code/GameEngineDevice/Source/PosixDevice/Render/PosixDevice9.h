@@ -66,6 +66,7 @@ class SdlPipelineCache;
 class SdlProgramCache;
 class SdlResourceMirrors;
 class SdlSamplerCache;
+class SdlTerrainMaps;
 struct CombinerDescription;
 struct VertexPipelineDescription;
 struct SdlVertexConstants;
@@ -190,6 +191,18 @@ public:
 	bool Sun_Receives_View();
 	bool Sun_Owns_Scene_Shadows();
 	bool Read_Sun_Shaft_Maps(SdlPostSunShaftMaps &maps);
+	bool Terrain_Available() const;
+	/// The ground's maps, made at the first ask; null where the ground cannot take them.
+	SdlTerrainMaps *Terrain_Maps();
+	const SdlTerrainMaps *Held_Terrain_Maps() const { return TerrainMaps.get(); }
+	void Set_Terrain_Relight(bool enabled) { TerrainRelight = enabled; }
+	void Set_Terrain_Relief(bool enabled) { TerrainRelief = enabled; }
+	void Set_Terrain_Light(const float light[40]);
+	const float *Terrain_Light() const { return TerrainLight; }
+	void Report_Terrain(bool sun, bool relief);
+	/// The draw as it stands takes the ground's sun per pixel, and its relief.
+	bool Terrain_Relights() const;
+	bool Terrain_Relieves() const;
 	bool Enter_Sun_Scene(bool eligible);
 	void Leave_Sun_Scene(bool eligible);
 	void Exclude_Sun_Receivers(bool exclude);
@@ -253,6 +266,7 @@ public:
 	bool Prepare_Classic_Water_Foam();
 	struct SDL_GPUTexture *Classic_Water_Depth();
 	bool Build_Main_View_Constants(struct SdlEnginePixelConstants &, bool receiving);
+	bool Build_Relight_Constants(struct SdlEnginePixelConstants &, bool receiving, const struct SdlTarget &target) const;
 	void Refuse_Next_Foam_For_Test(unsigned flags) { FoamRefusalForTest = flags; }
 	void Set_Post_Environment(const RenderPost::Environment &);
 	bool Post_Environment_Available() const;
@@ -587,6 +601,10 @@ protected:
 		float WorldFromClip[16] = {}, ShadowViewport[4] = {};
 	} TerrainLighting;
 	bool HemiAmbient = false;
+	std::shared_ptr<SdlTerrainMaps> TerrainMaps;
+	bool TerrainRelight = false, TerrainRelief = false;
+	float TerrainLight[40] = {};
+	std::string TerrainReport;
 	float Headlights[16][8] = {}, HeadlightGain[3] = {};
 	unsigned HeadlightCount = 0;
 	float BlastLights[32][12] = {};

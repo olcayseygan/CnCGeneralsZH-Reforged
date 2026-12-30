@@ -5,6 +5,8 @@
 #include "SdlPipelineCache.h"
 #include "SdlRenderMatrix.h"
 #include "SdlPostSunShafts.h"
+#include "SdlTerrainMaps.h"
+#include "Platform/RenderTerrain.h"
 #include "engineshader.h"
 #include "Platform/SunShadow.h"
 #include "Platform/SunSmoke.h"
@@ -328,6 +330,10 @@ bool PosixDevice9::Read_Sun_Shaft_Maps(SdlPostSunShaftMaps &maps)
     std::memcpy(maps.SunFromWorld, Sun->ViewProjection, sizeof(maps.SunFromWorld));
     maps.Bias = Sun->Parameters[1];
     maps.ShadowStrength = Sun->Parameters[2];
+    if (TerrainMaps && TerrainMaps->Heights()) {
+        maps.Heights = TerrainMaps->Heights();
+        std::memcpy(maps.HeightsMapping, TerrainLight + 33, sizeof(maps.HeightsMapping));
+    }
     return true;
 }
 
@@ -421,6 +427,89 @@ void PosixDevice9::Build_Sun_Constants(SdlEnginePixelConstants &constants) const
 }
 SDL_GPUTexture *PosixDevice9::Sun_Texture() const { return Sun ? Sun->Target.Depth : nullptr; }
 SDL_GPUSampler *PosixDevice9::Sun_Sampler() const { return Sun ? Sun->Sampler : nullptr; }
+
+bool PosixDevice9::Terrain_Available() const
+{
+#if defined(__linux__)
+    if (!Gpu) return false;
+    for (const SDL_GPUTextureFormat format : {SDL_GPU_TEXTUREFORMAT_R8_UNORM, SDL_GPU_TEXTUREFORMAT_R8G8B8A8_UNORM,
+            SDL_GPU_TEXTUREFORMAT_R16G16B16A16_UNORM}) {
+        if (!SDL_GPUTextureSupportsFormat(Gpu->Device(), format, SDL_GPU_TEXTURETYPE_2D, SDL_GPU_TEXTUREUSAGE_SAMPLER))
+            return false;
+    }
+    return true;
+#else
+    return false; // Never run on Metal.
+#endif
+}
+
+bool PosixDevice9::Terrain_Relights() const
+{
+    return TerrainRelight && TerrainMaps && TerrainMaps->Heights() && !SunActive && !(FVF & D3DFVF_XYZRHW)
+        && !Sun_Camera_Space();
+}
+
+bool PosixDevice9::Terrain_Relieves() const
+{
+    return TerrainRelief && Terrain_Relights() && TerrainMaps->Relief();
+}
+
+SdlTerrainMaps *PosixDevice9::Terrain_Maps()
+{
+    if (!Terrain_Available()) return nullptr;
+    if (!TerrainMaps) TerrainMaps = std::make_shared<SdlTerrainMaps>();
+    return TerrainMaps.get();
+}
+
+void PosixDevice9::Set_Terrain_Light(const float light[40])
+{
+    if (light) std::memcpy(TerrainLight, light, sizeof(TerrainLight));
+}
+
+void PosixDevice9::Report_Terrain(bool sun, bool relief)
+{
+    const SdlTerrainMaps *maps = TerrainMaps.get();
+    relief = sun && relief;
+    char line[128];
+    std::snprintf(line, sizeof(line), "SdlTerrain: sun per pixel %s, relief %s, ledges %s (heights %ux%u)\n",
+        sun ? "on" : "off", relief ? "on" : "off", relief && maps && maps->Ledges() ? "on" : "off",
+        maps ? maps->Heights_Width() : 0u, maps ? maps->Heights_Height() : 0u);
+    if (TerrainReport == line) return;
+    TerrainReport = line;
+    std::fputs(line, stderr);
+}
+
+namespace RenderTerrain {
+static PosixDevice9 *native(IDirect3DDevice9 *d) { return static_cast<PosixDevice9 *>(d); }
+bool Available(IDirect3DDevice9 *d) { return d && native(d)->Terrain_Available(); }
+void SetRelight(IDirect3DDevice9 *d, bool enabled) { if (d) native(d)->Set_Terrain_Relight(enabled); }
+void SetRelief(IDirect3DDevice9 *d, bool enabled) { if (d) native(d)->Set_Terrain_Relief(enabled); }
+void Report(IDirect3DDevice9 *d, bool sun, bool relief) { if (d) native(d)->Report_Terrain(sun, relief); }
+void SetLight(IDirect3DDevice9 *d, const float light[40]) { if (d) native(d)->Set_Terrain_Light(light); }
+bool SetHeights(IDirect3DDevice9 *d, const unsigned char *heights, unsigned width, unsigned height)
+{
+    SdlTerrainMaps *maps = d ? native(d)->Terrain_Maps() : nullptr;
+    return maps && maps->Set_Heights(*native(d)->Get_Gpu(), heights, width, height);
+}
+bool HoldsHeights(IDirect3DDevice9 *d)
+{
+    return d && native(d)->Held_Terrain_Maps() && native(d)->Held_Terrain_Maps()->Heights();
+}
+bool SetReliefMap(IDirect3DDevice9 *d, const unsigned char *rgba, unsigned width, unsigned height)
+{
+    SdlTerrainMaps *maps = d ? native(d)->Terrain_Maps() : nullptr;
+    return maps && maps->Set_Relief(*native(d)->Get_Gpu(), rgba, width, height);
+}
+bool HoldsRelief(IDirect3DDevice9 *d)
+{
+    return d && native(d)->Held_Terrain_Maps() && native(d)->Held_Terrain_Maps()->Relief();
+}
+bool SetLedges(IDirect3DDevice9 *d, const unsigned int *words, unsigned width, unsigned height)
+{
+    SdlTerrainMaps *maps = d ? native(d)->Terrain_Maps() : nullptr;
+    return maps && maps->Set_Ledges(*native(d)->Get_Gpu(), words, width, height);
+}
+}
 
 namespace SunShadow {
 bool FillSmoke(IDirect3DDevice9 *d,const float *c,unsigned n,float s) { return d && static_cast<PosixDevice9*>(d)->Fill_Sun_Smoke(c,n,s); }

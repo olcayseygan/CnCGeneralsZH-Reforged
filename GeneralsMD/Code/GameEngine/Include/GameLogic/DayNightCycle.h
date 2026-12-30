@@ -15,6 +15,7 @@
 **	You should have received a copy of the GNU General Public License
 **	along with this program.  If not, see <http://www.gnu.org/licenses/>.
 */
+// Modified 2026 by Jozef Tokarcik for the macOS/Linux port; see NOTICE.md and the git history.
 
 // FILE: DayNightCycle.h //////////////////////////////////////////////////////////////////////////
 //
@@ -161,8 +162,8 @@ extern void DayNight_update( void );
 // direction moves to the moonrise while there is none, and the moon's fades in (DayNight_sky).
 //
 // Two ways to draw it, by what the ground can do (GameClient::isGroundLitEveryFrame):
-//   Direct3D 11 with the sun per pixel takes the direction and diffuse every frame and the ambient as
-//   a shader term (the change against the ambient the tiles baked), so the light moves in steps of
+//   The sun per pixel (Direct3D 11, or Linux's ground programs) takes the direction and diffuse
+//   every frame and the ambient as a shader term (the change against the ambient the tiles baked), so the light moves in steps of
 //   DAYNIGHT_FINE_STEP_DEGREES and every level with no rebuild of the ground; trees and bibs refill.
 //   Classic graphics, -d3d9 and the lower terrain detail bake it all into vertices, so they move in
 //   DAYNIGHT_COARSE_STEP_DEGREES and every DAYNIGHT_LIGHT_RETINT_EVERY levels, the ground relit over

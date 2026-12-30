@@ -104,6 +104,7 @@ public:
 	virtual void setTimeOfDay( TimeOfDay tod );							///< Tell all the drawables what time of day it is now
 	virtual void setNightLook( Real night );								///< the water and the cloud shadow, 0 the day's to 1 the night's
 	virtual Bool isGroundLitEveryFrame( void );
+	virtual Bool isNightLookCheap( void );
 	virtual void refreshMapLight( void );
 	virtual void setShadowFade( Real fade );
 

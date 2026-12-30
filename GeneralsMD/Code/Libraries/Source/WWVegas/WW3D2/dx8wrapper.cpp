@@ -88,6 +88,7 @@
 #include "ffshadercache.h"
 #include "dx11runtime.h"
 #include "Platform/RenderLighting.h"
+#include "Platform/RenderTerrain.h"
 #include "pot.h"
 #include "wwprofile.h"
 #include "ffactory.h"
@@ -6406,6 +6407,24 @@ void UseTerrainCpuLighting()
 #endif
 }
 }
+
+#if !defined(_WIN32)
+namespace RenderTerrain {
+bool Available() { return Available(DX8Wrapper::_Get_D3D_Device()); }
+void SetRelight(bool enabled) { SetRelight(DX8Wrapper::_Get_D3D_Device(), enabled); }
+void SetRelief(bool enabled) { SetRelief(DX8Wrapper::_Get_D3D_Device(), enabled); }
+void SetLight(const float light[40]) { SetLight(DX8Wrapper::_Get_D3D_Device(), light); }
+bool SetHeights(const unsigned char *heights, unsigned width, unsigned height)
+{ return SetHeights(DX8Wrapper::_Get_D3D_Device(), heights, width, height); }
+bool HoldsHeights() { return HoldsHeights(DX8Wrapper::_Get_D3D_Device()); }
+bool SetReliefMap(const unsigned char *rgba, unsigned width, unsigned height)
+{ return SetReliefMap(DX8Wrapper::_Get_D3D_Device(), rgba, width, height); }
+bool HoldsRelief() { return HoldsRelief(DX8Wrapper::_Get_D3D_Device()); }
+bool SetLedges(const unsigned int *words, unsigned width, unsigned height)
+{ return SetLedges(DX8Wrapper::_Get_D3D_Device(), words, width, height); }
+void Report(bool sun, bool relief) { Report(DX8Wrapper::_Get_D3D_Device(), sun, relief); }
+}
+#endif
 
 #if !defined(_WIN32)
 extern bool PosixPerPixelLightingAvailable(IDirect3DDevice9 *device);

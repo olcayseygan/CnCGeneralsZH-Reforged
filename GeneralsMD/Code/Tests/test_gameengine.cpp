@@ -183,6 +183,7 @@ static int GetSystemMetrics( int which )
 #include "Common/QuotedPrintable.h"
 #include "GameLogic/Module/PhysicsUpdate.h"
 #include "GameClient/GameClient.h"
+#include "GameLogic/DayNightCycle.h"
 #include "Common/GameEngine.h"
 #include "GameClient/ParticleSys.h"
 #include "GameClient/FXList.h"
@@ -8924,6 +8925,14 @@ public:
 	virtual Mouse *createMouse( void ) { return NULL; }
 	virtual SnowManager *createSnowManager( void ) { return NULL; }
 	virtual void setFrameRate( Real ) {}
+
+	Bool litEveryFrame = FALSE, lookCheap = FALSE;
+	std::vector<Real> nightLooks;
+	std::vector<Int> retints;
+	virtual Bool isGroundLitEveryFrame( void ) { return litEveryFrame; }
+	virtual Bool isNightLookCheap( void ) { return lookCheap; }
+	virtual void setNightLook( Real night ) { nightLooks.push_back( night ); }
+	virtual void refreshMapLight( void ) { retints.push_back( DayNight_groundRetint() ); }
 };
 
 static GameClient *theTestGameClient = NULL;
@@ -36476,6 +36485,59 @@ TEST(day_night_light_leaves_the_hour_and_the_other_tables_alone)
 	if (!savedGlobals) { delete TheWritableGlobalData; TheWritableGlobalData = NULL; }
 }
 
+TEST(day_night_look_steps_stay_coarse_where_the_cloud_refilters_on_the_cpu)
+{
+	CHECK( bootOnce() );
+	GlobalData *savedGlobals = TheWritableGlobalData;
+	if (!savedGlobals) TheWritableGlobalData = NEW GlobalData;
+	GlobalData &g = *TheWritableGlobalData;
+	const TimeOfDay savedHour = g.m_timeOfDay;
+	const Real savedStrength = g.m_shadowMapStrength;
+	const Bool savedHeadless = g.m_headless;
+	GlobalData::TerrainLighting savedTerrain[ TIME_OF_DAY_COUNT ][ MAX_GLOBAL_LIGHTS ];
+	GlobalData::TerrainLighting savedObjects[ TIME_OF_DAY_COUNT ][ MAX_GLOBAL_LIGHTS ];
+	memcpy( savedTerrain, g.m_terrainLighting, sizeof( savedTerrain ) );
+	memcpy( savedObjects, g.m_terrainObjectsLighting, sizeof( savedObjects ) );
+	GameClient *savedClient = TheGameClient;
+	ParticleSystemManager *savedParticles = TheParticleSystemManager;
+	TheParticleSystemManager = NULL;
+	TestGameClient &client = *static_cast<TestGameClient *>( getTestGameClient() );
+	TheGameClient = &client;
+
+	DayNight_setOverrideForTests( 1 );
+	GameSpeed_set( NATIVE_GAME_SPEED_PERCENT );
+	g.m_headless = FALSE;
+	g.m_timeOfDay = TIME_OF_DAY_AFTERNOON;
+	for( Int cheap = 0; cheap < 2; ++cheap )
+	{
+		DayNight_resetPicture();
+		client.litEveryFrame = TRUE;
+		client.lookCheap = cheap;
+		client.nightLooks.clear();
+		client.retints.clear();
+		for( UnsignedInt f = 0; f <= DayNight_cycleFrames(); f += 5 )
+			DayNight_applyMapLight( DayNight_palette(), f );
+		std::set<Real> looks( client.nightLooks.begin(), client.nightLooks.end() );
+		CHECK_EQ( (Int)looks.size(), ( cheap ? 17 : 5 ) );		// 0 to 1 in 16ths, or in quarters
+		CHECK( std::count( client.retints.begin(), client.retints.end(), (Int)DAYNIGHT_GROUND_LIGHT_ONLY ) > 0 );
+		CHECK_EQ( (Int)std::count( client.retints.begin(), client.retints.end(), (Int)DAYNIGHT_GROUND_SPREAD ), 0 );
+	}
+
+	DayNight_resetPicture();
+	DayNight_setOverrideForTests( -1 );
+	client.litEveryFrame = client.lookCheap = FALSE;
+	client.nightLooks.clear();
+	client.retints.clear();
+	TheGameClient = savedClient;
+	TheParticleSystemManager = savedParticles;
+	memcpy( g.m_terrainLighting, savedTerrain, sizeof( savedTerrain ) );
+	memcpy( g.m_terrainObjectsLighting, savedObjects, sizeof( savedObjects ) );
+	g.m_timeOfDay = savedHour;
+	g.m_shadowMapStrength = savedStrength;
+	g.m_headless = savedHeadless;
+	if (!savedGlobals) { delete TheWritableGlobalData; TheWritableGlobalData = NULL; }
+}
+
 namespace
 {
 /// a world whose save holds only the frame and the cycle's box: the two lead GameLogic::xfer
@@ -39506,6 +39568,43 @@ TEST(options_menu_sun_shafts_row_stays_grey_without_the_renderers_shafts)
 }
 #endif
 
+extern Bool terrainReliefRowLive( Bool windows, Bool direct3D11, Bool rendererDraws );
+
+TEST(options_menu_ground_relief_row_follows_the_renderer)
+{
+	CHECK( terrainReliefRowLive( FALSE, TRUE, TRUE ) );
+	CHECK( !terrainReliefRowLive( FALSE, FALSE, TRUE ) );
+	// macOS: the modern renderer is on, but it lights no ground
+	CHECK( !terrainReliefRowLive( FALSE, TRUE, FALSE ) );
+	// Windows does not ask the renderer
+	CHECK( terrainReliefRowLive( TRUE, TRUE, FALSE ) );
+	CHECK( !terrainReliefRowLive( TRUE, FALSE, FALSE ) );
+}
+
+#if defined(__linux__)
+extern void showTerrainReliefAvailable( void );
+
+// no device is up here, so the renderer reports no ground relief
+TEST(options_menu_ground_relief_row_greys_without_the_renderers_terrain)
+{
+	CHECK( bootOnce() );
+	ProductionButtonFixture f;
+	GlobalData *saved = TheWritableGlobalData;
+	TheWritableGlobalData = NEW GlobalData;
+	TheWritableGlobalData->m_direct3D11 = TRUE;
+
+	GameWindow *relief = f.windows.winCreate( NULL, WIN_STATUS_ENABLED, 0, 0, 100, 20, NULL );
+	relief->winSetWindowId( TheNameKeyGenerator->nameToKey( findOptionDef( "TerrainRelief" )->widgetName ) );
+	showTerrainReliefAvailable();
+	CHECK( !relief->winGetEnabled() );
+	lookBuildLocked();
+	CHECK( lookLocked( relief ) );
+
+	delete TheWritableGlobalData;
+	TheWritableGlobalData = saved;
+}
+#endif
+
 #include "GameLogic/KothDirector.h"
 #include "GameLogic/DeathmatchDirector.h"
 
@@ -40151,3 +40250,18 @@ TEST(reach_grid_of_a_gun_that_outreaches_the_map_stops_at_its_edge)
 		}
 	}
 }
+
+#ifndef _WIN32
+#include "GameClient/DrawGroupInfo.h"
+#include "W3DDevice/GameClient/W3DGameClient.h"
+
+TEST(the_night_look_keeps_four_steps_off_windows)
+{
+	CHECK( bootOnce() );
+	DrawGroupInfo *savedInfo = TheDrawGroupInfo;
+	// never deleted: ~GameClient tears down the game's singletons
+	W3DGameClient *client = new W3DGameClient;
+	TheDrawGroupInfo = savedInfo;
+	CHECK( !client->isNightLookCheap() );
+}
+#endif

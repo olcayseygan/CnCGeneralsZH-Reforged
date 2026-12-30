@@ -33,6 +33,7 @@
 #include "SdlPipelineCache.h"
 #include "SdlProgramCache.h"
 #include "SdlResourceMirror.h"
+#include "SdlTerrainMaps.h"
 
 #include "engineshader.h"
 #include "ffshader.h"
@@ -1015,6 +1016,11 @@ RenderResult PosixDevice9::Gpu_Draw(const DrawCall &call)
 	Build_Combiner_Description(combiner);
 	combiner.ShadowReceiving = Sun_Receiving(vertex_engine, pixel_engine, target);
 	const bool terrain_lighting = vertex_engine == ENGINE_SHADER_NONE && Terrain_Lighting_Receives(pixel_engine,target);
+	// The roads and three way tiles of the ground draw with fixed function stages, baked without the sun too.
+	const bool relight = Terrain_Relights() && (pixel_engine == ENGINE_SHADER_NONE
+		|| EngineShader_Paints_Ground(static_cast<EngineShaderProgram>(pixel_engine)));
+	combiner.PixelPipeline.TerrainRelight = relight;
+	combiner.PixelPipeline.TerrainRelief = relight && Terrain_Relieves();
 	bool static_lighting = combiner.ShadowReceiving && Static_Lighting_Matches() && BlastLightCount
 		&& !Sun_Camera_Space() && vertex_engine == ENGINE_SHADER_NONE && pixel_engine == ENGINE_SHADER_NONE;
 	combiner.DrawEffect = SunActive ? SunCasterEffect :
@@ -1425,6 +1431,19 @@ RenderResult PosixDevice9::Gpu_Draw(const DrawCall &call)
 				}
 				continue;
 			}
+			// White reads as no ledges
+			if (relight && (texture_stage == 4 || (combiner.PixelPipeline.TerrainRelief
+				&& (texture_stage == 10 || texture_stage == 11)))) {
+				draw.Textures[slot] = texture_stage == 4 ? TerrainMaps->Heights()
+					: texture_stage == 10 ? TerrainMaps->Relief()
+					: TerrainMaps->Ledges() ? TerrainMaps->Ledges() : Mirrors->White();
+				draw.Samplers[slot] = Samplers->Sampler(SamplerStates[0]);
+				if (!draw.Textures[slot] || !draw.Samplers[slot]) {
+					Refuse_Draw("ground map binding");
+					return D3D_OK;
+				}
+				continue;
+			}
 			if (water_draw && wave_heading && texture_stage == WaterWaveHeading::PixelTextureSlot) {
 				SDL_GPUTexture *heading=clean_water?Gpu->Clean_Water_Texture():Mirrors->Texture(Textures[WaterWaveHeading::PixelTextureSlot],refusal);
 				if(heading==target.Colour || heading==target.Depth) heading=NULL;
@@ -1762,7 +1781,7 @@ RenderResult PosixDevice9::Gpu_Draw(const DrawCall &call)
 		draw.PixelConstants=Gpu->Constants(1,&shore,sizeof(shore));draw.PixelConstantsSize=sizeof(shore);
 	}
 	else if (pixel_program->UniformBuffers != 0
-		&& (pixel_engine != ENGINE_SHADER_NONE || combiner.ShadowReceiving || combiner.DrawEffect || combiner.SoftParticle)) {
+		&& (pixel_engine != ENGINE_SHADER_NONE || combiner.ShadowReceiving || combiner.DrawEffect || combiner.SoftParticle || relight)) {
 		SdlEnginePixelConstants engine_constants;
 		memset(&engine_constants, 0, sizeof(engine_constants));
 		engine_constants.Combiner = pixel_constants;
@@ -1791,6 +1810,11 @@ RenderResult PosixDevice9::Gpu_Draw(const DrawCall &call)
 		}
 		else if (combiner.DrawEffect) Build_Model_Constants(engine_constants, combiner.ShadowReceiving);
 		if (classic_foam) Build_Main_View_Constants(engine_constants, combiner.ShadowReceiving);
+		// Last, so the shadow's and the lamps' world comes back through the same full target view.
+		if (relight && !Build_Relight_Constants(engine_constants, combiner.ShadowReceiving, target)) {
+			Refuse_Draw("the ground's light view");
+			return D3D_OK;
+		}
 		draw.PixelConstants = Gpu->Constants(1, &engine_constants, sizeof(engine_constants));
 		draw.PixelConstantsSize = sizeof(engine_constants);
 	}

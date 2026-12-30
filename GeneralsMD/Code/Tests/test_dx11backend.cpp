@@ -2718,7 +2718,7 @@ TEST(dx11backend_the_modern_water_programs_compile_at_shader_model_5)
 // The ground's sun per pixel (TERRAIN_RELIGHT_SAMPLING): the three transcribed terrain programs and a
 // fixed-function 3-way tile program with it on put the sun into the vertex colour before anything
 // reads it, carry ",T" in the key, compile at the profile the backend uses and are taken by the
-// device; the same descriptions with it off are the programs they were.  SDL3 never takes it.
+// device; the same descriptions with it off are the programs they were.  SDL3 takes it too, without the snow.
 TEST(dx11backend_the_terrain_sun_per_pixel_programs_compile)
 {
 	DX11DeviceClass device;
@@ -2768,7 +2768,7 @@ TEST(dx11backend_the_terrain_sun_per_pixel_programs_compile)
 	sources.push_back(fixed);
 	std::string sdl;
 	CHECK(CombinerShader_Generate(tile, COMBINER_SHADER_TARGET_SDL3_GPU, sdl));
-	CHECK(sdl.find("terrain_relight") == std::string::npos);
+	CHECK(sdl.find("input.Diffuse.rgb = terrain_relight(") != std::string::npos);
 	tile.ShadowReceiving = false;	// no sun's map: the sun per pixel still declares what it reads
 	CHECK(CombinerShader_Generate(tile, COMBINER_SHADER_TARGET_D3D11, fixed));
 	sources.push_back(fixed);

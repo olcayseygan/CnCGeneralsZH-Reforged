@@ -26,7 +26,7 @@
 ** Doing it here rather than in every generator's string literals leaves the D3D11 text - which the
 ** Windows backend compiles, and which D3's golden dump proves unchanged - untouched by construction.
 **
-** Five changes, and nothing else:
+** Six changes, and nothing else:
 **
 **   1. Register spaces.  SDL_gpu.h (SDL_CreateGPUShader) binds a vertex program's textures and
 **      samplers from space0 and its constant buffers from space1, and a pixel program's from space2
@@ -59,6 +59,9 @@
 **      The program then opens with one "// SDL3 slot N: texture tT, sampler state sS" line per slot so
 **      rebound, which is the backend's contract: slot N is bound to texture T with stage S's sampler
 **      state.  Every other slot n is texture n with sampler state n.
+**
+**   6. The cliff ledges, one uint4 a cell on Direct3D 11, read as two R16G16B16A16_UNORM texels: SDL
+**      binds no integer texture to a sampler slot.
 **
 ** A program with anything this does not recognise - an unknown semantic, a register kind other than
 ** t, s or b - is refused, the way a generator refuses a description it does not know, rather than
@@ -187,6 +190,32 @@ inline bool parse_declaration(const std::string & line, const char * type, char 
 	return true;
 }
 
+// Word k of cell (x, y) is in texel (2x + k / 2, y), low half first.
+inline void split_ledge_words(std::string & hlsl)
+{
+	static const char DECLARED[] = "Texture2D<uint4> TerrainLedges : register(t11);\n";
+	const size_t declared = hlsl.find(DECLARED);
+	if (declared == std::string::npos) return;
+	hlsl.replace(declared, sizeof(DECLARED) - 1,
+		"Texture2D<float4> TerrainLedges : register(t11);\n"
+		"uint4 terrain_ledge_words(int3 at)\n"
+		"{\n"
+		"    uint4 low = (uint4)round(TerrainLedges.Load(int3(at.x * 2, at.y, 0)) * 65535.0);\n"
+		"    uint4 high = (uint4)round(TerrainLedges.Load(int3(at.x * 2 + 1, at.y, 0)) * 65535.0);\n"
+		"    return uint4(low.x | (low.y << 16), low.z | (low.w << 16), high.x | (high.y << 16), high.z | (high.w << 16));\n"
+		"}\n");
+
+	static const char LOAD[] = "TerrainLedges.Load(int3(clamp(";
+	static const char WORDS[] = "terrain_ledge_words(int3(clamp(";
+	for (size_t at = hlsl.find(LOAD); at != std::string::npos; at = hlsl.find(LOAD, at)) {
+		hlsl.replace(at, sizeof(LOAD) - 1, WORDS);
+	}
+
+	static const char SIZE[] = "TerrainLedges.GetDimensions(width, height);\n";
+	const size_t size = hlsl.find(SIZE);
+	if (size != std::string::npos) hlsl.insert(size + sizeof(SIZE) - 1, "    width /= 2u;\n");
+}
+
 inline bool pair_samplers(std::string & hlsl)
 {
 	struct Declared { std::string name; int slot; size_t line_end; };
@@ -207,6 +236,10 @@ inline bool pair_samplers(std::string & hlsl)
 			samplers.push_back(d);
 			if (d.slot > highest) highest = d.slot;
 		}
+		else if (text.compare(0, 10, "Texture2D<") == 0) {
+			const size_t bound = text.find(" : register(t");
+			if (bound != std::string::npos) highest = (std::max)(highest, atoi(text.c_str() + bound + 13));
+		}
 		line = end + 1;
 	}
 
@@ -218,7 +251,9 @@ inline bool pair_samplers(std::string & hlsl)
 		for (size_t k = 0; k < samplers.size(); ++k) {
 			const std::string sample = texture.name + ".Sample(" + samplers[k].name + ",";
 			const std::string level = texture.name + ".SampleLevel(" + samplers[k].name + ",";
-			if (hlsl.find(sample) != std::string::npos || hlsl.find(level) != std::string::npos) {
+			const std::string grad = texture.name + ".SampleGrad(" + samplers[k].name + ",";
+			if (hlsl.find(sample) != std::string::npos || hlsl.find(level) != std::string::npos
+				|| hlsl.find(grad) != std::string::npos) {
 				through.push_back(&samplers[k]);
 			}
 		}
@@ -251,8 +286,8 @@ inline bool pair_samplers(std::string & hlsl)
 			declarations_after_last += line;
 			snprintf(line, sizeof(line), "// SDL3 slot %d: texture t%d, sampler state s%d\n", slot, texture.slot, sampler.slot);
 			plan += line;
-			static const char * const CALLS[] = { ".Sample(", ".SampleLevel(" };
-			for (int c = 0; c < 2; ++c) {
+			static const char * const CALLS[] = { ".Sample(", ".SampleLevel(", ".SampleGrad(" };
+			for (int c = 0; c < 3; ++c) {
 				const std::string from = texture.name + CALLS[c] + sampler.name + ",";
 				const std::string to = texture_name + CALLS[c] + sampler_name + ",";
 				for (size_t at = hlsl.find(from); at != std::string::npos; at = hlsl.find(from, at + to.size())) {
@@ -282,6 +317,7 @@ inline bool pair_samplers(std::string & hlsl)
 inline bool SDL3_Shader_Retarget(std::string & hlsl, bool vertex_stage)
 {
 	using namespace sdl3target_detail;
+	split_ledge_words(hlsl);
 	if (!pair_samplers(hlsl) || !place_registers(hlsl, vertex_stage)) {
 		return false;
 	}

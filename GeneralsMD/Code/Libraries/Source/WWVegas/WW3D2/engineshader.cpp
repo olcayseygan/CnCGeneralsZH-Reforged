@@ -620,7 +620,7 @@ static void write_monochrome(std::string & hlsl)
 static void write_multiply_chain(std::string & hlsl, const EngineShaderEntry & entry,
 	bool volumetric, const PixelPipelineDescription & pipeline)
 {
-	// The sun per pixel needs WorldFromClip, which only the Direct3D 11 text declares.
+	// The sun per pixel needs WorldFromClip, which only the shader model 4 text declares.
 	const bool relight = pipeline.TerrainRelight && volumetric;
 	// The Ground Relief option rides on it: the two layer ground blends by the relief, and roadnoise2,
 	// which the 3-way tiles draw with under cloud and light map (the roads themselves draw with it
@@ -1829,7 +1829,9 @@ bool EngineShader_Pixel_Program(EngineShaderProgram program,
 			return SDL3_Shader_Retarget(hlsl, false);
 		}
 #endif // __linux__
-		return write_engine_pixel_program(program, pipeline, hlsl, EngineShader_Uses_Extended_Pixel_Constants(program))
+		PixelPipelineDescription supported = pipeline;
+		supported.TerrainSnow = false;
+		return write_engine_pixel_program(program, supported, hlsl, EngineShader_Uses_Extended_Pixel_Constants(program))
 			&& SDL3_Shader_Retarget(hlsl, false);
 	}
 	// Direct3D 11 draws the Modern water from the same text, bound by dx11water.cpp.  The Classic

@@ -254,9 +254,6 @@ bool CombinerShader_Generate(const CombinerDescription & description, CombinerSh
 		// Sorted native billboards now supply the original width/age payload
 		// and an independently validated pretransparent depth snapshot.
 		// Ordinary model looks now have native immutable draw state and a color-only cloak copy.
-		// SDL has no heights at t4; its ground keeps the vertex light.
-		supported.PixelPipeline.TerrainRelight = false;
-		supported.PixelPipeline.TerrainRelief = false;
 		supported.PixelPipeline.TerrainSnow = false;
 		return generate_combiners(supported, target, hlsl, true)
 			&& SDL3_Shader_Retarget(hlsl, false);

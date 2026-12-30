@@ -222,17 +222,42 @@ HLSL for Direct3D 9 and 11 is byte-identical to what it was, apart from the gene
 **Sun shafts.** On Linux the post chain draws them after the ground haze and before the atmosphere fade, ahead of
 transparent draws and so ahead of bloom, tone mapping and FXAA. Windows draws them at the same point. Both
 renderers compile the same three shader bodies from `postshader.cpp` and take their settings, limits and constants
-from `Platform/SunShafts.h`. The pass reads the scene depth, the sun shadow map and the shroud. Low marches the
+from `Platform/SunShafts.h`. The pass reads the scene depth, the sun shadow map and the shroud. Both renderers
+also read the terrain heights where the map has them. Low marches the
 ray in 6 steps and High in 12. The search for shade on each side of a sunlit surface takes half as many, at
 least 3. When the level, the sample count or the presence of a sun map changes,
 Linux prints `SdlPostSunShafts: level N, M samples, strength S`, or `SdlPostSunShafts: off (no sun map)`. The hidden
 `SunShafts*` tuning keys of `Options.ini` are read on Linux too. The Mac build does not draw them yet, and the Options row is greyed there.
 
-**Load-only textures on Metal.** SDL_shadercross 1ff05bec numbered a texture that is only read with `Load` from 0 on
-Metal when it came before the sampled ones, so it collided with the first texture there.
-`shadercross-msl-storage-slots.patch` fixes the numbering, and `test_shader_sdl` checks the MSL slots. Vulkan never had
-the fault. The patch also changes the MSL of the shared hazard cloud passes: read from the code, the old indices put two
-textures on one slot in passes 2 to 4. No one has run them on a Mac since the change.
+**Ground sun and Ground Relief.** On Linux the ground programs light the ground per pixel from the map's heights,
+as on Windows, whether Ground Relief is on or not. Classic Graphics keeps the original ground. Three textures carry
+the inputs. The heights are one R8_UNORM level, read with `Load`. The relief map is R8G8B8A8_UNORM with three
+levels, because a fourth would read across the tiles' borders. The cliff ledges are one `uint4` a map cell on
+Direct3D 11. SDL binds no integer texture to a sampler slot, so Linux packs each cell into two R16G16B16A16_UNORM
+texels, which the program puts back together. The day and night cycle's light moves in fine steps on this ground,
+but its cloud shadow and water keep 4 look steps off Windows, where each one was slow enough to stutter (#342).
+The ledges are rebuilt when the heights or the atlas change, and relighting leaves them alone. When the state
+changes Linux prints
+`SdlTerrain: sun per pixel on, relief on, ledges on (heights WxH)`.
+
+Two cases of a refused heights upload are still open. If the heights change in the middle of a match and the re-send
+is refused during a draw, one frame comes out dark and the ground then keeps its vertex light for the rest of the
+run. If the upload was queued but the GPU submit that carried it fails, nothing sends the heights again until they
+change or the texture is lost.
+
+Still missing on Linux are Snow Cover, terrain subdivision and partial ledge rebuilds. A change of height, such as
+a building flattening its footprint, rebuilds the ledges of the whole map and sends them again (9 to 10 ms on a
+map 420 samples a side and 110 to 115 ms at 1640, plus about 1 ms and 9 ms to pack and copy). Rebuilding only the
+cells that moved is a follow-up. The Mac build has none of this: the ground keeps its vertex light and the Ground Relief
+row is greyed.
+
+**Relit and relief ground on Metal.** These ground programs compile for SDL. SDL_shadercross 1ff05bec numbered a
+texture that is only read with `Load` from 0 on Metal when it came before the sampled ones, so these variants
+collided with `Texture0` there. `shadercross-msl-storage-slots.patch` fixes the numbering, and
+`test_shader_sdl` checks the MSL slots of these variants. Metal has not compiled them, because nobody ran it on a
+Mac. Vulkan never had the fault. These options stay off on macOS. The patch also changes the MSL of the shared
+hazard cloud passes: read from the code, the old indices put two textures on one slot in passes 2 to 4. No one has
+run them on a Mac since the change.
 
 **Wide characters.** `WideChar` was `wchar_t`: 2 bytes on MSVC, 4 on Clang and GCC, which would change string
 CRCs, network messages and replays. It is now `char16_t` on every platform (`Lib/WideChar.h`), with the

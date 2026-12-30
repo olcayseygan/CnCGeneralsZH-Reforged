@@ -178,10 +178,13 @@ protected:
 	static Bool sunPerPixelWanted(void);
 	void setSunPerPixel(Bool on);	///< the tiles' light from the next rebuild on; the 3-way tiles and roads follow
 	Bool prepareSunPerPixel(void);	///< heights and light up for this frame; whether the draws add the sun
+	void takeSunPerPixel(void);			///< at a whole rebuild: what the tiles about to be baked are lit for
+	Bool sendSunHeights(void);			///< FALSE when the device refused them
 	TextureClass *m_reliefAtlas;		///< the atlas the Ground Relief option's relief was last made from
 	Bool m_reliefBuilt;							///< and whether the backend took it
-	Int m_ledgesVersion;						///< the terrain content the cliffs' ledges were last made from, -1 for none
+	Int m_ledgesVersion;						///< the drawn revision the cliffs' ledges were last made from, -1 for none
 	Bool prepareRelief(void);				///< the relief up for this frame's atlas; whether the ground takes it
+	virtual Bool buildLedges(std::vector<UnsignedInt> &ledges, Int &width, Int &height);
 	/** The Snow Cover option (TerrainSnow.h): the map whose lying snow the backend holds, whether it has
 		any, and the tracks through it. */
 	WorldHeightMap *m_snowMap;

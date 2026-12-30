@@ -3005,6 +3005,8 @@ GameEngineDevice/Source/PosixDevice/Render/SdlSceneCapture.cpp
 GameEngineDevice/Source/PosixDevice/Render/SdlSceneCapture.h
 GameEngineDevice/Source/PosixDevice/Render/SdlSceneContext.h
 GameEngineDevice/Source/PosixDevice/Render/SdlSunShadowDebug.h
+GameEngineDevice/Source/PosixDevice/Render/SdlTerrainMaps.cpp
+GameEngineDevice/Source/PosixDevice/Render/SdlTerrainMaps.h
 GameEngineDevice/Source/PosixDevice/Render/SdlUploadExtent.h
 GameEngineDevice/Source/SdlDevice/Common/SdlDisplays.cpp
 GameEngineDevice/Source/SdlDevice/Common/SdlGameEngine.cpp
@@ -3192,6 +3194,7 @@ Libraries/Include/Platform/RenderLighting.h
 Libraries/Include/Platform/RenderParticles.h
 Libraries/Include/Platform/RenderPost.h
 Libraries/Include/Platform/RenderTeamGlow.h
+Libraries/Include/Platform/RenderTerrain.h
 Libraries/Include/Platform/RenderTypes.h
 Libraries/Include/Platform/RenderWaterFoam.h
 Libraries/Include/Platform/SleepMilliseconds.h
@@ -4492,6 +4495,7 @@ Tests/test_sdl_program_cache.cpp
 Tests/test_sdl_reach.cpp
 Tests/test_sdl_storage.cpp
 Tests/test_sdl_sun_shafts.cpp
+Tests/test_sdl_terrain_maps.cpp
 Tests/test_selection_priority.inc
 Tests/test_shader_sdl.cpp
 Tests/test_single_player.inc

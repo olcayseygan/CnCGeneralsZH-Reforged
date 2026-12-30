@@ -15,6 +15,7 @@
 #include "ffshader.h"
 #include "SdlPostAtmosphere.h"
 #include "SdlPostSunShafts.h"
+#include <cstddef>
 #include <cstring>
 #include <algorithm>
 #include <SDL3/SDL.h>
@@ -650,23 +651,45 @@ bool Available(IDirect3DDevice9 *d) {
 }
 }
 
+static void set_full_texture_view(SdlEnginePixelConstants &constants, bool receiving, unsigned width, unsigned height,
+    const float viewport[4], const float worldFromClip[16])
+{
+    std::memcpy(constants.WorldFromClip, worldFromClip, sizeof(constants.WorldFromClip));
+    if (receiving) {
+        // Preserve the existing shadow's bounded-viewport/half-pixel convention
+        // while cosmetic reconstruction uses full-texture pixel coordinates.
+        float toShadowClip[16] = {}; toShadowClip[0] = float(width) / viewport[2];
+        toShadowClip[5] = float(height) / viewport[3]; toShadowClip[10] = toShadowClip[15] = 1;
+        toShadowClip[12] = (width - 2 * viewport[0] - viewport[2] - 1) / viewport[2];
+        toShadowClip[13] = (2 * viewport[1] + viewport[3] - height + 1) / viewport[3];
+        float folded[16]; multiply(toShadowClip, constants.ShadowFromClip, folded);
+        std::memcpy(constants.ShadowFromClip, folded, sizeof(folded));
+    }
+    constants.ShadowViewport[0] = 1.0f/width; constants.ShadowViewport[1] = 1.0f/height;
+    constants.ShadowViewport[2] = constants.ShadowViewport[3] = 0;
+}
+
 bool PosixDevice9::Build_Main_View_Constants(SdlEnginePixelConstants &constants, bool receiving)
 {
     SdlMainViewSnapshot main;
     if (!Read_Main_View(main, false, SdlSceneCapturePhase::OpaqueScene)) return false;
-    std::memcpy(constants.WorldFromClip, main.FullTextureWorldFromClip, sizeof(constants.WorldFromClip));
-    if (receiving) {
-        // Preserve the existing shadow's bounded-viewport/half-pixel convention
-        // while cosmetic reconstruction uses full-texture pixel coordinates.
-        float toShadowClip[16] = {}; toShadowClip[0] = float(main.Target.Width) / main.Viewport[2];
-        toShadowClip[5] = float(main.Target.Height) / main.Viewport[3]; toShadowClip[10] = toShadowClip[15] = 1;
-        toShadowClip[12] = (main.Target.Width - 2 * main.Viewport[0] - main.Viewport[2] - 1) / main.Viewport[2];
-        toShadowClip[13] = (2 * main.Viewport[1] + main.Viewport[3] - main.Target.Height + 1) / main.Viewport[3];
-        float folded[16]; multiply(toShadowClip, constants.ShadowFromClip, folded);
-        std::memcpy(constants.ShadowFromClip, folded, sizeof(folded));
-    }
-    constants.ShadowViewport[0] = 1.0f/main.Target.Width; constants.ShadowViewport[1] = 1.0f/main.Target.Height;
-    constants.ShadowViewport[2] = constants.ShadowViewport[3] = 0;
+    set_full_texture_view(constants, receiving, main.Target.Width, main.Target.Height, main.Viewport,
+        main.FullTextureWorldFromClip);
+    return true;
+}
+
+// The ground takes the view it is drawn with, so the water mirror and other targets light too.
+bool PosixDevice9::Build_Relight_Constants(SdlEnginePixelConstants &constants, bool receiving, const SdlTarget &target) const
+{
+    static_assert(offsetof(SdlEnginePixelConstants, TerrainSunDirection) + sizeof(constants.TerrainSunDirection)
+        - offsetof(SdlEnginePixelConstants, NormalLightDirection) == sizeof(TerrainLight), "the ground's light block");
+    const float viewport[] = {float(Viewport.X), float(Viewport.Y), float(Viewport.Width), float(Viewport.Height),
+        Viewport.MinZ, Viewport.MaxZ};
+    float worldFromClip[16], scale[2];
+    if (!render_full_texture_to_world(&Transforms[D3DTS_VIEW]._11, &Transforms[D3DTS_PROJECTION]._11,
+        target.Width, target.Height, viewport, worldFromClip, scale)) return false;
+    set_full_texture_view(constants, receiving, target.Width, target.Height, viewport, worldFromClip);
+    std::memcpy(&constants.NormalLightDirection[0][0], TerrainLight, sizeof(TerrainLight));
     return true;
 }
 

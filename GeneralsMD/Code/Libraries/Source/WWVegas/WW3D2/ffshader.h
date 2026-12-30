@@ -81,12 +81,12 @@ struct PixelPipelineDescription
 	// across one pixel and a mipmap's faded alpha above the reference still covers them all.
 	bool AlphaToCoverage = false;
 
-	// D3D11 only: the ground's vertex colour holds what the sun leaves (DX11BackendClass::
+	// The ground's vertex colour holds what the sun leaves (DX11BackendClass::
 	// Set_Terrain_Relight), and the program adds the map's sun from the heights' own smooth normal
 	// before anything reads the colour (TERRAIN_RELIGHT_SAMPLING).  Key suffix ",T".
 	bool TerrainRelight = false;
 
-	// D3D11 only, and only with TerrainRelight: the Ground Relief option.  The ground's own relief at
+	// Only with TerrainRelight: the Ground Relief option.  The ground's own relief at
 	// t10 bends the sun's normal and decides the blend between its two tiles (TERRAIN_RELIEF_SAMPLING).
 	// Key suffix ",N".
 	bool TerrainRelief = false;
@@ -557,7 +557,7 @@ const unsigned NORMAL_MAPPED_LIGHTS = 4;
 	"}\n" \
 	"\n"
 
-// The map's sun on the ground per pixel, Direct3D 11 only.  The heightmap is a ten unit grid of byte
+// The map's sun on the ground per pixel.  The heightmap is a ten unit grid of byte
 // heights, two triangles a cell, and doTheLight lit it per vertex: across a 128 pixel HD tile the
 // light ran in straight lines from corner to corner and every cell showed its diagonal.  Under this
 // the tiles bake only what the sun leaves (the ambient and the map's own point lights,
@@ -703,7 +703,7 @@ const unsigned NORMAL_MAPPED_LIGHTS = 4;
 #define TERRAIN_RELIGHT_APPLY \
 	"    input.Diffuse.rgb = terrain_relight(input.Position, input.Diffuse.rgb);\n"
 
-// The Ground Relief option, Direct3D 11 only and only beside the sun per pixel (key suffix ",N").
+// The Ground Relief option, only beside the sun per pixel (key suffix ",N").
 // The ground has no authored relief, so the terrain atlas carries a second one made from itself as a
 // map loads (TerrainRelief.h): the tiles' luminance with everything wider than about 16 texels taken
 // out, so a stain or a painted patch is no dent, squashed to a height in blue, and its slope per atlas

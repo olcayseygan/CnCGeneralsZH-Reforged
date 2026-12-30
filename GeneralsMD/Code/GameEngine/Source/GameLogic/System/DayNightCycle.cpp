@@ -15,6 +15,7 @@
 **	You should have received a copy of the GNU General Public License
 **	along with this program.  If not, see <http://www.gnu.org/licenses/>.
 */
+// Modified 2026 by Jozef Tokarcik for the macOS/Linux port; see NOTICE.md and the git history.
 
 // FILE: DayNightCycle.cpp ////////////////////////////////////////////////////////////////////////
 //
@@ -688,9 +689,8 @@ static void applyMapLightImpl( const DayNightPalette &palette, Real rawAmount, c
 	/* The night look (cloud shadow and water) and the stencil shadows' fade move on steps of their own,
 		 none of which relights anything, so they ease where the light's step would show.  Palettes with
 		 a fixed sun (Apocalypse) leave the clouds, water and stencil alpha untouched. */
-	// On baked-terrain renderers (macOS/Linux/D3D9 where fine==FALSE), each LOOK_STEPS tick
-	// refilters a 1024x1024 cloud mipmap chain on CPU and rebuilds water VBs (#342); use 4 steps.
-	const Int activeLookSteps = fine ? LOOK_STEPS : 4;
+	// off Windows each look step was slow enough to stutter (#342)
+	const Int activeLookSteps = fine && TheGameClient->isNightLookCheap() ? LOOK_STEPS : 4;
 	const Int lookStep = palette.sunMoves ? roundToInt( sky.look * (Real)activeLookSteps ) : theLookStep;
 	const Int stencilStep = palette.sunMoves ? roundToInt( sky.shadow * (Real)STENCIL_STEPS ) : theStencilStep;
 	const Bool lightMoved = !( theStepApplied && theAppliedFine == fine && theAppliedPaletteTag == paletteTag

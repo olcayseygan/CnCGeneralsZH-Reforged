@@ -391,13 +391,23 @@ void W3DGameClient::setNightLook( Real night )
 }
 
 //-------------------------------------------------------------------------------------------------
-/** The full terrain detail on Direct3D 11 with the sun per pixel: the tiles hold only the ambient
+/** The full terrain detail with the sun per pixel (Direct3D 11, or Linux's ground programs): the tiles hold only the ambient
 	and the point lights, the direction and the diffuse reach the ground every frame
 	(HeightMapRenderObjClass::prepareSunPerPixel), and the cycle's ambient rides on as a shader term. */
 //-------------------------------------------------------------------------------------------------
 Bool W3DGameClient::isGroundLitEveryFrame( void )
 {
 	return TheTerrainRenderObject != NULL && TheTerrainRenderObject->sunPerPixelBaked();
+}
+
+//-------------------------------------------------------------------------------------------------
+Bool W3DGameClient::isNightLookCheap( void )
+{
+#ifdef _WIN32
+	return TRUE;
+#else
+	return FALSE;
+#endif
 }
 
 //-------------------------------------------------------------------------------------------------

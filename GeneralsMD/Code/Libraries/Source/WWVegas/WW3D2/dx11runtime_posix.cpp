@@ -28,6 +28,7 @@
 #include "dx11runtime.h"
 #include "dx11twin.h"
 #include "Platform/EngineShaderName.h"
+#include "Platform/RenderTerrain.h"
 
 #include <stddef.h>
 
@@ -71,6 +72,19 @@ void Direct3D11_Atmosphere_Sky() {}
 void Direct3D11_Set_Headlights(const float *, unsigned, const float [3]) {}
 void Direct3D11_Set_Blast_Lights(const float *, unsigned) {}
 bool Direct3D11_Lights_Per_Pixel() { return false; }
+#if defined(__linux__)
+void Direct3D11_Set_Terrain_Relight(bool on) { RenderTerrain::SetRelight(on); }
+void Direct3D11_Set_Terrain_Light(const float * light) { RenderTerrain::SetLight(light); }
+bool Direct3D11_Set_Terrain_Heights(const unsigned char * heights, unsigned width, unsigned height)
+{ return RenderTerrain::SetHeights(heights, width, height); }
+bool Direct3D11_Holds_Terrain_Heights() { return RenderTerrain::HoldsHeights(); }
+void Direct3D11_Set_Terrain_Relief(bool on) { RenderTerrain::SetRelief(on); }
+bool Direct3D11_Set_Terrain_Relief_Map(const unsigned char * rgba, unsigned width, unsigned height)
+{ return RenderTerrain::SetReliefMap(rgba, width, height); }
+bool Direct3D11_Holds_Terrain_Relief() { return RenderTerrain::HoldsRelief(); }
+bool Direct3D11_Set_Terrain_Ledges_Map(const unsigned int * words, unsigned width, unsigned height)
+{ return RenderTerrain::SetLedges(words, width, height); }
+#else
 void Direct3D11_Set_Terrain_Relight(bool) {}
 void Direct3D11_Set_Terrain_Light(const float *) {}
 bool Direct3D11_Set_Terrain_Heights(const unsigned char *, unsigned, unsigned) { return false; }
@@ -79,6 +93,7 @@ void Direct3D11_Set_Terrain_Relief(bool) {}
 bool Direct3D11_Set_Terrain_Relief_Map(const unsigned char *, unsigned, unsigned) { return false; }
 bool Direct3D11_Holds_Terrain_Relief() { return false; }
 bool Direct3D11_Set_Terrain_Ledges_Map(const unsigned int *, unsigned, unsigned) { return false; }
+#endif
 void Direct3D11_Set_Terrain_Snow(bool, bool) {}
 bool Direct3D11_Set_Terrain_Snow_Maps(const unsigned char *, unsigned, unsigned, const unsigned char *, unsigned, unsigned) { return false; }
 void Direct3D11_Update_Terrain_Tracks(const unsigned char *, unsigned, unsigned, unsigned, unsigned, unsigned) {}

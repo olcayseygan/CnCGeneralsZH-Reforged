@@ -1600,12 +1600,151 @@ TEST(direct3d11_modern_water_source_matches_the_upstream_baseline)
 
 namespace {
 
+uint64_t terrain_text_hash(const std::string & text)
+{
+	uint64_t hash = 14695981039346656037ull;
+	for (size_t i = 0; i < text.size(); ++i) hash = (hash ^ (unsigned char)text[i]) * 1099511628211ull;
+	return hash;
+}
+
+struct TerrainCase
+{
+	const char * name;
+	EngineShaderProgram engine;		// ENGINE_SHADER_NONE for a generated program
+	unsigned stages;
+	bool shadow;
+	bool relief_applies;
+	uint64_t plain;				// the SDL text with no terrain bit, recorded before the ground took them
+};
+
+const TerrainCase TERRAIN_CASES[] = {
+	{ "terrain.pso", ENGINE_SHADER_TERRAIN, 0, false, true, 15293488724253329833ull },
+	{ "terrainnoise.pso", ENGINE_SHADER_TERRAIN_NOISE, 0, false, true, 14834326350399023489ull },
+	{ "terrainnoise2.pso", ENGINE_SHADER_TERRAIN_NOISE_2, 0, false, true, 5970790779048279748ull },
+	{ "fterrain.pso", ENGINE_SHADER_FLAT_TERRAIN, 0, false, false, 16831800245653703954ull },
+	{ "fterrain0.pso", ENGINE_SHADER_FLAT_TERRAIN_BASE, 0, false, false, 13920545973335534754ull },
+	{ "fterrainnoise.pso", ENGINE_SHADER_FLAT_TERRAIN_NOISE, 0, false, false, 7302327469599745042ull },
+	{ "fterrainnoise2.pso", ENGINE_SHADER_FLAT_TERRAIN_NOISE_2, 0, false, false, 540431182034075751ull },
+	{ "roadnoise2.pso", ENGINE_SHADER_ROAD_NOISE_2, 0, false, true, 16188978078929228484ull },
+	{ "one stage", ENGINE_SHADER_NONE, 1, false, true, 7002432329685170426ull },
+	{ "one stage, shadowed", ENGINE_SHADER_NONE, 1, true, true, 6470218731877092124ull },
+	{ "two stages", ENGINE_SHADER_NONE, 2, false, true, 2679978569827568979ull },
+	{ "two stages, shadowed", ENGINE_SHADER_NONE, 2, true, true, 6925476084925564093ull },
+};
+
+bool terrain_sdl_text(const TerrainCase & c, const PixelPipelineDescription & pipeline, std::string & hlsl)
+{
+	if (c.engine != ENGINE_SHADER_NONE) {
+		return EngineShader_Pixel_Program(c.engine, pipeline, hlsl, COMBINER_SHADER_TARGET_SDL3_GPU);
+	}
+	CombinerDescription description = {};
+	description.StageCount = c.stages;
+	for (unsigned stage = 0; stage < c.stages; ++stage) {
+		CombinerStage & s = description.Stages[stage];
+		s.ColourOperation = s.AlphaOperation = FF_TOP_MODULATE;
+		s.ColourArgument1 = s.AlphaArgument1 = FF_TA_TEXTURE;
+		s.ColourArgument2 = s.AlphaArgument2 = stage == 0 ? FF_TA_DIFFUSE : FF_TA_CURRENT;
+		s.TextureCoordinateIndex = stage;
+		s.TextureBound = true;
+	}
+	description.ShadowReceiving = c.shadow;
+	description.PixelPipeline = pipeline;
+	return CombinerShader_Generate(description, COMBINER_SHADER_TARGET_SDL3_GPU, hlsl);
+}
+
 bool has(const std::string & text, const char * what)
 {
 	return text.find(what) != std::string::npos;
 }
 
+void check_terrain_slots(const std::string & hlsl)
+{
+	std::vector<int> slots;
+	for (size_t at = hlsl.find("\nTexture2D"); at != std::string::npos; at = hlsl.find("\nTexture2D", at + 1)) {
+		const size_t bind = hlsl.find("register(t", at);
+		CHECK(bind != std::string::npos && bind < hlsl.find('\n', at + 1));
+		if (bind == std::string::npos) return;
+		const int slot = atoi(hlsl.c_str() + bind + 10);
+		CHECK(slot <= 15);
+		for (size_t i = 0; i < slots.size(); ++i) CHECK(slots[i] != slot);
+		slots.push_back(slot);
+	}
+}
+
 } // namespace
+
+TEST(sdl_terrain_ground_programs_take_the_relight_and_the_relief)
+{
+	const char * spirv_val = getenv("ZH_SPIRV_VAL");
+	for (const TerrainCase & c : TERRAIN_CASES) {
+		PixelPipelineDescription pipeline = {};
+		std::string plain;
+		CHECK(terrain_sdl_text(c, pipeline, plain));
+		if (terrain_text_hash(plain) != c.plain) {
+			printf("  %s: plain text hash %lluull\n", c.name, (unsigned long long)terrain_text_hash(plain));
+		}
+		CHECK_EQ(terrain_text_hash(plain), c.plain);
+
+		std::string relit;
+		for (unsigned relief = 0; relief < 2; ++relief) {
+			pipeline.TerrainRelight = true;
+			pipeline.TerrainRelief = relief != 0;
+			pipeline.TerrainSnow = false;
+			std::string hlsl;
+			CHECK(terrain_sdl_text(c, pipeline, hlsl));
+			CHECK(has(hlsl, "TerrainHeights : register(t4, space2)"));
+			CHECK(has(hlsl, "input.Diffuse.rgb = terrain_relight("));
+			CHECK(!has(hlsl, "uint4> TerrainLedges"));
+			if (relief && c.relief_applies) {
+				CHECK(has(hlsl, "Texture2D TerrainRelief : register(t10, space2)"));
+				CHECK(has(hlsl, "TerrainRelief.SampleGrad(TerrainRelief_Sampler,"));
+				CHECK(has(hlsl, "Texture2D<float4> TerrainLedges : register(t11, space2)"));
+				CHECK(has(hlsl, "TerrainLedges.GetDimensions(width, height);\n    width /= 2u;"));
+				CHECK(!has(hlsl, "TerrainLedges.Load(int3(clamp("));
+				CHECK(has(hlsl, "uint4 low = (uint4)round(TerrainLedges.Load(int3(at.x * 2, at.y, 0)) * 65535.0);"));
+				CHECK(has(hlsl, "uint4 high = (uint4)round(TerrainLedges.Load(int3(at.x * 2 + 1, at.y, 0)) * 65535.0);"));
+				CHECK(has(hlsl, "return uint4(low.x | (low.y << 16), low.z | (low.w << 16), high.x | (high.y << 16), high.z | (high.w << 16));"));
+			}
+			else if (relief) {
+				CHECK(hlsl == relit);
+			}
+			else {
+				relit = hlsl;
+			}
+			check_terrain_slots(hlsl);
+
+			std::vector<unsigned char> spirv;
+			std::string log;
+			const bool compiled = SDL3_Compile_HLSL_To_SPIRV(hlsl, false, spirv, log);
+			if (!compiled) printf("  %s%s: HLSL -> SPIR-V failed:\n%s\n", c.name, relief ? ", relief" : "", log.c_str());
+			CHECK(compiled);
+			if (compiled) {
+				unsigned samplers = 0, uniform_buffers = 0;
+				SDL3_Shader_Slots(spirv, false, samplers, uniform_buffers);
+				CHECK(samplers <= 16);
+				std::string msl, why;
+				const bool translated = SDL3_Translate_SPIRV_To_MSL(spirv, false, msl, log);
+				if (!translated) printf("  %s%s: SPIR-V -> MSL failed: %s\n", c.name, relief ? ", relief" : "", log.c_str());
+				CHECK(translated);
+				const bool kept = translated && slots_kept(msl, hlsl, samplers, why);
+				if (translated && !kept) printf("  %s%s: slot contract broken in its MSL: %s\n", c.name, relief ? ", relief" : "", why.c_str());
+				CHECK(kept);
+				if (spirv_val != NULL && *spirv_val != '\0') {
+					std::string output;
+					const bool valid = validate(spirv_val, spirv, output);
+					if (!valid) printf("  %s: spirv-val refused it:\n%s\n", c.name, output.c_str());
+					CHECK(valid);
+				}
+			}
+
+			pipeline.TerrainSnow = true;
+			std::string snowed;
+			CHECK(terrain_sdl_text(c, pipeline, snowed));
+			CHECK(!has(snowed, "TerrainSnow"));
+			CHECK(snowed == hlsl);
+		}
+	}
+}
 
 TEST(sdl_compute_load_only_texture_keeps_its_slot_on_metal)
 {
@@ -1630,3 +1769,18 @@ TEST(sdl_compute_load_only_texture_keeps_its_slot_on_metal)
 	CHECK(has(msl, " Table [[texture(1)]]"));
 }
 
+TEST(sdl_new_slots_go_above_a_typed_declaration)
+{
+	std::string hlsl =
+		"Texture2D Ground : register(t0);\n"
+		"SamplerState First : register(s0);\n"
+		"SamplerState Second : register(s1);\n"
+		"Texture2D<float4> Typed : register(t11);\n"
+		"float4 main() : SV_Target\n"
+		"{\n"
+		"    return Ground.Sample(First, 0) + Ground.Sample(Second, 0) + Typed.Load(0);\n"
+		"}\n";
+	CHECK(SDL3_Shader_Retarget(hlsl, false));
+	CHECK(has(hlsl, "Texture2D Ground_Second : register(t12, space2);"));
+	CHECK(has(hlsl, "SamplerState Ground_Second_Sampler : register(s12, space2);"));
+}

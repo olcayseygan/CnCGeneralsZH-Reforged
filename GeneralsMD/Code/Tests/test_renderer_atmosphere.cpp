@@ -2,6 +2,7 @@
 #include "PosixDevice9.h"
 #include "SdlGpuFrame.h"
 #include "Platform/RenderPost.h"
+#include "Platform/RenderTerrain.h"
 #include "Platform/SunShadow.h"
 #include <SDL3/SDL.h>
 #include <cmath>
@@ -196,6 +197,25 @@ static void check_shafts(IDirect3D9 *api)
     std::printf("shaft dimming across y: one texel caster centre %.2f, weight %.0f\n",middle,rowWeight);
     CHECK(std::fabs(middle-31.5)<=1.5);
 
+    // shade across the bottom of the picture lifts the lit ground beside it, unless the terrain's heights
+    // say what casts it is a hill
+    float light[40]={};light[33]=1.0f;light[34]=32.0f;light[35]=1.0f;
+    RenderTerrain::SetLight(device,light);
+    ShaftFrame band=on;band.CasterLeft=-100;band.CasterRight=100;band.CasterBottom=-40;band.CasterTop=-10;band.Band=1;band.Bias=0.001f;
+    const ShaftRun none=shaft_frame(device,back,band);
+    const std::vector<unsigned char> plain(64*64,0);
+    std::vector<unsigned char> hill(plain);std::fill(hill.begin(),hill.begin()+64*24,(unsigned char)200);
+    CHECK(RenderTerrain::SetHeights(device,plain.data(),64,64));
+    const ShaftRun level=shaft_frame(device,back,band);
+    CHECK(RenderTerrain::SetHeights(device,hill.data(),64,64));
+    const ShaftRun risen=shaft_frame(device,back,band);
+    CHECK(!RenderTerrain::SetHeights(device,nullptr,0,0));
+    std::printf("shaft heights: none %d, flat %d, hill %d\n",green(none.After,8,36),green(level.After,8,36),
+        green(risen.After,8,36));
+    CHECK(green(none.After,8,36)>=SHAFT_GREY+4);
+    CHECK(level.After==none.After);
+    CHECK(std::abs(green(risen.After,8,36)-SHAFT_GREY)<=1);
+    CHECK(green(risen.After,8,36)<=green(none.After,8,36)-4);
     if(back)back->Release();
     device->Release();
 }

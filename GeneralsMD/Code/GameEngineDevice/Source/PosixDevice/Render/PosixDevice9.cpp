@@ -30,6 +30,7 @@
 #include "SdlPipelineCache.h"
 #include "SdlProgramCache.h"
 #include "SdlResourceMirror.h"
+#include "SdlTerrainMaps.h"
 
 #include <stddef.h>
 #include <stdlib.h>
@@ -167,6 +168,7 @@ PosixDevice9::~PosixDevice9()
 	Release_Post(true);
 	Clear_Sun_Shadow();
 	Sun.reset();
+	if (TerrainMaps && Gpu) TerrainMaps->Release(*Gpu);
 	Shore_End();
 	Release_Surfaces();
 	for (int index = 0; index < SAMPLER_COUNT; ++index) {

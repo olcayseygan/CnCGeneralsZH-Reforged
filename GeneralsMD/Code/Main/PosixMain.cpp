@@ -89,7 +89,8 @@
 #include <mutex>
 
 #include "Common/RegistryFile.h"
-#include "PosixDevice/Common/PosixInstallRoot.h"
+#include "InstallRoot.h"
+#include "StartUp.h"
 
 // GLOBALS ////////////////////////////////////////////////////////////////////
 // gameengine names these three; WinMain.cpp defines them on Windows, with these values.
@@ -104,9 +105,7 @@ char *gAppPrefix = s_noAppPrefix; /// So WB can have a different debug log file 
 RenderWindow ApplicationHWnd = NULL;
 Bool ApplicationIsBorderless = FALSE;
 
-static CriticalSection critSec2, critSec3, critSec4, critSec5;
-
-// WinMain's pre-parse: how the window starts, settled before the engine exists.
+// WinMain's pre-parse: how the window starts, settled before the engine exists (StartUp_WindowMode).
 static SdlGameEngine::WindowRequest s_windowRequest = { FALSE, FALSE, FALSE, FALSE, FALSE };
 
 // WinMain's GENERALS_GUID, the name of its one-copy mutex; here the name of a lock file.
@@ -185,10 +184,10 @@ static const char GAME_MODE_NO_ROOT[] =
 	"with the path of your own Zero Hour folder (the one with INIZH.big in it) between the quotes. Or start "
 	"the game once from Desktop Mode to choose the folder there; it is remembered after that.";
 
-/** PosixInstallChooser over SDL: the reason the last choice was refused, if any, in a message box, then
+/** InstallChooser over SDL: the reason the last choice was refused, if any, in a message box, then
 	* the folder dialog.  FALSE when the player cancels, or when the dialog cannot be shown; then the reason
 	* goes into the std::string the context points at, for the message the caller shows. */
-static bool chooseFolderWithSdl( PosixInstallQuestion question, const std::string &why, std::string &chosen, void *context )
+static bool chooseFolderWithSdl( InstallQuestion question, const std::string &why, std::string &chosen, void *context )
 {
 	std::string &failure = *(std::string *)context;
 	if (!SDL_InitSubSystem( SDL_INIT_VIDEO ))
@@ -225,61 +224,15 @@ static bool chooseFolderWithSdl( PosixInstallQuestion question, const std::strin
 	return answer.state == 1;
 }
 
-/** The chooser's stand-in for tests (no test run may need a human at any machine).
-	* ZH_TEST_CHOOSER_ANSWERS names a file of answers, one folder a line; each time the chooser is asked it
-	* takes the next line, and "cancel" or the end of the file cancels.  Nothing is shown: the reason the last
-	* answer was refused, which the dialog's message box would have shown, goes to stderr, as each answer does.
-	* PosixMain treats a start with it set as a packaged first launch; the SDL panel itself was proven by the
-	* user's own eyes (2026-09-27), and test_first_launch_chooser runs this path headless. */
-struct ScriptedAnswers
-{
-	std::vector<std::string> answers;
-	size_t next;
-};
-
-static bool readScriptedAnswers( const char *file, ScriptedAnswers &script )
-{
-	FILE *f = fopen( file, "r" );
-	if (f == NULL)
-		return false;
-	char line[ 4096 ];
-	while (fgets( line, sizeof( line ), f ) != NULL)
-	{
-		size_t n = strlen( line );
-		while (n > 0 && (line[n - 1] == '\n' || line[n - 1] == '\r'))
-			line[--n] = 0;
-		script.answers.push_back( line );
-	}
-	fclose( f );
-	script.next = 0;
-	return true;
-}
-
-static bool chooseFolderFromScript( PosixInstallQuestion question, const std::string &why, std::string &chosen, void *context )
-{
-	ScriptedAnswers &script = *(ScriptedAnswers *)context;
-	if (question == CHOOSE_GENERALS)
-		fprintf( stderr, "generals: chooser (test answers): asked for the Generals folder: %s\n", why.c_str() );
-	else if (!why.empty())
-		fprintf( stderr, "generals: chooser (test answers): refused, asking again: %s\n", why.c_str() );
-	if (script.next >= script.answers.size() || strcasecmp( script.answers[script.next].c_str(), "cancel" ) == 0)
-	{
-		fprintf( stderr, "generals: chooser (test answers): cancel\n" );
-		return false;
-	}
-	chosen = script.answers[script.next++];
-	fprintf( stderr, "generals: chooser (test answers): answer %s\n", chosen.c_str() );
-	return true;
-}
-
-/** The install root (P1 step 4, PosixInstallRoot.h): "-root <dir>"; else Registry.ini's InstallPath while
-	* it still holds the game; else, inside an app bundle, the known places and then the player's own choice
-	* (never in an unattended run: -headless or ZH_UNATTENDED), which is written to Registry.ini's
-	* InstallPath so it is asked once; else the executable's directory.  Read from argv itself rather than
+/** The install root (P1 step 4, InstallRoot.h, as WinMain finds it): "-root <dir>"; else the executable's
+	* folder when Zero Hour is in it; else Registry.ini's InstallPath while it still holds the game; else,
+	* inside an app bundle, the known places and then the player's own choice (never in an unattended run:
+	* -headless or ZH_UNATTENDED), which is written to Registry.ini's InstallPath so it is asked once; else
+	* the executable's directory.  Read from argv itself rather than
 	* EarlyCommandLine.h, whose values end at a space, because a path may have one. */
 static Bool chooseInstallRoot( int argc, char *argv[], const std::vector<std::string> &overlays, char *out, size_t outSize )
 {
-	PosixInstallRequest request;
+	InstallRequest request;
 	Bool unattended = FALSE;
 	for (int i = 1; i < argc; ++i)
 	{
@@ -293,11 +246,11 @@ static Bool chooseInstallRoot( int argc, char *argv[], const std::vector<std::st
 	char buffer[ 4096 ];
 	getExecutableDirectory( buffer, sizeof( buffer ), FALSE );
 	request.executableDirectory = buffer;
-	request.insideAppBundle = isExecutablePackaged() != FALSE;		// a macOS app, or a Linux package (P3)
+	request.packaged = isExecutablePackaged() != FALSE;		// a macOS app, or a Linux package (P3)
 	request.home = findHomeDirectory( buffer, sizeof( buffer ) ) ? buffer : "";
 	if (isExecutableInAppBundle())
 		request.forbidden.push_back( request.executableDirectory + "/../.." );	// the bundle
-	else if (request.insideAppBundle)
+	else if (request.packaged)
 		request.forbidden.push_back( request.executableDirectory + "/.." );		// the Linux package
 	request.forbidden.insert( request.forbidden.end(), overlays.begin(), overlays.end() );
 	request.registryFile = findRegistryFile( buffer, sizeof( buffer ) ) ? buffer : "";
@@ -305,23 +258,23 @@ static Bool chooseInstallRoot( int argc, char *argv[], const std::vector<std::st
 	const bool gameMode = inSteamGameMode();
 	request.chooser = unattended || gameMode ? NULL : chooseFolderWithSdl;
 	request.chooserContext = &dialogFailure;
-	ScriptedAnswers script;
+	ScriptedInstallAnswers script;
 	const char *answers = getenv( "ZH_TEST_CHOOSER_ANSWERS" );
 	const bool scripted = answers != NULL && answers[0] != 0;
 	if (scripted)
 	{
-		if (!readScriptedAnswers( answers, script ))
+		if (!ReadScriptedInstallAnswers( answers, script ))
 		{
 			fprintf( stderr, "generals: cannot read ZH_TEST_CHOOSER_ANSWERS %s\n", answers );
 			return FALSE;
 		}
-		request.insideAppBundle = true;		// a packaged first launch, whatever the executable's place
-		request.chooser = chooseFolderFromScript;
+		request.packaged = true;		// a packaged first launch, whatever the executable's place
+		request.chooser = ChooseInstallFolderFromScript;
 		request.chooserContext = &script;
 	}
 
-	PosixInstallChoice choice;
-	if (!PosixChooseInstallRoot( request, choice ))
+	InstallChoice choice;
+	if (!ChooseInstallRoot( request, choice ))
 	{
 		// the dialog's own failure, when it failed, says more than "none was chosen"; Game Mode has no dialog
 		std::string problem = dialogFailure.empty() ? choice.problem
@@ -329,7 +282,7 @@ static Bool chooseInstallRoot( int argc, char *argv[], const std::vector<std::st
 		if (gameMode && !unattended && !scripted)
 			problem = GAME_MODE_NO_ROOT;
 		fprintf( stderr, "generals: %s\n", problem.c_str() );
-		if (request.insideAppBundle && !unattended && !scripted)
+		if (request.packaged && !unattended && !scripted)
 		{
 			activateThisApp();
 			SDL_ShowSimpleMessageBox( SDL_MESSAGEBOX_ERROR, "Zero Hour Reforged", problem.c_str(), NULL );
@@ -437,15 +390,7 @@ static Bool takeOneCopyLock( void )
 //=============================================================================
 int main( int argc, char *argv[] )
 {
-	GameSpeed_markMainStarted();
-#if defined(_DEBUG) || defined(_INTERNAL)
-	{
-		// -initspeed <percent>: start at that game speed instead of the native one (WinMain.cpp has why)
-		char initSpeed[ 16 ];
-		if( findEarlyCommandLineValue( L"-initspeed", initSpeed, sizeof( initSpeed ) ) )
-			GameSpeed_set( ClampPlayerGameSpeedPercent( atoi( initSpeed ) ) );
-	}
-#endif
+	StartUp_GameSpeed();
 	// Before anything else, and before another thread exists: a crash from here on leaves
 	// ReleaseCrashInfo.txt, as WinMain's _set_se_translator and SetUnhandledExceptionFilter make it on Windows.
 	installCrashHandlers();
@@ -465,10 +410,7 @@ int main( int argc, char *argv[] )
 
 	try {
 
-		TheUnicodeStringCriticalSection = &critSec2;
-		TheDmaCriticalSection = &critSec3;
-		TheMemoryPoolCriticalSection = &critSec4;
-		TheDebugLogCriticalSection = &critSec5;
+		StartUp_SetCriticalSections();
 
 		std::vector<std::string> overlays;
 		if (!chooseOverlays( argc, argv, overlays ))
@@ -498,91 +440,21 @@ int main( int argc, char *argv[] )
 
 		// The window mode, as WinMain settles it: Options.ini's saved mode, then the command line over it.
 		{
-			const int savedMode = getEarlyOptionInt( "WindowMode", WINDOW_MODE_FULLSCREEN, 0, WINDOW_MODE_COUNT - 1 );
-			s_windowRequest.borderless = (savedMode == WINDOW_MODE_BORDERLESS);
-			s_windowRequest.windowed = (savedMode != WINDOW_MODE_FULLSCREEN);
-		}
-		for (int i = 1; i < argc; ++i)
-		{
-			if (strcasecmp( argv[i], "-win" ) == 0)
-			{
-				s_windowRequest.windowed = TRUE;
-				s_windowRequest.borderless = FALSE;	// an explicit -win beats a borderless Options.ini
-			}
-			if (strcasecmp( argv[i], "-fullscreen" ) == 0)
-			{
-				s_windowRequest.windowed = FALSE;
-				s_windowRequest.borderless = FALSE;
-			}
-			if (strcasecmp( argv[i], "-borderless" ) == 0)
-			{
-				s_windowRequest.windowed = TRUE;
-				s_windowRequest.borderless = TRUE;
-			}
-			if (strcasecmp( argv[i], "-headless" ) == 0)
-			{
-				s_windowRequest.windowed = TRUE;
-				s_windowRequest.headless = TRUE;
-			}
-			if (strcasecmp( argv[i], "-hiddenwindow" ) == 0)
-			{
-				s_windowRequest.windowed = TRUE;
-				s_windowRequest.hidden = TRUE;
-			}
-			if (strcasecmp( argv[i], "-offscreen" ) == 0)
-			{
-				s_windowRequest.windowed = TRUE;
-				s_windowRequest.offscreen = TRUE;
-			}
-		}
-		/* -hiddenwindow, or ZH_HIDDEN_WINDOW=1: the game draws exactly as it does in a window - the device
-			 renders into its own back buffer, which -screenshot, -video and the frame dumps read - but the
-			 window is never shown.  It is for harnesses and automated runs, so they do not put windows in front
-			 of the person using the machine.  A window means windowed: a hidden one never takes the display
-			 fullscreen.  -headless, which draws nothing, is unaffected. */
-		{
-			const char *hidden = getenv( "ZH_HIDDEN_WINDOW" );
-			if (hidden != NULL && hidden[0] != '\0' && strcmp( hidden, "0" ) != 0)
-			{
-				s_windowRequest.windowed = TRUE;
-				s_windowRequest.hidden = TRUE;
-			}
-		}
-		/* -offscreen, or ZH_OFFSCREEN=1: no window at all, for a host with no window server (a worker reached
-			 over ssh, CI).  The game runs as it does in a hidden window - it is not -headless: every frame is
-			 drawn - but into the device's own target, and nothing is presented to a display.  SdlGameEngine
-			 starts SDL's video without a window and asks the device for an offscreen frame; like a hidden
-			 window, it is silent.  ZH_OFFSCREEN_HZ=<n> paces the frames at n a second in place of vsync. */
-		{
-			const char *offscreen = getenv( "ZH_OFFSCREEN" );
-			if (offscreen != NULL && offscreen[0] != '\0' && strcmp( offscreen, "0" ) != 0)
-			{
-				s_windowRequest.windowed = TRUE;
-				s_windowRequest.offscreen = TRUE;
-			}
+			const StartUpWindow window = StartUp_WindowMode( argc, argv );
+			s_windowRequest.headless = window.headless;
+			s_windowRequest.windowed = window.windowed;
+			s_windowRequest.borderless = window.borderless;
+			s_windowRequest.hidden = window.hidden;
+			s_windowRequest.offscreen = window.offscreen;
 		}
 
-		// start the log
-		DEBUG_INIT(DEBUG_FLAGS_DEFAULT);
-		DEBUG_ASSERTCRASH( GameSpeed_readsBeforeMain() == 0, ( "%d reads of the game speed before main: a dynamic initialiser caches it", GameSpeed_readsBeforeMain() ) );
-		initMemoryManager();
+		// the log, the memory manager and the version
+		StartUp_Begin();
 
-		// Set up version info
-		TheVersion = NEW Version;
-		TheVersion->setVersion(VERSION_MAJOR, VERSION_MINOR, VERSION_BUILDNUM, VERSION_LOCALBUILDNUM,
-			AsciiString(VERSION_BUILDUSER), AsciiString(VERSION_BUILDLOC),
-			AsciiString(__TIME__), AsciiString(__DATE__));
-
-		/* -multiInstance lets a second copy start, as on Windows: one copy at a time is right for a
-			 player and wrong for a test, where a network game needs two processes on one machine. */
-		const Bool oneCopyIsEnough = (findEarlyCommandLineOption( L"-multiInstance" ) == NULL);
-		if (oneCopyIsEnough && !takeOneCopyLock())
+		if (StartUp_OneCopyIsEnough() && !takeOneCopyLock())
 		{
 			DEBUG_LOG(("Generals is already running...Bail!\n"));
-			delete TheVersion;
-			TheVersion = NULL;
-			shutdownMemoryManager();
-			DEBUG_SHUTDOWN();
+			StartUp_End();
 			return 0;
 		}
 		DEBUG_LOG(("Create GeneralsMutex okay.\n"));
@@ -593,43 +465,14 @@ int main( int argc, char *argv[] )
 		GameMain(argc, argv);
 		SdlGameEngine_releaseWindow();		// after the engine, as WinMain's DestroyWindow
 
-		delete TheVersion;
-		TheVersion = NULL;
-
-	#ifdef MEMORYPOOL_DEBUG
-		TheMemoryPoolFactory->debugMemoryReport(REPORT_POOLINFO | REPORT_POOL_OVERFLOW | REPORT_SIMPLE_LEAKS, 0, 0);
-	#endif
-	#if defined(_DEBUG) || defined(_INTERNAL)
-		TheMemoryPoolFactory->memoryPoolUsageReport("AAAMemStats");
-	#endif
-
-		// close the log
-		shutdownMemoryManager();
-		DEBUG_SHUTDOWN();
-	}
-	// As WinMain: name what escaped the engine, and leave through ReleaseCrash so no destructor runs.
-	catch (const INIException &e)
-	{
-		RELEASE_CRASH((e.mFailureMessage ? e.mFailureMessage : "Uncaught INI exception in main"));
-	}
-	catch (ErrorCode ec)
-	{
-		if (ec == ERROR_OUT_OF_MEMORY)
-		{
-			ReleaseCrashOutOfMemory("main");
-		}
-		char why[ 64 ];
-		snprintf( why, sizeof(why), "Uncaught ErrorCode 0x%08x in main", (UnsignedInt)ec );
-		RELEASE_CRASH((why));
+		StartUp_End();
 	}
 	catch (...)
 	{
-		RELEASE_CRASH(("Uncaught exception in main"));
+		StartUp_CrashOnEscape( "main" );
 	}
 
-	TheUnicodeStringCriticalSection = NULL;
-	TheDmaCriticalSection = NULL;
-	TheMemoryPoolCriticalSection = NULL;
+	StartUp_ClearCriticalSections();
 
 	return 0;
 

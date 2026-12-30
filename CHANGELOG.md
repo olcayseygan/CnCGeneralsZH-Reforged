@@ -462,6 +462,12 @@ In a co-op campaign the game waits for the opening camera to finish before handi
 
 The title screen that shows while the game starts had a pale line along the top and down the left edge of the screen. The picture is stretched to fill the screen, and its first row and column were blended with the white that sits beside the picture in its file. The edges are black now, and a picture drawn larger than it was made no longer picks up what lies beside it.
 
+On Windows, a generals.exe that is not in your Zero Hour folder now finds the game by itself, as the Mac and Linux versions do: in Steam's libraries, in the folder the EA installer or the EA app registered, and in the usual folders under Program Files. A copy you built yourself starts where it was built, with no .big files to copy beside it, and nothing is written into your Zero Hour folder. If your game is somewhere else, start it with -root and the folder in quotes. The launcher puts the game in your Zero Hour folder, so for it nothing changes.
+
+Steam's Play button and a double click on generals.exe now start the game itself. They used to open the launcher instead, or stop on a "please start it from its launcher" message where none was installed. The launcher still starts the game as before, and it is still where updates come from.
+
+On Windows, when the game cannot find your Zero Hour folder, it now asks you for it once and remembers your answer, as the Mac and Linux versions do. It used to stop with a message about missing files. It also looks for the original Generals in a "Command and Conquer Generals" folder beside Zero Hour, and on Mac and Linux, a game started from inside your Zero Hour folder now always uses that folder.
+
 ## The fog keeps its secrets
 
 An enemy building you had never seen gave itself away. The grass, trees and props under it vanished the moment it went up, so a bare patch the size of a Barracks in the fog told you where to send the Aurora. The ground now stays as it was until you see the building yourself. The other way round leaked too: a building you had scouted keeps standing in the fog as you last saw it, but when it was sold or destroyed out of your sight its shadow went at once. The picture now keeps its own shadow until you go back and look.

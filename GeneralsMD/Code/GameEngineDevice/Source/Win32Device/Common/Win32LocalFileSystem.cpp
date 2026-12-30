@@ -34,6 +34,7 @@
 #include "Win32Device/Common/Win32LocalFileSystem.h"
 #include "Win32Device/Common/Win32LocalFile.h"
 #include <io.h>
+#include "installfallback.h"	// the player's Zero Hour, for a build started outside it
 
 Win32LocalFileSystem::Win32LocalFileSystem() : LocalFileSystem() 
 {
@@ -70,7 +71,10 @@ File * Win32LocalFileSystem::openFile(const Char *filename, Int access /* = 0 */
 		}
 	}
 
-	if (file->open(filename, access) == FALSE) {
+	// A read the build's own folder cannot answer comes from the player's Zero Hour, when the exe is not in
+	// it (installfallback.h).  Writes stay here, so nothing is ever written into the install.
+	const std::string resolved = (access & File::WRITE) ? std::string(filename) : InstallFallback_Resolve(filename);
+	if (file->open(resolved.c_str(), access) == FALSE) {
 		file->close();
 		file->deleteInstance();
 		file = NULL;
@@ -116,27 +120,29 @@ void Win32LocalFileSystem::reset()
 Bool Win32LocalFileSystem::doesFileExist(const Char *filename) const
 {
 	//USE_PERF_TIMER(Win32LocalFileSystem_doesFileExist)
-	if (access(filename, 0) == 0) {
+	if (access(InstallFallback_Resolve(filename).c_str(), 0) == 0) {
 		return TRUE;
 	}
 	return FALSE;
 }
 
-void Win32LocalFileSystem::getFileListInDirectory(const AsciiString& currentDirectory, const AsciiString& originalDirectory, const AsciiString& searchName, FilenameList & filenameList, Bool searchSubdirectories) const
+// The files under `disk` + originalDirectory + currentDirectory, listed by originalDirectory +
+// currentDirectory + their name: `disk` is "" for the working directory and the fallback root's folder
+// for the player's Zero Hour, and the names are the same for both, so each resolves as openFile does.
+static void collectFileList(const AsciiString& disk, const AsciiString& currentDirectory, const AsciiString& originalDirectory, const AsciiString& searchName, FilenameList & filenameList, Bool searchSubdirectories)
 {
 	HANDLE fileHandle = NULL;
 	WIN32_FIND_DATA findData;
 
-	char search[_MAX_PATH];
 	AsciiString asciisearch;
-	asciisearch = originalDirectory;
+	asciisearch = disk;
+	asciisearch.concat(originalDirectory);
 	asciisearch.concat(currentDirectory);
 	asciisearch.concat(searchName);
-	strcpy(search, asciisearch.str());
 
 	Bool done = FALSE;
 
-	fileHandle = FindFirstFile(search, &findData);
+	fileHandle = FindFirstFile(asciisearch.str(), &findData);
 	done = (fileHandle == INVALID_HANDLE_VALUE);
 
 	while (!done)	{
@@ -155,11 +161,14 @@ void Win32LocalFileSystem::getFileListInDirectory(const AsciiString& currentDire
 
 		done = (FindNextFile(fileHandle, &findData) == 0);
 	}
-	FindClose(fileHandle);
+	if (fileHandle != INVALID_HANDLE_VALUE) {
+		FindClose(fileHandle);
+	}
 
 	if (searchSubdirectories) {
 		AsciiString subdirsearch;
-		subdirsearch = originalDirectory;
+		subdirsearch = disk;
+		subdirsearch.concat(originalDirectory);
 		subdirsearch.concat(currentDirectory);
 		subdirsearch.concat("*.");
 		fileHandle = FindFirstFile(subdirsearch.str(), &findData);
@@ -175,22 +184,42 @@ void Win32LocalFileSystem::getFileListInDirectory(const AsciiString& currentDire
 					tempsearchstr.concat('\\');
 					
 					// recursively add files in subdirectories if required.
-					getFileListInDirectory(tempsearchstr, originalDirectory, searchName, filenameList, searchSubdirectories);
+					collectFileList(disk, tempsearchstr, originalDirectory, searchName, filenameList, searchSubdirectories);
 			}
 
 			done = (FindNextFile(fileHandle, &findData) == 0);
 		}
 
-		FindClose(fileHandle);
+		if (fileHandle != INVALID_HANDLE_VALUE) {
+			FindClose(fileHandle);
+		}
 	}
+}
 
+void Win32LocalFileSystem::getFileListInDirectory(const AsciiString& currentDirectory, const AsciiString& originalDirectory, const AsciiString& searchName, FilenameList & filenameList, Bool searchSubdirectories) const
+{
+	collectFileList(AsciiString::TheEmptyString, currentDirectory, originalDirectory, searchName, filenameList, searchSubdirectories);
+
+	// A relative folder is also the player's Zero Hour's, when the exe is not in it (installfallback.h):
+	// the archives beside the exe are the install's, and so is its ZH_Generals.  The set keeps one entry
+	// per name, and openFile reads the build's own copy of a name both folders have.
+	AsciiString relative = originalDirectory;
+	relative.concat(currentDirectory);
+	const std::string &root = InstallFallback_Root();
+	if (!root.empty() && InstallFallback_Is_Relative(relative.str())) {
+		AsciiString disk = root.c_str();
+		if (!disk.endsWith("\\") && !disk.endsWith("/")) {
+			disk.concat('\\');
+		}
+		collectFileList(disk, currentDirectory, originalDirectory, searchName, filenameList, searchSubdirectories);
+	}
 }
 
 Bool Win32LocalFileSystem::getFileInfo(const AsciiString& filename, FileInfo *fileInfo) const 
 {
 	WIN32_FIND_DATA findData;
 	HANDLE findHandle = NULL;
-	findHandle = FindFirstFile(filename.str(), &findData);
+	findHandle = FindFirstFile(InstallFallback_Resolve(filename.str()).c_str(), &findData);
 
 	if (findHandle == INVALID_HANDLE_VALUE) {
 		return FALSE;

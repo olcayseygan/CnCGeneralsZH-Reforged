@@ -1394,7 +1394,7 @@ void GameEngine::init( int argc, char *argv[] )
 			DEBUG_LOG(("GameEngine::init - Data\\INI\\Default\\GameData.ini is in no archive under %s\n", gameDirectory));
 
 			AsciiString message;
-			message.format("Zero Hour's game files are not in\n\n%s\n\nThis generals.exe has to be in the Zero Hour folder, the one with INIZH.big in it. Run install.bat from the zip instead of starting the game in the folder it was unzipped to.", gameDirectory);
+			message.format("Zero Hour's game files are not in\n\n%s\n\nThis generals.exe has to be in the Zero Hour folder, the one with INIZH.big in it, or be told where that folder is: start it with -root followed by the folder, in quotes. Run install.bat from the zip instead of starting the game in the folder it was unzipped to.", gameDirectory);
 			MessageBoxWrapper( message.str(), "Command & Conquer Generals Zero Hour", MSGBOX_OK | MSGBOX_TASKMODAL | MSGBOX_ICONERROR );
 			_exit(1);
 		}

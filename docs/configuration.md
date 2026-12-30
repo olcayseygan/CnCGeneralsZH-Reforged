@@ -15,7 +15,7 @@
 | `-quickstart` | Skips the intro movie, the shell map and the menu animations |
 | `-nologo`, `-novideo` | Skips the EA logo, or every movie |
 | `-noaudio` | Starts with every sound off |
-| `-root <folder>` | Points macOS/Linux at a specific Zero Hour install folder |
+| `-root <folder>` | Points the game at a specific Zero Hour install folder (on Windows, for an exe outside it; in quotes when the path has spaces) |
 
 ### Unattended computer matches (testing)
 
@@ -56,16 +56,18 @@ A button's own letter still beats its cell's. `CommandButtonHotKey Command_Trans
 `Key = M` keys that button only while it stands in the third cell, so the passenger buttons of one
 transport can each have their own key.
 
-## macOS and Linux install discovery
+## Install discovery
 
 Saves and replays go to `~/Library/Application Support/Command and Conquer Generals Zero Hour Data`
-on macOS and `~/.local/share/Command and Conquer Generals Zero Hour Data` on Linux. The game looks
-for your Zero Hour folder in this order (first match wins, `PosixInstallRoot.cpp`, `PosixChooseInstallRoot`):
+on macOS and `~/.local/share/Command and Conquer Generals Zero Hour Data` on Linux. On every platform
+the game looks for your Zero Hour folder in this order (first match wins, `Main/InstallRoot.cpp`,
+`ChooseInstallRoot`):
 
 1. `-root <folder>` on the command line
-2. `InstallPath` in `Registry.ini` in the data folder above, while it still holds the game
-3. The known places below, for the staged build (`build-linux/ZeroHourReforged/bin/generals`) and the packages. A bare `build-linux/generals` uses its own folder instead
-4. A folder chooser, asked until the choice holds Zero Hour. The answer goes into `Registry.ini`
+2. The executable's own folder, when Zero Hour is in it (a launcher's or Steam's install)
+3. The remembered `InstallPath`, while it still holds the game: in `Registry.ini` in the data folder above, and on Windows in the registry (yours, then the machine's)
+4. The known places: on Windows the folders the registry and Steam name and the EA, Origin and GOG folders under Program Files; on macOS and Linux the table below, for the staged build (`build-linux/ZeroHourReforged/bin/generals`) and the packages. A bare `build-linux/generals` uses its own folder instead
+5. A folder chooser, asked until the choice holds Zero Hour. The answer is remembered (`Registry.ini`, or on Windows `HKEY_CURRENT_USER`)
 
 | Where | Linux | macOS |
 |:--|:--|:--|
@@ -78,8 +80,8 @@ for your Zero Hour folder in this order (first match wins, `PosixInstallRoot.cpp
 `<name>` is any of `Command & Conquer Generals Zero Hour`, `Command and Conquer Generals Zero Hour`,
 `Command & Conquer Generals - Zero Hour`, `Command & Conquer(tm) Generals Zero Hour` or `Zero Hour`,
 spelled exactly. A folder counts when it holds `INIZH.big` and the original Generals' `Textures.big`
-is in it, in `ZH_Generals/`, in `../Command & Conquer Generals` or `../Command & Conquer(tm) Generals`
-beside it, or in the folder `Generals\InstallPath` in `Registry.ini` names. File names match in any
+is in it, in `ZH_Generals/`, in `../Command & Conquer Generals`, `../Command & Conquer(tm) Generals` or
+`../Command and Conquer Generals` beside it, or in the folder `Generals\InstallPath` in `Registry.ini` names. File names match in any
 case. When only Generals is missing, the chooser asks for its folder too.
 
 ### Extracting from discs or an `.iso`

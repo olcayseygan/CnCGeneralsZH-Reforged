@@ -3150,7 +3150,6 @@ GameEngineDevice/Include/MilesAudioDevice/AudioMixPolicy.h
 GameEngineDevice/Include/MilesAudioDevice/MilesAudioManager.h
 GameEngineDevice/Include/PosixDevice/Common/PosixFileResolutionDump.h
 GameEngineDevice/Include/PosixDevice/Common/PosixGameEngine.h
-GameEngineDevice/Include/PosixDevice/Common/PosixInstallRoot.h
 GameEngineDevice/Include/PosixDevice/Common/PosixLocalFile.h
 GameEngineDevice/Include/PosixDevice/Common/PosixLocalFileSystem.h
 GameEngineDevice/Include/SdlDevice/Common/SdlDisplays.h
@@ -3298,7 +3297,6 @@ GameEngineDevice/Source/PosixDevice/Common/PosixFileResolutionDump.cpp
 GameEngineDevice/Source/PosixDevice/Common/PosixGameEngine.cpp
 GameEngineDevice/Source/PosixDevice/Common/PosixLocalFile.cpp
 GameEngineDevice/Source/PosixDevice/Common/PosixLocalFileSystem.cpp
-GameEngineDevice/Source/PosixDevice/Install/PosixInstallRoot.cpp
 GameEngineDevice/Source/PosixDevice/Render/DrawCapture.h
 GameEngineDevice/Source/PosixDevice/Render/PosixD3D9Caps.cpp
 GameEngineDevice/Source/PosixDevice/Render/PosixD3D9Caps.h
@@ -4188,6 +4186,8 @@ Libraries/Source/WWVegas/WWLib/index.h
 Libraries/Source/WWVegas/WWLib/ini.cpp
 Libraries/Source/WWVegas/WWLib/ini.h
 Libraries/Source/WWVegas/WWLib/inisup.h
+Libraries/Source/WWVegas/WWLib/installfallback.cpp
+Libraries/Source/WWVegas/WWLib/installfallback.h
 Libraries/Source/WWVegas/WWLib/int.cpp
 Libraries/Source/WWVegas/WWLib/int.h
 Libraries/Source/WWVegas/WWLib/iostruct.h
@@ -4647,11 +4647,15 @@ Libraries/Source/sdl3-metal-windowless.patch
 Libraries/Source/template.cpp
 Libraries/Source/template.h
 Main/Generals.ico
+Main/InstallRoot.cpp
+Main/InstallRoot.h
 Main/OpeningTable.cpp
 Main/OpeningTable.h
 Main/OpeningText.h
 Main/PosixMain.cpp
 Main/RTS.RC
+Main/StartUp.cpp
+Main/StartUp.h
 Main/WinMain.cpp
 Main/WinMain.h
 Main/resource.h
@@ -4794,6 +4798,7 @@ Tests/test_hazard_cloud_shared.cpp
 Tests/test_hostile_map.inc
 Tests/test_hotkey_scheme.inc
 Tests/test_hotkey_scheme_map.inc
+Tests/test_install_fallback.cpp
 Tests/test_install_guard.sh
 Tests/test_install_root.cpp
 Tests/test_install_textures.cpp

@@ -23,6 +23,9 @@
 // weather make of the light.  W3DModelPreview.cpp draws it.  A place on the way is how far along
 // it lies and how far across; what the unit has travelled goes past it.  Client only: its dice are
 // its own, seeded off the wall clock.
+//
+// A building stands still, and the eye goes round it instead: the same way bent into a ring about it
+// (StageWay::layRound).
 ////////////////////////////////////////////////////////////////////////////////////////////////////
 
 #pragma once
@@ -171,7 +174,8 @@ struct StageLand
 {
 	Real phase[ 6 ];
 	Real rolls;
-	StageLand( Int climate, StageDice &dice )
+	Real clearing;										///< how far round nought it is level, for a building to stand on; 0 along a way
+	StageLand( Int climate, StageDice &dice ) : clearing( 0.0f )
 	{
 		static const Real ROLLS[ STAGE_CLIMATES ] = { 1.25f, 1.0f, 1.1f };
 		rolls = ROLLS[ climate ];
@@ -180,8 +184,11 @@ struct StageLand
 	}
 	Real height( double along, Real across ) const
 	{
-		const Real near1 = 1.6f * wave( along, 95.0, phase[ 0 ] ) + 0.8f * wave( along, 41.0, phase[ 1 ] - across / 160.0f );
-		const Real aside = std::min( std::max( ( fabsf( across + 20.0f ) - 60.0f ) / 420.0f, 0.0f ), 1.0f );
+		const Real EDGE = 60.0f, RISES_OVER = 420.0f;
+		const Real off = clearing > 0.0f ? hypotf( (Real)along, across ) - clearing : fabsf( across + 20.0f ) - 60.0f;
+		const Real level = clearing > 0.0f ? std::min( std::max( off / EDGE, 0.0f ), 1.0f ) : 1.0f;
+		const Real near1 = level * ( 1.6f * wave( along, 95.0, phase[ 0 ] ) + 0.8f * wave( along, 41.0, phase[ 1 ] - across / 160.0f ) );
+		const Real aside = std::min( std::max( off / RISES_OVER, 0.0f ), 1.0f );
 		if( aside == 0.0f )
 			return near1;
 		const Real hills = 17.0f * wave( along, 260.0, phase[ 2 ] - across / 300.0f ) + 9.0f * wave( along, 130.0, phase[ 3 ] + across / 170.0f ) + 5.0f;
@@ -261,6 +268,10 @@ public:
 	/// what has come up to the picture's edge since the last call; the first lays all in sight, back to behind.
 	/// The foreground goes by its own odometer: it is laid out nearer to a small unit, so more of it goes by
 	std::vector< StageThing > lay( double travelled, double foregroundTravelled, const StageSight &sight, Real behind );
+	/** All that stands round a building at once, along and across its places from the building's middle: the way
+		* bent into a ring that far off, which the eye goes round on, and low growth on the clearing between.
+		* Nothing tall stands inside the ring, where it would come between the two. */
+	std::vector< StageThing > layRound( Real clearing, Real eyeAway );
 	/// all that was laid is out of sight at once: the next call lays another country
 	void leave( void )
 	{
@@ -563,6 +574,65 @@ inline std::vector< StageThing > StageWay::lay( double travelled, double foregro
 	layLane( FOREGROUND, foregroundTravelled - sight.comesIn( STAGE_LANES[ FOREGROUND ].high, FOREGROUND_REACH ) );
 	for( Int lane = FOREGROUND + 1; lane < LANES; ++lane )
 		layLane( lane, travelled - sight.comesIn( STAGE_LANES[ lane ].high, STAGE_MOST_REACH ) );
+	return m_laid;
+}
+
+inline std::vector< StageThing > StageWay::layRound( Real clearing, Real eyeAway )
+{
+	const Real FULL_TURN = 6.2831853f, QUARTER = 1.5707963f;
+	leave();
+	m_laid.clear();
+	if( eyeAway <= 0.0f )
+		return m_laid;
+	const double round = FULL_TURN * eyeAway;
+	for( Int lane = VERGE; lane < LANES; ++lane )
+	{
+		m_next[ lane ] = m_dice.between( 0.0f, 100.0f );
+		layLane( lane, round );
+	}
+	// Take the ground again after the bend, including where the two ends meet.
+	m_taken.clear();
+	size_t kept = 0;
+	for( size_t i = 0; i < m_laid.size(); ++i )
+	{
+		StageThing &thing = m_laid[ i ];
+		const Real bearing = (Real)( thing.along / eyeAway ), away = eyeAway - thing.across;
+		thing.along = away * cosf( bearing );
+		thing.across = away * sinf( bearing );
+		thing.turn += bearing + QUARTER;
+		if( away > clearing + thing.reach && claim( thing.along, thing.across, thing.reach ) )
+			m_laid[ kept++ ] = thing;
+	}
+	m_laid.resize( kept );
+
+	const Int LAMPS = 4;
+	const Real INWARD = 3.1415927f;
+	const Pick lamp = any( STAGE_LAMP );
+	for( Int i = 0; i < LAMPS && lamp.stock != NOTHING; ++i )
+	{
+		const Real bearing = QUARTER * ( i + 0.5f ), away = std::max( eyeAway, clearing ) + lamp.reach + 1.0f;
+		const Real along = away * cosf( bearing ), across = away * sinf( bearing );
+		if( claim( along, across, lamp.reach ) )
+			put( lamp.stock, along, across, STAGE_FACING + bearing + INWARD, 1.0f );
+	}
+	static const struct { Int pool; Real smallest, largest; } LOW[] =
+	{
+		{ STAGE_TUFT, 0.35f, 0.7f }, { STAGE_SHRUB, 0.5f, 0.9f }, { STAGE_TUFT, 0.3f, 0.6f }, { STAGE_STONE, 0.25f, 0.6f }, { STAGE_SANDBAG, 1.0f, 1.0f },
+	};
+	const Int KINDS = sizeof( LOW ) / sizeof( LOW[ 0 ] );
+	const Real BEFORE_EYE = 0.72f, ONE_FOR = 2600.0f;		// of the way out to the eye; units of ground to each
+	const Real from = clearing + 16.0f, to = std::max( BEFORE_EYE * eyeAway, from );
+	const Int count = (Int)( 0.5f * FULL_TURN * ( to * to - from * from ) / ONE_FOR );
+	for( Int i = 0; i < count; ++i )
+	{
+		const Int kind = m_dice.below( KINDS );
+		const Pick low = any( LOW[ kind ].pool );
+		const Real scale = m_dice.between( LOW[ kind ].smallest, LOW[ kind ].largest );
+		const Real away = sqrtf( m_dice.between( from * from, to * to ) ), bearing = m_dice.between( 0.0f, FULL_TURN );
+		const Real along = away * cosf( bearing ), across = away * sinf( bearing );
+		if( low.stock != NOTHING && away > clearing + low.reach * scale && claim( along, across, low.reach * scale ) )
+			put( low.stock, along, across, m_dice.between( 0.0f, FULL_TURN ), scale );
+	}
 	return m_laid;
 }
 

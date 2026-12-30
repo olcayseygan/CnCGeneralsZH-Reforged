@@ -26833,6 +26833,22 @@ SKIN:TunnelLamps
 "Lampes de mine"
 END
 
+SKIN:MineMonster
+"Monstre de mine"
+END
+
+SKIN:SandbagArmor
+"Sacs de sable"
+END
+
+SKIN:MineRoller
+"Rouleau à mines"
+END
+
+SKIN:ReserveFuel
+"Bidons"
+END
+
 GUI:MvpUnits
 "Unités détruites"
 END

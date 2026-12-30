@@ -27025,6 +27025,22 @@ SKIN:TunnelLamps
 "چراغ‌های تونل"
 END
 
+SKIN:MineMonster
+"هیولای معدن"
+END
+
+SKIN:SandbagArmor
+"زره کیسه‌شن"
+END
+
+SKIN:MineRoller
+"غلتک مین"
+END
+
+SKIN:ReserveFuel
+"سوخت ذخیره"
+END
+
 GUI:MvpUnits
 "واحدهای نابودشده"
 END

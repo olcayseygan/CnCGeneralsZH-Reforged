@@ -25321,6 +25321,22 @@ SKIN:TunnelLamps
 "Tunnellampen"
 END
 
+SKIN:MineMonster
+"Bergbaumonster"
+END
+
+SKIN:SandbagArmor
+"Sandsackpanzer"
+END
+
+SKIN:MineRoller
+"Minenroller"
+END
+
+SKIN:ReserveFuel
+"Reservekanister"
+END
+
 GUI:MvpUnits
 "Einheiten zerstört"
 END

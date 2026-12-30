@@ -36977,11 +36977,13 @@ TEST(particlesys_an_orbit_deals_a_burst_round_the_emitters_line)
 }
 
 /* Classic Graphics shuts every Reforged archive, HD Textures off the base art and Detailed Models off the
-	 model batches.  ReforgedSkins.big holds only the online skins' sheets, a Classic and a Reforged copy
-	 each, and no model, so every combination mounts it: the Classic gold would never load otherwise.
+	 model batches.  ReforgedSkins.big holds the online skins' sheets, a Classic and a Reforged copy each, and
+	 the skins' own models for retail's vehicles, so every combination mounts it.  Their copies for the rebuilt
+	 vehicles are in ReforgedUSA.big, which has to mount after it to win.
 	 ReforgedFracture.big, the structures' fracture sets, likewise: a retail model breaks under Classic too. */
 TEST(reforged_archives_wanted_by_options_and_the_skins_always)
 {
+	CHECK( ArchiveFileSystem::reforgedMountsBefore( AsciiString( "ReforgedSkins.big" ), AsciiString( "ReforgedUSA.big" ) ) );
 	for( Int i = 0; i < 8; ++i )
 	{
 		const Bool classic = ( i & 1 ) != 0, hd = ( i & 2 ) != 0, detailed = ( i & 4 ) != 0;

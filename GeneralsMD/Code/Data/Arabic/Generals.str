@@ -25797,6 +25797,22 @@ SKIN:TunnelLamps
 "مصابيح النفق"
 END
 
+SKIN:MineMonster
+"وحش المنجم"
+END
+
+SKIN:SandbagArmor
+"درع الأكياس"
+END
+
+SKIN:MineRoller
+"كاسحة ألغام"
+END
+
+SKIN:ReserveFuel
+"وقود احتياطي"
+END
+
 GUI:MvpUnits
 "الوحدات المدمرة"
 END

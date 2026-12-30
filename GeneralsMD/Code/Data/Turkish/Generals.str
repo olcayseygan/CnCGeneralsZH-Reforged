@@ -26014,6 +26014,22 @@ SKIN:TunnelLamps
 "Tünel Lambaları"
 END
 
+SKIN:MineMonster
+"Maden Canavarı"
+END
+
+SKIN:SandbagArmor
+"Çuval Zırhı"
+END
+
+SKIN:MineRoller
+"Mayın Silindiri"
+END
+
+SKIN:ReserveFuel
+"Yedek Yakıt"
+END
+
 SKIN:EarnedDrop
 "MAÇ ÖDÜLÜ"
 END

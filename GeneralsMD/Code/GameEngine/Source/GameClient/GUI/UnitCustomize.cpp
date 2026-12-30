@@ -322,12 +322,16 @@ Real unitCustomizePanel( const OnlineBoard &board, Real left, Real top, Real rig
 	const Real key = top + PICTURES + TALL + KEY_AFTER, foot = key + KEY_TALL + PAD;
 	board.block( left, top, right, foot );
 	board.head( left + PAD, top + HEAD, "GUI:UnitEquipped" );
+	// a Command Center has more slots than fit at full size: they shrink together to stay in the block
+	const Real slots = (Real)s_slots.size(), row = slots * ( WIDE + GAP ) - GAP, room = right - left - 2 * PAD;
+	const Real fit = row > room ? ( room - ( slots - 1 ) * GAP ) / ( slots * WIDE ) : 1.0f;
+	const Real wide = fit * WIDE, tall = fit * TALL;
 	for (size_t i = 0; i < s_slots.size(); ++i)
 	{
 		const Int worn = wornIn( s_slots[ i ] );
-		const Real x = left + PAD + i * ( WIDE + GAP ), y = top + PICTURES;
-		const IRegion2D at = board.at( x, y, x + WIDE, y + TALL );
-		drawSkin( board, s_slots[ i ], worn, x, y, x + WIDE, y + TALL, TRUE );
+		const Real x = left + PAD + i * ( wide + GAP ), y = top + PICTURES + ( TALL - tall ) / 2;
+		const IRegion2D at = board.at( x, y, x + wide, y + tall );
+		drawSkin( board, s_slots[ i ], worn, x, y, x + wide, y + tall, TRUE );
 		homeEdge( at, edgeOf( board, at, FALSE, frameOf( worn ) ) );
 		homeCell( board.pane, at, open, (Int)i );
 		if (homeHovered( board.pane, at ))

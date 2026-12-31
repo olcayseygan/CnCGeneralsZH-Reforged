@@ -154,6 +154,8 @@ A building under fire keeps its new model too. Holes open in the roof, soot spre
 
 They are the Detailed unit & building models on the launcher's Add-ons page, and they change nothing but the picture: with them or without them you share a room, a match and a replay with everybody else.
 
+All that detail takes memory. With the three packs installed a match between the GLA and the USA held 9 GB here, where 6.0.1 held 6.6, so on a PC with 8 GB you are better off without them. A match loads only the armies that play in it now. All three used to be loaded every time, and the same match would have taken 10.7 GB.
+
 ## You can see the sunlight in the air
 
 Sun Shafts used to touch the ground and little else, so even on its highest step you could look at a forest at sunrise and not notice it was on. The light now hangs in the air: where a low sun comes through between two trees or two houses, bright beams lie across the gap and run the way the shadows do. The shadows between them stay as dark as they were, open ground stays clear, and a tank or a house standing in a beam takes only a third of it, so you never lose a unit in the glow. Water and ground you have not explored get none. The Sun Shafts setting now reads Off, Soft or Strong: Low has become Soft, faint beams for those who want the picture calm, and High has become Strong. If you had it on High, you see the strong beams straight away.

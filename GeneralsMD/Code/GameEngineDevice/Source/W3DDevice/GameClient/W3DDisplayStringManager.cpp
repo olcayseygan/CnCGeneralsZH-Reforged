@@ -53,6 +53,7 @@ W3DDisplayStringManager::W3DDisplayStringManager( void )
 	}
 
 	m_formationLetterDisplayString = NULL;
+	m_groupNumeralPointSize = 0;
 
 }
 
@@ -76,16 +77,9 @@ W3DDisplayStringManager::~W3DDisplayStringManager( void )
 //-------------------------------------------------------------------------------------------------
 void W3DDisplayStringManager::postProcessLoad( void )
 {
-	// Get the font.
-	GameFont *font = TheFontLibrary->getFont(
-		TheDrawGroupInfo->m_fontName,
-		TheDrawGroupInfo->m_fontSize,
-		TheDrawGroupInfo->m_fontIsBold );
-	
 	for (Int i = 0; i < MAX_GROUPS; ++i) 
 	{
 		m_groupNumeralStrings[i] = newDisplayString();
-		m_groupNumeralStrings[i]->setFont(font);
 
 #ifdef KRIS_BRUTAL_HACK_FOR_AIRCRAFT_CARRIER_DEBUGGING
 		UnicodeString displayNumber;
@@ -99,12 +93,37 @@ void W3DDisplayStringManager::postProcessLoad( void )
 	}
 
 	m_formationLetterDisplayString = newDisplayString();
-	m_formationLetterDisplayString->setFont(font);
 	AsciiString displayLetter;
 	displayLetter.format("LABEL:FORMATION");
 	m_formationLetterDisplayString->setText(TheGameText->fetch(displayLetter));
 
+	m_groupNumeralPointSize = 0;
+	fitGroupNumeralFont();
 
+
+}
+
+//-------------------------------------------------------------------------------------------------
+/** The group font at the size this screen gives it (DrawGroupInfo::scaledFontSize).  Asked again
+	* each time a digit is fetched, so a resolution changed in the options reaches the digits too: the
+	* strings are made once, at load, before the player can pick another size. */
+//-------------------------------------------------------------------------------------------------
+void W3DDisplayStringManager::fitGroupNumeralFont( void )
+{
+	if( TheDrawGroupInfo == NULL || TheFontLibrary == NULL )
+		return;
+	const Int points = TheDrawGroupInfo->scaledFontSize();
+	if( points == m_groupNumeralPointSize )
+		return;
+	GameFont *font = TheFontLibrary->getFont( TheDrawGroupInfo->m_fontName, points, TheDrawGroupInfo->m_fontIsBold );
+	if( font == NULL )
+		return;
+	m_groupNumeralPointSize = points;
+	for( Int i = 0; i < MAX_GROUPS; ++i )
+		if( m_groupNumeralStrings[ i ] )
+			m_groupNumeralStrings[ i ]->setFont( font );
+	if( m_formationLetterDisplayString )
+		m_formationLetterDisplayString->setFont( font );
 }
 
 //-------------------------------------------------------------------------------------------------
@@ -241,5 +260,6 @@ DisplayString *W3DDisplayStringManager::getGroupNumeralString( Int numeral )
 		return m_groupNumeralStrings[0];
 	}
 
+	fitGroupNumeralFont();
 	return m_groupNumeralStrings[numeral];
 }

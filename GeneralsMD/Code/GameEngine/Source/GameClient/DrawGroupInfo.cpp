@@ -29,6 +29,7 @@
 #include "PreRTS.h"	// This must go first in EVERY cpp file int the GameEngine
 
 #include "GameClient/DrawGroupInfo.h"
+#include "GameClient/GlobalLanguage.h"
 
 // Useful defaults.
 
@@ -50,6 +51,24 @@ DrawGroupInfo::DrawGroupInfo()
 
 	m_pixelOffsetY = -10;
 	m_usingPixelOffsetY = TRUE;
+}
+
+Int DrawGroupInfo::scaledFontSize( void ) const
+{
+	if( TheGlobalLanguageData == NULL || m_fontSize <= 0 )
+		return m_fontSize;
+	return TheGlobalLanguageData->adjustFontSize( m_fontSize );
+}
+
+Int DrawGroupInfo::scaledPixels( Int pixels ) const
+{
+	if( pixels == 0 || m_fontSize <= 0 )
+		return pixels;
+	const Real k = (Real)scaledFontSize() / (Real)m_fontSize;
+	const Int scaled = REAL_TO_INT( pixels * k + ( pixels < 0 ? -0.5f : 0.5f ) );
+	if( scaled == 0 )
+		return pixels < 0 ? -1 : 1;
+	return scaled;
 }
 
 DrawGroupInfo *TheDrawGroupInfo = NULL;

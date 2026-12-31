@@ -5193,10 +5193,13 @@ Int Drawable_pipPixel( Real uiScale )
 // ------------------------------------------------------------------------------------------------
 Real Drawable_pipScale( Real uiScale, Real zoom )
 {
-	// at the default camera and closer the chips keep their whole step; pulled back past it they
-	// shrink as the health bar's width does, so a far view of a town is not a field of seat rows
-	// wider than the buildings under them
-	const Real k = (Real)Drawable_pipPixel( uiScale );
+	// at the default camera and closer the chips follow the screen's own size over 1080's; pulled
+	// back past it they shrink as the health bar's width does, so a far view of a town is not a field
+	// of seat rows wider than the buildings under them.  They used to grow by whole steps only
+	// (Drawable_pipPixel), and 2560x1600's 1.48 rounded down to 1: a Retina laptop's rounds and seats
+	// were 1080's in pixels on a screen half as tall again.  pipLen rounds every length the chips are
+	// made of to whole pixels, edges included, so a fractional scale still draws them crisp.
+	const Real k = max( 1.0f, uiScale / 1.8f );
 	return zoom > 1.0f ? k / zoom : k;
 }
 
@@ -5536,7 +5539,7 @@ static Int groupNumberX( const IRegion2D *healthBarRegion )
 {
 	Int xPos = healthBarRegion->lo.x;
 	if (TheDrawGroupInfo->m_usingPixelOffsetX) {
-		xPos += TheDrawGroupInfo->m_pixelOffsetX;
+		xPos += TheDrawGroupInfo->scaledPixels( TheDrawGroupInfo->m_pixelOffsetX );		// grows with the digit
 	} else {
 		xPos += (healthBarRegion->width() * TheDrawGroupInfo->m_percentOffsetX);
 	}
@@ -5572,8 +5575,10 @@ void Drawable::drawUIText()
 		Int xPos = groupNumberX( healthBarRegion );
 		Int yPos = healthBarRegion->lo.y;
 
+		// the INI's offsets are 800x600 pixels, as its font size is: they grow with the digit, or a
+		// digit twice the height stands with its foot in the bar
 		if (TheDrawGroupInfo->m_usingPixelOffsetY) {
-			yPos += TheDrawGroupInfo->m_pixelOffsetY;
+			yPos += TheDrawGroupInfo->scaledPixels( TheDrawGroupInfo->m_pixelOffsetY );
 		} else {
 			yPos += (healthBarRegion->width() * TheDrawGroupInfo->m_percentOffsetY);
 		}
@@ -5583,8 +5588,8 @@ void Drawable::drawUIText()
 		
 		m_groupNumber->draw(xPos, yPos, color, 
 												TheDrawGroupInfo->m_colorForTextDropShadow, 
-												TheDrawGroupInfo->m_dropShadowOffsetX, 
-												TheDrawGroupInfo->m_dropShadowOffsetY);
+												TheDrawGroupInfo->scaledPixels( TheDrawGroupInfo->m_dropShadowOffsetX ), 
+												TheDrawGroupInfo->scaledPixels( TheDrawGroupInfo->m_dropShadowOffsetY ));
 	}
 
 
@@ -5612,8 +5617,8 @@ void Drawable::drawUIText()
 		if ( formationMarker )
 			formationMarker->draw(screenCenter.x, screenCenter.y, color,
 													TheDrawGroupInfo->m_colorForTextDropShadow, 
-													TheDrawGroupInfo->m_dropShadowOffsetX, 
-													TheDrawGroupInfo->m_dropShadowOffsetY);
+													TheDrawGroupInfo->scaledPixels( TheDrawGroupInfo->m_dropShadowOffsetX ), 
+													TheDrawGroupInfo->scaledPixels( TheDrawGroupInfo->m_dropShadowOffsetY ));
 
 	}
 	

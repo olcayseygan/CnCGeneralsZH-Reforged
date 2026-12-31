@@ -12994,7 +12994,7 @@ TEST(load_pip_chips_scale_in_whole_pixels)
 }
 
 /** Pulled back past the default camera the chips shrink as the health bar's width does; at it and
-	 closer they keep the whole step, so a close look never grows them. */
+	 closer they keep the screen's size, so a close look never grows them. */
 TEST(load_pip_chips_shrink_with_the_bar_when_zoomed_out)
 {
 	CHECK_NEAR( Drawable_pipScale( 1.8f, 0.5f ), 1.0f, 1e-6f );		// close: never larger
@@ -13002,6 +13002,17 @@ TEST(load_pip_chips_shrink_with_the_bar_when_zoomed_out)
 	CHECK_NEAR( Drawable_pipScale( 1.8f, 2.0f ), 0.5f, 1e-6f );
 	CHECK_NEAR( Drawable_pipScale( 3.6f, 0.5f ), 2.0f, 1e-6f );		// 4K keeps its step up close
 	CHECK_NEAR( Drawable_pipScale( 3.6f, 2.9f ), 2.0f / 2.9f, 1e-6f );
+}
+
+/** Between 1080 and 4K the chips grow with the screen, not in whole steps: 2560x1600 (a 13" Retina
+	 MacBook) is 1600/1080 of 1080's size, where the whole step had left it at 1080's own.  Under 1080
+	 they never shrink below it. */
+TEST(load_pip_chips_follow_the_screen_between_whole_steps)
+{
+	const Real at1600 = UIScaleForScreen( 2560, 1600 );
+	CHECK_NEAR( Drawable_pipScale( at1600, 1.0f ), 1600.0f / 1080.0f, 1e-4f );
+	CHECK_NEAR( Drawable_pipScale( UIScaleForScreen( 2560, 1440 ), 1.0f ), 1440.0f / 1080.0f, 1e-4f );
+	CHECK_NEAR( Drawable_pipScale( UIScaleForScreen( 1280, 720 ), 1.0f ), 1.0f, 1e-6f );
 }
 
 /** Who still shows free seats with nobody inside: a transport always, a garrison or a Barracks

@@ -58,6 +58,16 @@ struct DrawGroupInfo
 	Bool m_usingPixelOffsetY;
 
 	DrawGroupInfo();
+
+	/** The control group digit's point size on this screen: the INI's m_fontSize grown as every other
+		* HUD font grows (GlobalLanguage::adjustFontSize).  The INI's size is the 800x600 one, and drawn
+		* as it stood the digit was 10 points at 2560x1600 too, a speck beside a health bar three times
+		* its 2003 width. */
+	Int scaledFontSize( void ) const;
+
+	/** An INI pixel offset (the digit's place, its drop shadow) grown by the same ratio as the font,
+		* so a bigger digit still clears the bar it stands over.  Never shrinks a non-zero offset to 0. */
+	Int scaledPixels( Int pixels ) const;
 	
 	static const FieldParse s_fieldParseTable[];		///< the parse table for INI definition
 	const FieldParse *getFieldParse( void ) const { return s_fieldParseTable; }

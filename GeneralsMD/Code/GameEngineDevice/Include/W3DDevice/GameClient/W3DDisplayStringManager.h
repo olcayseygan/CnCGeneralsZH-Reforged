@@ -69,11 +69,15 @@ public:
 	// This is used to save us a few FPS and storage space. There's no reason to 
 	// duplicate the DisplayString on every drawable when 1 copy will suffice.
 	virtual DisplayString *getGroupNumeralString( Int numeral );
-	virtual DisplayString *getFormationLetterString( void ) { return m_formationLetterDisplayString; };
+	virtual DisplayString *getFormationLetterString( void ) { fitGroupNumeralFont(); return m_formationLetterDisplayString; };
 
 protected:
+	/// give the digits and the F the group font at this screen's size, if they do not wear it already
+	void fitGroupNumeralFont( void );
+
 	DisplayString *m_groupNumeralStrings[ MAX_GROUPS ];
 	DisplayString *m_formationLetterDisplayString;
+	Int m_groupNumeralPointSize;		///< the size fitGroupNumeralFont last gave them, 0 for none yet
 
 };
 

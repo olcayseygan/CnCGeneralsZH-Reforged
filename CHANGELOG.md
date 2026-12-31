@@ -156,6 +156,8 @@ Units on attack move no longer stop to shoot an Oil Derrick that will never come
 
 In a co-op campaign the game waits for the opening camera to finish before handing you control, so the transports have landed. Day and night changes stutter less on Mac, Linux and Direct3D 9, and the Mac download runs on Intel Macs again.
 
+On a sharp screen such as a Retina Mac's 2560x1600, three small things kept the size they have at 1080 lines or less. The control group number over a unit was 10 points at every resolution; it now grows as the rest of the interface's lettering does, to 20 points at 1600 lines, and still stands clear of the health bar. The ammo and passenger chips under a health bar grew only in whole steps, 1080's size up to 1440 and double at 4K, so at 1600 they were a third smaller than the screen around them; they now grow with the screen, a missile 6 by 12 pixels at 1600 where it was 4 by 8. The load bar on the title screen grew only in height while its segments and its rim stayed as thin as on an 800x600 screen; it now keeps its shape at any resolution.
+
 ## Give orders into the fog
 
 You can order at a building the fog has taken back. Click the darkened picture you still see of an enemy's power plant and your tanks set out to destroy it, or your Ranger to capture it. A supply pile works the same: the Chinook flies there and starts loading. Such a click used to send them to the spot and no further.

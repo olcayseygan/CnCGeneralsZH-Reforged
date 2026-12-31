@@ -382,10 +382,7 @@ public:
 			saved ahead of the objects.  DayNight_isOn in DayNightCycle.h is the question to ask. */
 	Bool isDayNight( void ) const { return m_dayNight; }
 
-	/** Extreme AI: the lobby's box (EX=0 in the options string when off, absent meaning on as every
-			string before the box played).  Only then does a skirmish computer bank its rung's IncomePercent
-			and the falling-behind bonus (Player::incomePercent, AIPlayer::stepIncomeBonus); off it earns
-			what a human does.  Fixed when the match starts and carried by a save. */
+	/** Whether skirmish computers receive their rating bonuses. Older options without EX enable them. */
 	Bool isExtremeAI( void ) const { return m_extremeAI; }
 	Bool isAISurrender( void ) const { return m_aiSurrender; }
 	/** Fearless AI: the lobby's box (FA=1 in the options string).  Every skirmish computer sends its whole army
@@ -619,7 +616,7 @@ private:
 	UnsignedInt m_techRespawnDelay;		///< frames a destroyed tech building stays down, 0 = for good
 	Int m_supplyPileLimit;						///< players who may gather from one supply pile at once, 0 = any number
 	Bool m_dayNight;									///< the lobby's day and night cycle box
-	Bool m_extremeAI;									///< the lobby's Extreme AI box: skirmish computers earn their income bonus
+	Bool m_extremeAI;									///< fixed at match start and carried by saves
 	Bool m_aiSurrender;								///< the lobby's AI Surrender box: skirmish computers may concede when beaten
 	Bool m_fearlessAI;								///< the lobby's Fearless AI box: skirmish computers send everything, nonstop
 	Bool m_autoTunneling;							///< the lobby's Auto Tunneling box: orders take a shorter way through the tunnels

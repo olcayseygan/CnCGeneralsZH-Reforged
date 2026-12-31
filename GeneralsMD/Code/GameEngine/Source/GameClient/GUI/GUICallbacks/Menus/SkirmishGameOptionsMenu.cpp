@@ -150,7 +150,6 @@ static NameKeyType comboBoxStartingCashID = NAMEKEY_INVALID;
 static NameKeyType comboBoxUnitLimitID = NAMEKEY_INVALID;
 static NameKeyType checkBoxDayNightID = NAMEKEY_INVALID;
 static NameKeyType checkBoxSupplyRegrowID = NAMEKEY_INVALID;
-static NameKeyType checkBoxExtremeAIID = NAMEKEY_INVALID;
 static NameKeyType checkBoxAISurrenderID = NAMEKEY_INVALID;
 static NameKeyType checkBoxFearlessAIID = NAMEKEY_INVALID;
 static NameKeyType comboBoxIncomeSharingID = NAMEKEY_INVALID;
@@ -256,7 +255,7 @@ static AsciiString customKey( Int slot, const char *field )
 
 // StartShrouded is the retired Hidden Map box's, nothing reads it; a cleared slot still drops an old one
 static const char *const theCustomFields[] = { "SlotList", "Map", "Players", "StartingCash", "Superweapons",
-	"UnitLimit", "StartShrouded", "DayNight", "SupplyRegrow", "ExtremeAI", "AISurrender", "FearlessAI",
+	"UnitLimit", "StartShrouded", "DayNight", "SupplyRegrow", "AISurrender", "FearlessAI",
 	"AutoTunneling", "UnitRepeat", "LateIncomeCap", "IncomeSharing", "TechRespawn", "SupplyPileLimit", "GameSpeed" };
 
 static Int customPresetPlayers( const UserPreferences &pref, Int slot )
@@ -306,7 +305,6 @@ void SkirmishPresetSave( Int slot )
 	pref.setInt( customKey( slot, "UnitLimit" ), TheSkirmishGameInfo->getUnitLimit() );
 	pref.setInt( customKey( slot, "DayNight" ), TheSkirmishGameInfo->getDayNight() ? 1 : 0 );
 	pref.setInt( customKey( slot, "SupplyRegrow" ), TheSkirmishGameInfo->getSupplyRegrow() ? 1 : 0 );
-	pref.setInt( customKey( slot, "ExtremeAI" ), TheSkirmishGameInfo->getExtremeAI() ? 1 : 0 );
 	pref.setInt( customKey( slot, "AISurrender" ), TheSkirmishGameInfo->getAISurrender() ? 1 : 0 );
 	pref.setInt( customKey( slot, "FearlessAI" ), TheSkirmishGameInfo->getFearlessAI() ? 1 : 0 );
 	pref.setInt( customKey( slot, "AutoTunneling" ), TheSkirmishGameInfo->getAutoTunneling() ? 1 : 0 );
@@ -367,7 +365,6 @@ Bool SkirmishPresetLoad( Int slot )
 	TheSkirmishGameInfo->setStartShrouded( FALSE );	// an old preset's slot list may carry SH=1; no room starts black
 	TheSkirmishGameInfo->setDayNight( pref.getInt( customKey( slot, "DayNight" ), 0 ) != 0 );
 	TheSkirmishGameInfo->setSupplyRegrow( pref.getInt( customKey( slot, "SupplyRegrow" ), 1 ) != 0 );
-	TheSkirmishGameInfo->setExtremeAI( pref.getInt( customKey( slot, "ExtremeAI" ), 0 ) != 0 );
 	TheSkirmishGameInfo->setAISurrender( pref.getInt( customKey( slot, "AISurrender" ), 1 ) != 0 );
 	TheSkirmishGameInfo->setFearlessAI( pref.getInt( customKey( slot, "FearlessAI" ), 0 ) != 0 );
 	TheSkirmishGameInfo->setAutoTunneling( pref.getInt( customKey( slot, "AutoTunneling" ), 1 ) != 0 );
@@ -447,7 +444,6 @@ static GameWindow *comboBoxStartingCash = NULL;
 static GameWindow *comboBoxUnitLimit = NULL;
 static GameWindow *checkBoxDayNight = NULL;
 static GameWindow *checkBoxSupplyRegrow = NULL;
-static GameWindow *checkBoxExtremeAI = NULL;
 static GameWindow *checkBoxAISurrender = NULL;
 static GameWindow *checkBoxFearlessAI = NULL;
 static GameWindow *comboBoxIncomeSharing = NULL;
@@ -464,13 +460,6 @@ static GameWindow *comboBoxPlayerTemplate[MAX_SLOTS] = {NULL,NULL,NULL,NULL,
 
 static GameWindow *comboBoxTeam[MAX_SLOTS] = {NULL,NULL,NULL,NULL,
 																								NULL,NULL,NULL,NULL };
-
-static GameWindow *comboBoxAIPersona[MAX_SLOTS] = {NULL,NULL,NULL,NULL,
-																								NULL,NULL,NULL,NULL };
-static NameKeyType comboBoxAIPersonaID[MAX_SLOTS] = { NAMEKEY_INVALID,NAMEKEY_INVALID,
-																										NAMEKEY_INVALID,NAMEKEY_INVALID,
-																										NAMEKEY_INVALID,NAMEKEY_INVALID,
-																										NAMEKEY_INVALID,NAMEKEY_INVALID };
 
 static GameWindow *comboBoxHandicap[MAX_SLOTS] = {NULL,NULL,NULL,NULL,
 																								NULL,NULL,NULL,NULL };
@@ -832,7 +821,6 @@ Bool SkirmishPreferences::write(void)
   setInt( "UnitLimit", TheSkirmishGameInfo->getUnitLimit() );
   setInt( "DayNight", TheSkirmishGameInfo->getDayNight() ? 1 : 0 );
   setInt( "SupplyRegrow", TheSkirmishGameInfo->getSupplyRegrow() ? 1 : 0 );
-  setInt( "ExtremeAI", TheSkirmishGameInfo->getExtremeAI() ? 1 : 0 );
   setInt( "AISurrender", TheSkirmishGameInfo->getAISurrender() ? 1 : 0 );
   setInt( "FearlessAI", TheSkirmishGameInfo->getFearlessAI() ? 1 : 0 );
   setInt( "AutoTunneling", TheSkirmishGameInfo->getAutoTunneling() ? 1 : 0 );
@@ -1720,8 +1708,8 @@ static void handleUnitLimitSelection()
 // and leaves every other seat's NULL, the way a seat past a stock layout's rows always was.
 struct SeatRowWindows
 {
-	GameWindow *player, *color, *army, *team, *persona, *handicap;
-	NameKeyType playerID, colorID, armyID, teamID, personaID, handicapID;
+	GameWindow *player, *color, *army, *team, *handicap;
+	NameKeyType playerID, colorID, armyID, teamID, handicapID;
 };
 static SeatRowWindows seatRows[MAX_SLOTS];
 static Int seatRowCount = 0;
@@ -1734,9 +1722,9 @@ static void bindSeatRows( void )
 	{
 		seatRow[ seat ] = -1;
 		comboBoxPlayer[ seat ] = comboBoxColor[ seat ] = comboBoxPlayerTemplate[ seat ] = NULL;
-		comboBoxTeam[ seat ] = comboBoxAIPersona[ seat ] = comboBoxHandicap[ seat ] = NULL;
+		comboBoxTeam[ seat ] = comboBoxHandicap[ seat ] = NULL;
 		comboBoxPlayerID[ seat ] = comboBoxColorID[ seat ] = comboBoxPlayerTemplateID[ seat ] = NAMEKEY_INVALID;
-		comboBoxTeamID[ seat ] = comboBoxAIPersonaID[ seat ] = comboBoxHandicapID[ seat ] = NAMEKEY_INVALID;
+		comboBoxTeamID[ seat ] = comboBoxHandicapID[ seat ] = NAMEKEY_INVALID;
 	}
 	for ( Int row = 0; row < seatRowCount; ++row )
 	{
@@ -1749,7 +1737,6 @@ static void bindSeatRows( void )
 		comboBoxColor[ seat ] = w.color;							comboBoxColorID[ seat ] = w.colorID;
 		comboBoxPlayerTemplate[ seat ] = w.army;			comboBoxPlayerTemplateID[ seat ] = w.armyID;
 		comboBoxTeam[ seat ] = w.team;								comboBoxTeamID[ seat ] = w.teamID;
-		comboBoxAIPersona[ seat ] = w.persona;				comboBoxAIPersonaID[ seat ] = w.personaID;
 		comboBoxHandicap[ seat ] = w.handicap;				comboBoxHandicapID[ seat ] = w.handicapID;
 	}
 	SetLobbySeatRows( seatRow );
@@ -1767,7 +1754,6 @@ static void captureSeatRows( void )
 		w.color = comboBoxColor[ row ];							w.colorID = comboBoxColorID[ row ];
 		w.army = comboBoxPlayerTemplate[ row ];			w.armyID = comboBoxPlayerTemplateID[ row ];
 		w.team = comboBoxTeam[ row ];								w.teamID = comboBoxTeamID[ row ];
-		w.persona = comboBoxAIPersona[ row ];				w.personaID = comboBoxAIPersonaID[ row ];
 		w.handicap = comboBoxHandicap[ row ];				w.handicapID = comboBoxHandicapID[ row ];
 	}
 
@@ -1783,7 +1769,7 @@ static void bindSkirmishSeats( const Int seats[], Int count )
 	for ( Int row = 0; row < seatRowCount; ++row )
 	{
 		GameWindow *combos[] = { seatRows[ row ].player, seatRows[ row ].color, seatRows[ row ].army,
-			seatRows[ row ].team, seatRows[ row ].persona, seatRows[ row ].handicap };
+			seatRows[ row ].team, seatRows[ row ].handicap };
 		for ( Int c = 0; c < (Int)ARRAY_SIZE( combos ); ++c )
 			if ( combos[ c ] )
 				GadgetComboBoxHideList( combos[ c ] );
@@ -1804,7 +1790,6 @@ static void bindSkirmishSeats( const Int seats[], Int count )
 	}
 	UpdateSlotList( TheSkirmishGameInfo, comboBoxPlayer, comboBoxColor, comboBoxPlayerTemplate,
 		comboBoxTeam, NULL, buttonStart, buttonMapStartPosition );
-	UpdateAIPersonaComboBoxes( TheSkirmishGameInfo, comboBoxAIPersona );
 	UpdateHandicapComboBoxes( TheSkirmishGameInfo, comboBoxHandicap, comboBoxTeam );
 }
 
@@ -1833,7 +1818,6 @@ void InitSkirmishGameGadgets( void )
   comboBoxUnitLimitID = TheNameKeyGenerator->nameToKey( AsciiString( "SkirmishGameOptionsMenu.wnd:ComboBoxUnitLimit" ) );
   checkBoxDayNightID = TheNameKeyGenerator->nameToKey( AsciiString( "SkirmishGameOptionsMenu.wnd:CheckBoxDayNight" ) );
   checkBoxSupplyRegrowID = TheNameKeyGenerator->nameToKey( AsciiString( "SkirmishGameOptionsMenu.wnd:CheckBoxSupplyRegrow" ) );
-  checkBoxExtremeAIID = TheNameKeyGenerator->nameToKey( AsciiString( "SkirmishGameOptionsMenu.wnd:CheckBoxExtremeAI" ) );
   checkBoxAISurrenderID = TheNameKeyGenerator->nameToKey( AsciiString( "SkirmishGameOptionsMenu.wnd:CheckBoxAISurrender" ) );
   checkBoxFearlessAIID = TheNameKeyGenerator->nameToKey( AsciiString( "SkirmishGameOptionsMenu.wnd:CheckBoxFearlessAI" ) );
   comboBoxIncomeSharingID = TheNameKeyGenerator->nameToKey( AsciiString( "SkirmishGameOptionsMenu.wnd:ComboBoxIncomeSharing" ) );
@@ -1926,10 +1910,6 @@ void InitSkirmishGameGadgets( void )
   DEBUG_ASSERTCRASH(checkBoxSupplyRegrow, ("Could not find the checkBoxSupplyRegrow"));
   if ( checkBoxSupplyRegrow )
     UpdateSupplyRegrowCheckBox( checkBoxSupplyRegrow, TheSkirmishGameInfo, TRUE );
-  checkBoxExtremeAI = TheWindowManager->winGetWindowFromId( parentSkirmishGameOptions, checkBoxExtremeAIID );
-  DEBUG_ASSERTCRASH(checkBoxExtremeAI, ("Could not find the checkBoxExtremeAI"));
-  if ( checkBoxExtremeAI )
-    UpdateExtremeAICheckBox( checkBoxExtremeAI, TheSkirmishGameInfo, TRUE );
   if ( checkBoxAISurrender )
     UpdateAISurrenderCheckBox( checkBoxAISurrender, TheSkirmishGameInfo, TRUE );
   checkBoxAISurrender = TheWindowManager->winGetWindowFromId( parentSkirmishGameOptions, checkBoxAISurrenderID );
@@ -2033,7 +2013,6 @@ void InitSkirmishGameGadgets( void )
 //			buttonStartPosition[i]->winHide(TRUE); // not using these right now
 	}
 	
-	InitAIPersonaComboBoxes( parentSkirmishGameOptions, "SkirmishGameOptionsMenu.wnd", comboBoxAIPersona, comboBoxAIPersonaID );
 	InitHandicapComboBoxes( parentSkirmishGameOptions, "SkirmishGameOptionsMenu.wnd", comboBoxHandicap, comboBoxHandicapID );
 	InitLobbySeatVisuals( parentSkirmishGameOptions, "SkirmishGameOptionsMenu.wnd" );
 	captureSeatRows();
@@ -2075,7 +2054,6 @@ void skirmishUpdateSlotList( void )
     UpdateSlotList( TheSkirmishGameInfo, comboBoxPlayer,
 										comboBoxColor, comboBoxPlayerTemplate,
 									  comboBoxTeam, NULL, buttonStart, buttonMapStartPosition );
-		UpdateAIPersonaComboBoxes( TheSkirmishGameInfo, comboBoxAIPersona );
 		UpdateHandicapComboBoxes( TheSkirmishGameInfo, comboBoxHandicap, comboBoxTeam );
 		UpdateLobbySeatVisuals( TheSkirmishGameInfo );
 		updateMapStartSpots(TheSkirmishGameInfo, buttonMapStartPosition, FALSE);
@@ -2121,7 +2099,6 @@ static const char *perPlayerGadgetsToHide[] =
 	"ComboBoxHandicap",
 	"ComboBoxColor",
 	"ComboBoxPlayerTemplate",
-	"ComboBoxAIPersona",
 	NULL // keep this last
 };
 
@@ -2147,7 +2124,6 @@ void updateSkirmishGameOptions( void )
 	if (isSkirmish)
 	{
 		ShowUnderlyingGUIElements(TRUE, layoutFilename, parentName, gadgetsToHide, perPlayerGadgetsToHide );
-		UpdateAIPersonaComboBoxes( TheSkirmishGameInfo, comboBoxAIPersona );	// a human seat has none
 		UpdateLobbySeatVisuals( TheSkirmishGameInfo );
 	}
 	else
@@ -2166,8 +2142,6 @@ void updateSkirmishGameOptions( void )
     UpdateDayNightCheckBox( checkBoxDayNight, TheSkirmishGameInfo, TRUE );
   if ( checkBoxSupplyRegrow )
     UpdateSupplyRegrowCheckBox( checkBoxSupplyRegrow, TheSkirmishGameInfo, TRUE );
-  if ( checkBoxExtremeAI )
-    UpdateExtremeAICheckBox( checkBoxExtremeAI, TheSkirmishGameInfo, TRUE );
   if ( checkBoxAISurrender )
     UpdateAISurrenderCheckBox( checkBoxAISurrender, TheSkirmishGameInfo, TRUE );
   if ( checkBoxFearlessAI )
@@ -2263,7 +2237,6 @@ static void readGame( void )
   TheSkirmishGameInfo->setStartShrouded( FALSE );	// the saved slot list may carry an old SH=1
   TheSkirmishGameInfo->setDayNight( prefs.getInt( "DayNight", 0 ) != 0 );
   TheSkirmishGameInfo->setSupplyRegrow( prefs.getInt( "SupplyRegrow", 1 ) != 0 );
-  TheSkirmishGameInfo->setExtremeAI( prefs.getInt( "ExtremeAI", 0 ) != 0 );
   TheSkirmishGameInfo->setAISurrender( prefs.getInt( "AISurrender", 1 ) != 0 );
   TheSkirmishGameInfo->setFearlessAI( prefs.getInt( "FearlessAI", 0 ) != 0 );
   TheSkirmishGameInfo->setAutoTunneling( prefs.getInt( "AutoTunneling", 1 ) != 0 );
@@ -2633,13 +2606,9 @@ WindowMsgHandledType SkirmishGameOptionsMenuSystem( GameWindow *window, Unsigned
         {
           handleUnitLimitSelection();
         }
-        else if ( HandleAIPersonaSelection( TheSkirmishGameInfo, comboBoxAIPersona, comboBoxAIPersonaID, (NameKeyType)controlID ) )
-        {
-          // the slot has it; Skirmish.ini keeps it with the rest of the slot list
-        }
         else if ( HandleHandicapSelection( TheSkirmishGameInfo, comboBoxHandicap, comboBoxHandicapID, (NameKeyType)controlID ) )
         {
-          // the same
+          // Skirmish.ini keeps the handicap in the slot list
         }
         else
         {
@@ -2684,11 +2653,6 @@ WindowMsgHandledType SkirmishGameOptionsMenuSystem( GameWindow *window, Unsigned
 				if ( controlID == checkBoxSupplyRegrowID )
 				{
 					TheSkirmishGameInfo->setSupplyRegrow( GadgetCheckBoxIsChecked( control ) );
-					break;
-				}
-				if ( controlID == checkBoxExtremeAIID )
-				{
-					TheSkirmishGameInfo->setExtremeAI( GadgetCheckBoxIsChecked( control ) );
 					break;
 				}
 				if ( controlID == checkBoxAISurrenderID )

@@ -619,6 +619,22 @@ void ActiveBody::attemptDamage( DamageInfo *damageInfo )
 			amount *= m_damageScalar;
 		}
 
+		// a skirmish computer's bonuses: its units take less, and its hits on a building count for more
+		if( lobbyHandicapScalesDamage( damageInfo->in.m_damageType ) )
+		{
+			if( victimPlayer != NULL && obj->takesUnitBonuses() )
+				amount *= 1.0f - victimPlayer->getAIStatPercent( AISTAT_ARMOR ) * 0.01f;
+			if( obj->isKindOf( KINDOF_STRUCTURE ) )
+			{
+				// by the mask when the shooter died before its shell came down; a building on fire names itself
+				const PlayerMaskType shooterMask = damageInfo->in.m_sourcePlayerMask;
+				const Player *attacker = damager != NULL ? damager->getControllingPlayer()
+					: ( shooterMask != 0 ? ThePlayerList->getPlayerFromMask( shooterMask ) : NULL );
+				if( attacker != NULL && attacker != victimPlayer )
+					amount *= attacker->getAIStatFactor( AISTAT_STRUCTURE_DAMAGE );
+			}
+		}
+
 		// Direct Strike's scales on a few of EA's guns, in a lane match only (DirectStrike_damagePercent); a hit
 		// at 100 percent keeps its float path untouched
 		if( damager != NULL && TheDirectStrikeDirector != NULL && TheDirectStrikeDirector->isActive() )

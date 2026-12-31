@@ -381,10 +381,7 @@ public:
   Bool getDayNight( void ) const { return m_dayNight; }
   void setDayNight( Bool on ) { m_dayNight = on; }
 
-  // Extreme AI: the host's box in a skirmish, LAN or custom online room, off in a Quick Match and Play
-  // vs AI.  Only with it on does a skirmish computer earn its rung's IncomePercent and the falling-behind
-  // bonus (Player::incomePercent); off it earns what a human does.  Off writes EX=0 and on writes
-  // nothing, so a string without EX (every replay from before the box) plays the bonus it was played with.
+	// Skirmish computers receive their rating bonuses unless the match specifies EX=0.
   Bool getExtremeAI( void ) const { return m_extremeAI; }
   void setExtremeAI( Bool on ) { m_extremeAI = on; }
 
@@ -532,7 +529,7 @@ protected:
   Int m_supplyPileLimit; // players who may gather from one supply pile at once, 0 = any number
   Bool m_startShrouded; // the map starts black for every player, Hidden Map (-startshrouded, old replays)
   Bool m_dayNight; // the day and night cycle runs, DN in the options string
-  Bool m_extremeAI; // skirmish computers earn their income bonus, EX=0 in the options string when not
+  Bool m_extremeAI;
   Bool m_aiSurrender; // skirmish computers may surrender when beaten, AS=0 in the options string when not
   Bool m_fearlessAI; // skirmish computers throw their whole army at the enemy, FA=1 in the options string
   Bool m_autoTunneling; // orders take a shorter way through the tunnels, AT=0 in the options string when not
@@ -614,24 +611,13 @@ AsciiString GameInfoMapField( const AsciiString& portableMapPath );
 AsciiString GameInfoLobbyMapField( const AsciiString& portableMapPath );
 AsciiString GameInfoMapPathFromField( const AsciiString& field );
 
-// An AI seat's personality is an optional sixth field on its slot entry, C<rung>,color,tmpl,start,team[,persona].
-// AIPersonaSlotField is what goes after the team: nothing for Normal, so every Normal options string,
-// replay header and Skirmish.ini stays the one it was, and ",<n>" otherwise.  AIPersonaFromSlotField
-// reads that field back; absent (NULL or empty, every older string) or a value this build does not
-// know is Normal, so a bad field costs the seat its personality and never the whole parse.
-AsciiString AIPersonaSlotField( Int persona );
-Int AIPersonaFromSlotField( const char *field );
-
-// A seat's handicap is the last field of its slot entry, human or AI, written only when it is not
-// HANDICAP_FULL, so every string without a pick stays the one it was.  An AI seat writes its persona
-// as ",0" when a handicap has to follow it.  Absent, or a value the lobby does not offer, is full health.
+// AI entries keep the legacy persona position, C<rung>,color,tmpl,start,team[,0,handicap[,rating]].
+// Missing or invalid handicaps mean full health.
 Bool IsValidHandicap( Int handicap );
 AsciiString HandicapSlotField( Int handicap );
 Int HandicapFromSlotField( const char *field );
 
-// An AI seat's rating off its rung's anchor (-airating) goes after the handicap, persona and handicap
-// then written out in full: C<rung>,color,tmpl,start,team,persona,handicap,rating.  Only such a seat
-// writes it, so every other string stays the one it was, and an older parser stops at the handicap.
+// An AI rating off its rung's anchor follows the handicap, even at full health.
 // It is the Elo in whole hundredths (125000 is 1250.00, 220000 Brutal's 2200).  Absent, or past AI_RATING_LIMIT either way,
 // is AI_RATING_NONE: the rung's anchor.
 Int AIRatingFromSlotField( const char *field );

@@ -2284,7 +2284,7 @@ Weapon::~Weapon()
 // Damage that takes health off. The rest read the amount as a count or a yes, or end something outright:
 // a Kill Garrisoned of 1 at half is nobody, and healing scales on the one healed.  Sniper is here because
 // its one shot, one man is the unit; a suicide's own death is HUGE_DAMAGE_AMOUNT, past any bonus.
-static Bool lobbyHandicapScalesDamage( DamageType type )
+Bool lobbyHandicapScalesDamage( DamageType type )
 {
 	switch( type )
 	{
@@ -2335,7 +2335,15 @@ void Weapon::computeBonus(const Object *source, WeaponBonusConditionFlags extraB
 	if (extra)
 		extra->appendBonuses(flags, bonus);
 
-	// The lobby's handicap. In the bonus, so a shell or a delayed hit carries it past its firer's death.
+	const Player *owner = source->getControllingPlayer();
+	if (owner != NULL && owner->hasAIBonuses())
+	{
+		bonus.setField(WeaponBonus::RATE_OF_FIRE, bonus.getField(WeaponBonus::RATE_OF_FIRE) * owner->getAIStatFactor(AISTAT_FIRE_RATE));
+		if (source->takesUnitBonuses())
+			bonus.setField(WeaponBonus::RANGE, bonus.getField(WeaponBonus::RANGE) * owner->getAIStatFactor(AISTAT_RANGE));
+	}
+
+	// The lobby's handicap and the AI's damage bonus. In the bonus, so a shell or a delayed hit carries it past its firer's death.
 	// A point defense laser stays whole: a Tomahawk has 200 health and deals 150, the laser's two hits of 100
 	// stop one, and at half they stop none.  AntiSmallMissile is the mark of those lasers alone; the mask cannot
 	// be asked for missiles only, since no laser clears the AntiGround every weapon starts with, and a Patriot's

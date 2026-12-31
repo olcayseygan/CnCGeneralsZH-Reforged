@@ -87,7 +87,15 @@ Int Energy::getProduction() const
 		//Power sabotaged, therefore no power.
 		return 0;
 	}
-	return m_energyProduction; 
+	return boostedProduction();
+}
+
+//-----------------------------------------------------------------------------
+/** What the plants give, with a skirmish computer's bonus.  The pool itself keeps the plain sum, so what
+	* a building put in comes out again whole. */
+Int Energy::boostedProduction() const
+{
+	return m_owner ? (Int)( m_energyProduction * m_owner->getAIStatFactor( AISTAT_POWER ) ) : m_energyProduction;
 }
 
 //-----------------------------------------------------------------------------
@@ -101,13 +109,14 @@ Real Energy::getEnergySupplyRatio() const
 		return 0.0f;
 	}
 
-	if( ( m_owner->hasCheat( CHEAT_INFINITE_POWER ) || powerIsFree() ) && m_energyProduction < m_energyConsumption )
+	const Int production = boostedProduction();
+	if( ( m_owner->hasCheat( CHEAT_INFINITE_POWER ) || powerIsFree() ) && production < m_energyConsumption )
 		return 1.0f;
 
 	if (m_energyConsumption == 0)
-		return (Real)m_energyProduction;
+		return (Real)production;
 
-	return (Real)m_energyProduction / (Real)m_energyConsumption;
+	return (Real)production / (Real)m_energyConsumption;
 }
 
 //-------------------------------------------------------------------------------------------------
@@ -120,7 +129,7 @@ Bool Energy::hasSufficientPower(void) const
 	}
 	if( m_owner->hasCheat( CHEAT_INFINITE_POWER ) || powerIsFree() )
 		return TRUE;
-	return m_energyProduction >= m_energyConsumption;
+	return boostedProduction() >= m_energyConsumption;
 }
 
 //-------------------------------------------------------------------------------------------------

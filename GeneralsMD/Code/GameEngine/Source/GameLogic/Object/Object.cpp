@@ -214,7 +214,15 @@ static Real handicapHealthFactor( const Object *obj, const Player *owner )
 {
 	if( owner == NULL || ( !obj->isKindOf( KINDOF_INFANTRY ) && !obj->isKindOf( KINDOF_VEHICLE ) && !obj->isKindOf( KINDOF_STRUCTURE ) ) )
 		return 1.0f;
-	return owner->getHandicap()->getHandicap( Handicap::MAXHEALTH, obj->getTemplate() );
+	const Real handicap = owner->getHandicap()->getHandicap( Handicap::MAXHEALTH, obj->getTemplate() );
+	return obj->takesUnitBonuses() ? handicap * owner->getAIStatFactor( AISTAT_HEALTH ) : handicap;
+}
+
+static Real aiVisionFactor( const Object *obj, const Player *owner )
+{
+	if( owner == NULL || ( !obj->isKindOf( KINDOF_INFANTRY ) && !obj->isKindOf( KINDOF_VEHICLE ) && !obj->isKindOf( KINDOF_STRUCTURE ) ) )
+		return 1.0f;
+	return owner->getAIStatFactor( AISTAT_VISION );
 }
 
 //-------------------------------------------------------------------------------------------------
@@ -574,8 +582,14 @@ Object::Object( const ThingTemplate *tt, const ObjectStatusMaskType &objectStatu
 	m_experienceTracker->setVeterancyLevel( controller->getProductionVeterancyLevel( getTemplate()->getNameKey() ) );
 
 	// Before the create modules and initObject can run an upgrade, whose addition already comes out at
-	// this factor. A save's loaded object gets its saved health over this afterwards.
+	// this factor. A save's loaded object gets its saved health and sight over this afterwards.
 	scaleMaxHealth( this, getHandicapHealthFactor() );
+	const Real visionFactor = aiVisionFactor( this, controller );
+	if( visionFactor != 1.0f )
+	{
+		setVisionRange( m_visionRange * visionFactor );		// the reveal grid already holds it with its own sight
+		m_shroudClearingRange *= visionFactor;
+	}
 
 	/// allow for inter-Module resolution
 	for (BehaviorModule** b = m_behaviors; *b; ++b)
@@ -1836,7 +1850,14 @@ Real Object::getHandicapHealthFactor() const
 Real Object::getOwnerHandicap() const
 {
 	const Player *owner = getControllingPlayer();
-	return owner ? owner->getLobbyHandicap() : 1.0f;
+	return owner ? owner->getLobbyHandicap() * owner->getAIStatFactor( AISTAT_DAMAGE ) : 1.0f;
+}
+
+//=============================================================================
+Bool Object::takesUnitBonuses() const
+{
+	return !isKindOf( KINDOF_SPAWNS_ARE_THE_WEAPONS )
+		&& ( isKindOf( KINDOF_INFANTRY ) || isKindOf( KINDOF_VEHICLE ) || isKindOf( KINDOF_PORTABLE_STRUCTURE ) );
 }
 
 //=============================================================================
@@ -1845,8 +1866,18 @@ Real Object::getOwnerHandicap() const
 void Object::friend_ownerChangedHandicap( const Player *oldOwner )
 {
 	// A new object takes its factor at the end of its constructor; one going away has no use for one.
-	if( m_modulesReady && !isDestroyed() )
-		scaleMaxHealth( this, getHandicapHealthFactor() / handicapHealthFactor( this, oldOwner ) );
+	if( !m_modulesReady || isDestroyed() )
+		return;
+	scaleMaxHealth( this, getHandicapHealthFactor() / handicapHealthFactor( this, oldOwner ) );
+	const Real visionRatio = aiVisionFactor( this, getControllingPlayer() ) / aiVisionFactor( this, oldOwner );
+	if( visionRatio != 1.0f )
+	{
+		setVisionRange( m_visionRange * visionRatio );
+		setShroudClearingRange( m_shroudClearingRange * visionRatio );
+	}
+	AIUpdateInterface *ai = getAIUpdateInterface();
+	if( ai )
+		ai->refreshOwnerSpeed();
 }
 
 //=============================================================================

@@ -16117,14 +16117,6 @@ TOOLTIP:SupplyRegrow
 "كومة الإمداد التي نفدت تمتلئ من جديد مع الوقت، وأسرع إن كان بجانبها مركز إمداد. عند الإيقاف تبقى الكومة الفارغة فارغة."
 END
 
-GUI:ExtremeAI
-"دخل الكمبيوتر +"
-END
-
-TOOLTIP:ExtremeAI
-"يكسب لاعبو الكمبيوتر دخلا إضافيا."
-END
-
 GUI:AISurrender
 "استسلام كمبيوتر"
 END
@@ -16515,10 +16507,6 @@ END
 
 GUI:ObsConBuildings
 "المباني"
-END
-
-GUI:ObsAiPlays
-"الأسلوب"
 END
 
 GUI:ObsAiTarget
@@ -17633,30 +17621,6 @@ GUI:LoadTip10
 "انقر مبنى نقرا مزدوجا لتحديد كل المباني من نوعه على الشاشة."
 END
 
-GUI:AIPersonaNormal
-"عادي"
-END
-
-GUI:AIPersonaAttacker
-"مهاجم"
-END
-
-GUI:AIPersonaTurtle
-"متحصّن"
-END
-
-GUI:AIPersonaEconomist
-"اقتصادي"
-END
-
-GUI:AIPersonaAir
-"القوات الجوية"
-END
-
-GUI:AIPersonaRusher
-"مندفع"
-END
-
 GUI:LoadProgress
 "جارٍ التحميل %d%%"
 END
@@ -17667,78 +17631,6 @@ END
 
 GUI:LoadRuleOff
 "إيقاف"
-END
-
-GUI:AIPersonaRaider
-"غازٍ"
-END
-
-GUI:AIPersonaTech
-"تقني"
-END
-
-GUI:AIPersonaInfantry
-"مشاة"
-END
-
-GUI:AIPersonaArmor
-"مدرعات"
-END
-
-GUI:AIPersonaSneaky
-"ماكر"
-END
-
-GUI:AIPersonaOpportunist
-"انتهازي"
-END
-
-GUI:AIPersonaSupporter
-"مساند"
-END
-
-GUI:AIPersonaCounter
-"مضاد"
-END
-
-GUI:AIPersonaRandom
-"عشوائي"
-END
-
-GUI:AIPersonaTooltip
-"أسلوب لعب هذا الكمبيوتر، مهما كانت صعوبته"
-END
-
-GUI:AIPersonaTooltipNormal
-"يلعب تماما كما لعب الكمبيوتر دائما."
-END
-
-GUI:AIPersonaTooltipTurtle
-"يقيم خطا دفاعيا مبكرا ومدافع عند الممرات الضيقة، ويهاجم متأخرا بموجات كبيرة، وينسحب أسرع حين يخسر."
-END
-
-GUI:AIPersonaTooltipEconomist
-"الدخل والترقيات أولا، وهجومه الأول متأخر، ويذهب ماله الفائض إلى أفقر حلفائه."
-END
-
-GUI:AIPersonaTooltipRusher
-"يلقي بكل ما لديه في هجوم واحد، بعد ثلاث دقائق على صعب وأربع ونصف على سهل، وبلا دفاعات تقريبا. وبعده يواصل الهجوم مبكرا وكثيرا."
-END
-
-GUI:AIPersonaTooltipInfantry
-"جيش مشاة يدربه أولا في ثكناته، وتصل موجاته في ناقلات."
-END
-
-GUI:AIPersonaTooltipSneaky
-"يفضل الوحدات القادرة على الاختفاء، وينفق نقاط الجنرال على التخفي أولا، ويأتي من الجوانب والباب الخلفي."
-END
-
-GUI:AIPersonaTooltipRandom
-"واحد من الخمسة أعلاه بالقرعة عند بدء المباراة، مع ميل بحسب الجنرال."
-END
-
-GUI:AIPersona
-"الشخصية"
 END
 
 GUI:Handicap
@@ -21483,10 +21375,6 @@ END
 
 GUI:RuleBadgeDayNight
 "نهار/ليل"
-END
-
-GUI:RuleBadgeExtremeAI
-"دخل إضافي للكمبيوتر"
 END
 
 GUI:RuleBadgeNoSurrender

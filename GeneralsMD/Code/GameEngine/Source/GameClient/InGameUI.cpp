@@ -9559,7 +9559,7 @@ void InGameUI::postDraw( void )
                 }
               
                 // how far through the charge it is: the frame it comes ready on against a whole charge
-                const UnsignedInt reload = info->getSpecialPowerTemplate()->getReloadTime();
+                const UnsignedInt reload = owningObject->getControllingPlayer()->getSpecialPowerReloadTime( info->getSpecialPowerTemplate() );
                 const UnsignedInt left = module->getReadyFrame() > TheGameLogic->getFrame()
                                          ? module->getReadyFrame() - TheGameLogic->getFrame() : 0;
                 Int percent = 100;
@@ -15595,7 +15595,7 @@ static void consoleSuperweapon( const SuperweaponMap &powers, ConsoleSeat *seat 
 				continue;
 			const UnsignedInt now = TheGameLogic->getFrame();
 			const UnsignedInt wait = module->getReadyFrame() > now ? module->getReadyFrame() - now : 0;
-			const UnsignedInt reload = info->getSpecialPowerTemplate()->getReloadTime();
+			const UnsignedInt reload = building->getControllingPlayer()->getSpecialPowerReloadTime( info->getSpecialPowerTemplate() );
 			const Int rank = module->isReady() ? 0 : (Int)wait + 1;
 			if( best >= 0 && rank >= best )
 				continue;
@@ -15651,7 +15651,7 @@ static std::vector< ConsolePower > consolePowers( const SuperweaponMap &powers )
 				continue;
 			const UnsignedInt now = TheGameLogic->getFrame();
 			const UnsignedInt wait = module->getReadyFrame() > now ? module->getReadyFrame() - now : 0;
-			const UnsignedInt reload = info->getSpecialPowerTemplate()->getReloadTime();
+			const UnsignedInt reload = building->getControllingPlayer()->getSpecialPowerReloadTime( info->getSpecialPowerTemplate() );
 			ConsolePower power;
 			power.cameo = superweaponCameo( info->getSpecialPowerTemplate() );
 			power.ready = module->isReady();
@@ -16437,14 +16437,14 @@ static_assert( OBSHUD_THINK_LINES == AIPlayer::THOUGHT_COUNT, "the computer's dr
 
 //-------------------------------------------------------------------------------------------------
 /** The watcher's look into the head of the computer he follows, a drawer of the ledger's steel hung off the
-	* screen's left edge: the seat and its general on the cap, how it plays, whom it means to fight and what it
+	* screen's left edge: the seat and its general on the cap, whom it means to fight and what it
 	* saves for, and the last things it decided (AIPlayer::noteThought), newest on top and the older ones dimmer.
 	* Nothing while no one, or a person, is followed.  Reads the logic, writes nothing back.  Returns its blocker. */
 //-------------------------------------------------------------------------------------------------
 static IRegion2D drawObsThinking( const ObsMap &m, Player *seat )
 {
 	using namespace DirectStrikeTheme;
-	static const char *const FIELD_WORDS[ OBSHUD_THINK_FIELDS ] = { "GUI:ObsAiPlays", "GUI:ObsAiTarget", "GUI:ObsAiSaving" };
+	static const char *const FIELD_WORDS[ OBSHUD_THINK_FIELDS ] = { "GUI:ObsAiTarget", "GUI:ObsAiSaving" };
 	const Int OLDEST_ALPHA = 110;
 	const UnsignedInt SECONDS_PER_MINUTE = 60;
 	AIPlayer *ai = seat != NULL ? seat->getAIPlayer() : NULL;
@@ -16452,7 +16452,18 @@ static IRegion2D drawObsThinking( const ObsMap &m, Player *seat )
 		return noHudTab();
 	GameFont *label = font( OBSHUD_FLOOR ), *figure = font( 15 );
 	const IRegion2D drawer = m.atTL( ObsHud_think() );
-	drawObsPiece( "LedgerThink", drawer );
+	// LedgerThink has three field wells baked into the sheet. Skip the first one.
+	const Int pitch = m.S( 30 );
+	IRegion2D clip = drawer;
+	clip.hi.y = drawer.lo.y + m.S( 36 );
+	TheDisplay->setClipRegion( &clip );
+	TheDisplay->enableClipping( TRUE );
+	drawObsPiece( "LedgerThink", ObsMap::box( drawer.lo.x, drawer.lo.y, drawer.hi.x, drawer.hi.y + pitch ) );
+	clip.lo.y = clip.hi.y;
+	clip.hi.y = drawer.hi.y;
+	TheDisplay->setClipRegion( &clip );
+	drawObsPiece( "LedgerThink", ObsMap::box( drawer.lo.x, drawer.lo.y - pitch, drawer.hi.x, drawer.hi.y ) );
+	TheDisplay->enableClipping( FALSE );
 
 	// the cap: the seat and its general, in its colour
 	const IRegion2D cap = m.atTL( ObsHud_thinkName() );
@@ -16462,18 +16473,15 @@ static IRegion2D drawObsThinking( const ObsMap &m, Player *seat )
 
 	// the fields: a word, then its value
 	UnicodeString value[ OBSHUD_THINK_FIELDS ];
-	Color ink[ OBSHUD_THINK_FIELDS ] = { TEXT_WHITE, TEXT_GREY, TEXT_WHITE };
-	AsciiString persona;
-	persona.format( "GUI:AIPersona%s", aiPersonalityName( ai->getAIPersonality() ) );
-	value[ 0 ] = TheGameText->fetch( persona );
+	Color ink[ OBSHUD_THINK_FIELDS ] = { TEXT_GREY, TEXT_WHITE };
 	Player *enemy = const_cast< Player * >( ai->peekAiEnemy() );	// getPlayerDisplayName is not const
-	value[ 1 ] = enemy != NULL ? aiSeatLabel( enemy ) : TheGameText->fetch( "GUI:ObsAiNoTarget" );
+	value[ 0 ] = enemy != NULL ? aiSeatLabel( enemy ) : TheGameText->fetch( "GUI:ObsAiNoTarget" );
 	if( enemy != NULL )
-		ink[ 1 ] = rackColour( enemy );
+		ink[ 0 ] = rackColour( enemy );
 	const AsciiString *saving = ai->getSavingFor();
-	value[ 2 ] = saving != NULL ? thoughtSubjectName( *saving ) : UnicodeString( u"-" );
+	value[ 1 ] = saving != NULL ? thoughtSubjectName( *saving ) : UnicodeString( u"-" );
 	if( saving == NULL )
-		ink[ 2 ] = TEXT_DIM;
+		ink[ 1 ] = TEXT_DIM;
 	for( Int i = 0; i < OBSHUD_THINK_FIELDS; i++ )
 	{
 		const IRegion2D f = m.atTL( ObsHud_thinkField( i ) );

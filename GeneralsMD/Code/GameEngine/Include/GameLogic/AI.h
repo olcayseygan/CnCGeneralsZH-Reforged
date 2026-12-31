@@ -279,11 +279,11 @@ enum AIRole
 Real aiRoleMassFraction( AIRole role );
 
 //-------------------------------------------------------------------------------------------------
-/** The personality a lobby seat picked for a computer player: a third axis beside the rung and
-	* the role, saying how it plays rather than how well.  Chosen per seat, carried in the slot
-	* string and the replay header, and NORMAL is today's AI to the bit.  RANDOM is only ever a
-	* lobby value: the AI turns it into one of the others from the logic random stream at the start
-	* of the match.  The order is the lobby's and the slot string's; append, never reorder. */
+/** A developer's override of how a computer player plays: a third axis beside the rung and the role.
+	* No lobby offers one, so a player's match is always NORMAL.  The -aipersona switches set it per seat
+	* and the replay header carries it.  RANDOM is only ever a switch's value: the AI turns it into one
+	* of the others from the logic random stream at the start of the match.  The order is the replay
+	* header's; append, never reorder. */
 //-------------------------------------------------------------------------------------------------
 enum AIPersonality
 {
@@ -306,18 +306,12 @@ enum AIPersonality
 	AIPERSONA_COUNT
 };
 
-/** The name a personality goes by in logs, the -aipersona switch and its string labels
-	* ("GUI:AIPersona<Name>"), and the reverse; AIPERSONA_NORMAL for a name it does not know. */
+/** The name a personality goes by in logs and the -aipersona switch, and the reverse; AIPERSONA_NORMAL
+	* for a name it does not know. */
 const char *aiPersonalityName( AIPersonality persona );
 AIPersonality aiPersonalityFromName( const char *name );
 
-/** The personality the lobby list shows for this one.  The list offers Normal, Rusher, Turtle,
-	* Economist, Infantry, Sneaky and Random, the five that play apart from Normal without losing to it
-	* (2026-11-28, 40 games each at 1800 Elo); the others still play as themselves from an old replay,
-	* save or -aipersona, and a lobby shows them as the nearest one it offers. */
-AIPersonality aiPersonalityOffered( AIPersonality persona );
-
-/** What a Random seat plays: one of the five offered personalities for a roll of 0..99, by the lean
+/** What a Random seat plays: Rusher, Economist, Turtle, Infantry or Sneaky for a roll of 0..99, by the lean
 	* of its general (an AIGeneral; out of range is AIGENERAL_NONE, all five alike). */
 AIPersonality aiRandomPersona( Int general, Int roll );
 
@@ -327,8 +321,9 @@ AIPersonality aiRandomPersona( Int general, Int roll );
 	*
 	* Nothing in here may exceed the AI's baseline - the top rung IS the baseline and the lower rungs
 	* are handicaps on its *decisions*.  Income is the one exception, the owner's call of 2026-11-02,
-	* and since 2026-11-17 it rises with the rating too, so Easy earns less than Hard.  If another field ever appears that multiplies income, build rate, vision or unit
-	* stats per rung, the design has drifted. */
+	* and since 2026-11-17 it rises with the rating too, so Easy earns less than Hard.  What a rating does
+	* to its side's units, build speed and power is the table below (AIStat), the owner's call of
+	* 2026-12-31: players who walled themselves in beat every level. */
 //-------------------------------------------------------------------------------------------------
 struct AIDifficultyProfile
 {
@@ -412,11 +407,11 @@ struct AIDifficultyProfile
 	Real	m_expansionReach;								///< how far from home, or from one of those bases, a supply center of its own choosing may go
 
 	// Income: the one bonus on the ladder (Player::incomePercent)
-	Int		m_incomePercent;								///< what a skirmish AI banks of what it earns by playing, in percent, before the falling-behind bonus; the score screen counts the 100
+	Int		m_incomePercent;								///< what a skirmish AI banks of what it earns by playing, in percent, before the falling-behind bonus
 	Int		m_incomeBonusMaxPercent;				///< the falling-behind bonus's ceiling in percentage points over m_incomePercent (Easy 25, Hard 100)
 
-	// Pace: the factor on EA's finished build delays (AIPlayer::buildDelayScale), 1 on Hard so Hard is EA's
-	Real	m_buildDelayScale;							///< Easy 1.5, Hard 1.0; a falling curve, 1.2 at 15
+	// Pace: the factor on EA's finished build delays (AIPlayer::buildDelayScale)
+	Real	m_buildDelayScale;							///< 1 on every rung, EA's pace; AISTAT_BUILD_SPEED sets the levels apart
 
 	// Its units' own buttons (AIPlayer::doAbilities)
 	Int		m_unitAbilities;								///< 0 none; 1 the laser lock, manual shots, area weapons at the unit's own target and weapon toggles; 2 those anywhere in reach, walk-up specials and suicides too
@@ -430,6 +425,52 @@ struct AIDifficultyProfile
 void aiRatingProfile( Real rating, const AIDifficultyProfile ladder[ AISKILL_COUNT ], AIDifficultyProfile *out );
 /** The SkillLevel parse table: a Real or Int row's userData is its AIKnobForm, a Bool row's NULL. */
 const struct FieldParse *aiSkillLevelFields( void );
+
+//-------------------------------------------------------------------------------------------------
+/** What a skirmish computer's rating adds to its own side, in percent.  Nothing at Hard; from there a
+	* straight line to Insane's value, a sixth of it at Brutal, a third at Vicious, two thirds at Savage,
+	* and no more past Insane.  Below Hard only the build speed has a value.  The game reads one through
+	* Player::getAIStatPercent, which is 0 for everybody else. */
+//-------------------------------------------------------------------------------------------------
+enum AIStat
+{
+	AISTAT_DAMAGE = 0,
+	AISTAT_STRUCTURE_DAMAGE,		///< on a building, on top of AISTAT_DAMAGE
+	AISTAT_FIRE_RATE,						///< shots and clip reloads alike
+	AISTAT_HEALTH,							///< units, never buildings
+	AISTAT_ARMOR,								///< off what a unit takes, never a building
+	AISTAT_RANGE,								///< units, never buildings
+	AISTAT_REGENERATION,				///< of a unit's full health a second, once it is out of the fight
+	AISTAT_UNIT_EXPERIENCE,
+	AISTAT_BUILD_SPEED,
+	AISTAT_STARTING_CASH,				///< dollars, the one that is no percent
+	AISTAT_POWER,
+	AISTAT_GENERAL_EXPERIENCE,
+	AISTAT_MOVE_SPEED,
+	AISTAT_VISION,
+	AISTAT_DETECTION,						///< how far it sees what hides
+	AISTAT_COOLDOWN,						///< off a superweapon's and a general's power's reload
+	AISTAT_REPAIR,							///< a dozer's work on a building
+	AISTAT_REARM,								///< an aircraft on its airfield
+
+	AISTAT_COUNT
+};
+
+enum AIStatAnchor
+{
+	AISTAT_AT_EASY = 0,
+	AISTAT_AT_MEDIUM,
+	AISTAT_AT_INSANE,
+
+	AISTAT_ANCHOR_COUNT
+};
+
+struct AIStatRow
+{
+	Real m_percent[ AISTAT_ANCHOR_COUNT ];
+};
+
+Real aiStatPercentAt( Real rating, const AIStatRow &row );
 
 //-------------------------------------------------------------------------------------------------
 /** What an enemy is fielding, as shares of the threat value the observer can actually see.  The
@@ -1289,6 +1330,7 @@ public:
 	Real m_wallHeight;				// Height of special wall units can walk on top of.
 
 	AIDifficultyProfile m_skill[AISKILL_COUNT];	///< the ladder; defaults in TAiData(), overridable from INI
+	AIStatRow m_stat[AISTAT_COUNT];							///< the ratings' bonuses, the same way
 	
 	Real m_alertRangeModifier;			// When a unit is alert, its range will be modified by this value
 	Real m_aggressiveRangeModifier;	// When a unit is aggressive, its range will be modified by this value
@@ -1458,6 +1500,9 @@ public:
 	const AIDifficultyProfile *getRatedProfile( Real rating, AIDifficultyProfile *scratch ) const;
 
 	static void parseSkillLevel(INI *ini, void *instance, void *store, const void *userData);
+
+	Real getStatPercent( Real rating, AIStat stat ) const;		///< aiStatPercentAt off AI.ini's row
+	static void parseStatRow(INI *ini, void *instance, void *store, const void *userData);
 
 	// Note: Does not work for things that do not have AI. (This is in AI.h, after all)
 	static Real getAdjustedVisionRangeForObject(const Object *object, Int factorsToConsider);

@@ -1859,11 +1859,11 @@ void GameLogic::startNewGame( Bool loadingSaveGame )
       m_dayNight = TheGameInfo->getDayNight();
       // the host's box, read from the options every seat and the replay share; no switch reaches it
       m_supplyRegrow = TheGameInfo->getSupplyRegrow();
-      // the host's box the same way; -extremeai reaches it as TheSkirmishGameInfo's box for -autoskirmish
+      // no box: GameInfo::setMap settles it by the map, and an old replay's EX=0 turns it off
       m_extremeAI = TheGameInfo->getExtremeAI();
       // the host's box; -noaisurrender turns it off for -autoskirmish
       m_aiSurrender = TheGameInfo->getAISurrender();
-      // the host's box; -fearlessai reaches it as TheSkirmishGameInfo's box for -autoskirmish, as -extremeai does
+      // the host's box; -fearlessai reaches it as TheSkirmishGameInfo's box for -autoskirmish
       m_fearlessAI = TheGameInfo->getFearlessAI();
       // the host's boxes; -noautotunnel and -nounitrepeat reach them the same way
       m_autoTunneling = TheGameInfo->getAutoTunneling();

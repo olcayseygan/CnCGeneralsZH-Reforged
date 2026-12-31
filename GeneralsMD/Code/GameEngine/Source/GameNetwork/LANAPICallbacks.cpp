@@ -284,6 +284,7 @@ Bool LANAPI::StartAutomatedGame( AsciiString mapName, Int seed, const UnsignedIn
 		else
 		{
 			slot.setState( (SlotState)TheGlobalData->m_autoSkirmishAIState );
+			slot.setAIRating( TheGlobalData->m_autoSkirmishRating );	// -airating over -aidiff's rung, after setState, which drops it
 			slot.setAIPersonality( TheGlobalData->autoSkirmishPersona( i ) );
 		}
 		slot.setHandicap( TheGlobalData->m_autoSkirmishHandicap[ i ] );	// after setState, which clears it
@@ -303,6 +304,9 @@ Bool LANAPI::StartAutomatedGame( AsciiString mapName, Int seed, const UnsignedIn
 
 	GameInfoSeatUnitsFromCommandLine( game );
 	game->setNext( NULL );
+	if (TheGlobalData->m_coopKind != GameInfo::COOP_KIND_NONE)
+		game->setCoop( TheGlobalData->m_coopKind, TheGlobalData->m_coopCampaign,
+			TheGlobalData->m_coopMission, TheGlobalData->m_coopDifficulty, TheGlobalData->m_coopGeneral );
 	game->setMap( mapName );
 	game->setIncomeSharing( TheGlobalData->m_incomeSharing );
 	game->setTechRespawn( TheGlobalData->m_techRespawn );
@@ -312,7 +316,6 @@ Bool LANAPI::StartAutomatedGame( AsciiString mapName, Int seed, const UnsignedIn
 		 the room keeps a LAN room's own pace. */
 	game->setDayNight( TheGlobalData->m_dayNight );
 	game->setSupplyRegrow( findEarlyCommandLineOption( L"-nosupplyregrow" ) == NULL );	// RG=0 in every copy's string alike
-	game->setExtremeAI( findEarlyCommandLineOption( L"-extremeai" ) != NULL );	// EX=0 in every copy's string alike without it
 	game->setFearlessAI( findEarlyCommandLineOption( L"-fearlessai" ) != NULL );	// FA=1 in every copy's string alike with it
 	game->setAutoTunneling( findEarlyCommandLineOption( L"-noautotunnel" ) == NULL );	// AT=0 the same
 	game->setUnitRepeat( findEarlyCommandLineOption( L"-nounitrepeat" ) == NULL );	// UR=0 the same
@@ -432,7 +435,6 @@ void LANAPI::OnGameStart( void )
       pref.setInt( "ProRules", m_currentGame->getProRules() ? 1 : 0 );
       pref.setInt( "DayNight", m_currentGame->getDayNight() ? 1 : 0 );
       pref.setInt( "SupplyRegrow", m_currentGame->getSupplyRegrow() ? 1 : 0 );
-      pref.setInt( "ExtremeAI", m_currentGame->getExtremeAI() ? 1 : 0 );
       pref.setInt( "AISurrender", m_currentGame->getAISurrender() ? 1 : 0 );
       pref.setInt( "FearlessAI", m_currentGame->getFearlessAI() ? 1 : 0 );
       pref.setInt( "AutoTunneling", m_currentGame->getAutoTunneling() ? 1 : 0 );

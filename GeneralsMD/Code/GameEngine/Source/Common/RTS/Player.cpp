@@ -1028,6 +1028,7 @@ void Player::initFromDict(const Dict* d)
 			Bool personaExists = false;
 			const Int personaInt = d->getInt(TheKey_skirmishAIPersonality, &personaExists);
 			m_ai->setAIPersonality(personaExists ? (AIPersonality)personaInt : AIPERSONA_NORMAL);
+			m_money.deposit((UnsignedInt)getAIStatPercent(AISTAT_STARTING_CASH), FALSE);
 		}
 
 		if (!found) 
@@ -2890,7 +2891,7 @@ static Int rankMod(const Player *player)
 /// returns TRUE if the player gained/lost levels as a result.
 Bool Player::addSkillPoints(Int delta)
 {
-	delta = REAL_TO_INT_CEIL(m_skillPointsModifier * INT_TO_REAL(delta));
+	delta = REAL_TO_INT_CEIL(m_skillPointsModifier * getAIStatFactor(AISTAT_GENERAL_EXPERIENCE) * INT_TO_REAL(delta));
 
 	if( delta == 0 )
 		return false;
@@ -3856,23 +3857,33 @@ Int IncomeBonusStep( Int bonus, Int target, Int maxBonus )
   return target;
 }
 
-Int SkirmishAIIncomePercent( Bool extremeAI, Int ratedPercent, Int bonus )
+Int SkirmishAIIncomePercent( Bool hasBonuses, Int ratedPercent, Int bonus )
 {
-  return extremeAI ? ratedPercent + bonus : 100;
+  return hasBonuses ? ratedPercent + bonus : 100;
 }
 
 Int Player::incomePercent( void )
 {
-  if ( !isSkirmishAIPlayer() )
+  if ( m_ai == NULL )
     return 100;
-  return SkirmishAIIncomePercent( TheGameLogic->isExtremeAI(), m_ai->ratedProfile()->m_incomePercent, m_ai->getIncomeBonus() );
+  return SkirmishAIIncomePercent( hasAIBonuses(), m_ai->ratedProfile()->m_incomePercent, m_ai->getIncomeBonus() );
+}
+
+Bool Player::hasAIBonuses() const
+{
+  return m_ai != NULL && TheGameLogic->isExtremeAI() && m_ai->isSkirmishAI() && !TheSidesList->skirmishScriptsFromMap();
+}
+
+Real Player::getAIStatPercent( AIStat stat ) const
+{
+  return hasAIBonuses() ? m_ai->ratedStatPercent( stat ) : 0.0f;
 }
 
 UnsignedInt Player::earnMoney( UnsignedInt amount )
 {
   const UnsignedInt earned = EarnedAmount( amount, incomePercent() );
   m_money.deposit( earned );
-  m_scoreKeeper.addMoneyEarned( amount );
+  m_scoreKeeper.addMoneyEarned( earned );
   return earned;
 }
 
@@ -3911,7 +3922,7 @@ UnsignedInt Player::earnIncome( UnsignedInt amount, Bool fromTechBuilding )
   {
     const UnsignedInt cut = EarnedAmount( allyShare, skirmishAI ? allies[ i ]->incomePercent() : 100 );
     allies[ i ]->getMoney()->deposit( cut );
-    allies[ i ]->getScoreKeeper()->addMoneyEarned( allyShare );
+    allies[ i ]->getScoreKeeper()->addMoneyEarned( cut );
     paid += cut;
   }
 
@@ -4477,7 +4488,12 @@ void Player::addNewSharedSpecialPowerTimer( const SpecialPowerTemplate *temp, Un
 UnsignedInt Player::getSpecialPowerReloadTime( const SpecialPowerTemplate *temp ) const
 {
 	const Real handicap = getLobbyHandicap();
-	return handicap == 1.0f ? temp->getReloadTime() : (UnsignedInt)( temp->getReloadTime() / handicap );
+	// a superweapon or a general's power; a unit's own button keeps its reload
+	const Bool isCut = temp->isSharedNSync() || temp->hasPublicTimer();
+	const Real waited = isCut ? 1.0f - getAIStatPercent( AISTAT_COOLDOWN ) * 0.01f : 1.0f;
+	if( handicap == 1.0f && waited == 1.0f )
+		return temp->getReloadTime();
+	return (UnsignedInt)( temp->getReloadTime() * waited / handicap );
 }
 
 void Player::resetOrStartSpecialPowerReadyFrame( const SpecialPowerTemplate *temp )

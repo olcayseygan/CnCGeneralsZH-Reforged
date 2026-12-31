@@ -46,7 +46,6 @@
 #include "GameClient/RoomPanel.h"
 #include "GameClient/SoloShell.h"
 #include "GameClient/UIStyle.h"
-#include "GameLogic/AI.h"
 #include "GameNetwork/GUIUtil.h"
 #include "GameNetwork/RoomPicks.h"
 #include "GameNetwork/GameSpy/LobbyUtils.h"
@@ -60,7 +59,7 @@ enum RoomOpened { OPENED_NOTHING, OPENED_SEAT, OPENED_PLAYERS, OPENED_MAP, OPENE
 /// the page's tabs, in the order of what they open
 enum { ROOM_PAGE_PLAYERS, ROOM_PAGE_MAP, ROOM_PAGE_RULES, ROOM_PAGES };
 /// the drop-down boxes; a rule's is COMBO_RULE and the rule
-enum { COMBO_NONE = -1, COMBO_LEVEL, COMBO_PERSONA, COMBO_HANDICAP, COMBO_FOLDER, COMBO_RULE };
+enum { COMBO_NONE = -1, COMBO_LEVEL, COMBO_HANDICAP, COMBO_FOLDER, COMBO_RULE };
 /// the maps' drop-down box, top to bottom: the map lists, then the random maps
 enum { FOLDER_OFFICIAL = MAP_FOLDER_OFFICIAL, FOLDER_REFORGED = MAP_FOLDER_REFORGED, FOLDER_UNOFFICIAL = MAP_FOLDER_USER, FOLDER_RANDOM };
 
@@ -232,13 +231,6 @@ static UnicodeString armyWords( Int playerTemplate )
 static UnicodeString levelWords( Int pick )
 {
 	return pick > SLOT_TAKEOVER ? SlotStateName( SLOT_BRUTAL_AI, pick ) : SlotStateName( (SlotState)pick );
-}
-
-static UnicodeString personaWords( Int persona )
-{
-	AsciiString label;
-	label.format( "GUI:AIPersona%s", aiPersonalityName( (AIPersonality)persona ) );
-	return TheGameText->fetch( label );
 }
 
 static UnicodeString counted( const char *label, Int count )
@@ -522,11 +514,6 @@ Bool RoomOffersTakeover( Bool skirmish, Bool computers, Bool directStrike )
 	return skirmish && computers && !directStrike;
 }
 
-Bool RoomShowsPersona( const GameSlot &slot, Bool directStrike )
-{
-	return !directStrike && !slot.isTakeover();
-}
-
 static std::vector<Choice> choicesOf( Int combo )
 {
 	std::vector<Choice> choices;
@@ -546,11 +533,6 @@ static std::vector<Choice> choicesOf( Int combo )
 			for (Int level = 0; level < AI_LEVELS_ABOVE_HARD; ++level)
 				add( AILevelAboveHardRating[ level ], levelWords( AILevelAboveHardRating[ level ] ) );
 			add( SLOT_CLOSED, levelWords( SLOT_CLOSED ) );
-			break;
-		case COMBO_PERSONA:
-			for (Int persona = 0; persona < AIPERSONA_COUNT; ++persona)
-				if (aiPersonalityOffered( (AIPersonality)persona ) == persona)
-					add( persona, personaWords( persona ) );
 			break;
 		case COMBO_HANDICAP:
 			for (Int percent = HANDICAP_FULL; percent >= HANDICAP_STEP; percent -= HANDICAP_STEP)
@@ -586,10 +568,6 @@ static void pressChoice( Int index )
 	{
 		case COMBO_LEVEL:
 			pickOccupant( s_openedSeat, value );
-			break;
-		case COMBO_PERSONA:
-			if (RoomPickPersona( s_facts.game, s_openedSeat, value ))
-				s_actions->changed( TRUE );
 			break;
 		case COMBO_HANDICAP:
 			if (RoomPickHandicap( s_facts.game, s_openedSeat, value ))
@@ -1012,8 +990,6 @@ static void drawSeat( const IRegion2D &row, Int seat )
 	else
 	{
 		homeWords( levelWords( SlotPickOf( &slot ) ), body, left, yIn( row, NAME_AT ), UIStyle::INK, HOME_LEFT, right - homePx( (Real)clears ) - left );
-		if (RoomShowsPersona( slot, isDirectStrike() ))
-			army = joined( army, WIDE_DOT, personaWords( slot.getAIPersonality() ) );
 		if (s_facts.hosting)
 			drawMark( right - homePx( (Real)READY_IN ), middle, HOME_MARK_BACK, UIStyle::MUTED );
 	}
@@ -1432,10 +1408,7 @@ static void drawSeatCard( Int beside )
 	Real y = PAD;
 	if (computer)
 	{
-		const Bool hasPersona = RoomShowsPersona( slot, isDirectStrike() );
-		drawCombo( homeIn( box, PAD, y, hasPersona ? half - 4 : PAD + wide, y + at.control ), COMBO_LEVEL, levelWords( SlotPickOf( &slot ) ), TRUE );
-		if (hasPersona)
-			drawCombo( homeIn( box, half + 4, y, PAD + wide, y + at.control ), COMBO_PERSONA, personaWords( slot.getAIPersonality() ), TRUE );
+		drawCombo( homeIn( box, PAD, y, PAD + wide, y + at.control ), COMBO_LEVEL, levelWords( SlotPickOf( &slot ) ), TRUE );
 		y += at.control + at.controlGap;
 	}
 	drawArmies( box, wide, shown->armies, across, armyRows, armyTall, y );

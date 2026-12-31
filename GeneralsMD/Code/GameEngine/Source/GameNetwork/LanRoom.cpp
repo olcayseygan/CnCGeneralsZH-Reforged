@@ -125,7 +125,6 @@ static void setLastRules( LANGameInfo *game, LANPreferences &pref )
 	game->setStartShrouded( FALSE );		// no room offers Hidden Map; an old StartShrouded line stays unread
 	game->setDayNight( pref.getInt( "DayNight", 0 ) != 0 );
 	game->setSupplyRegrow( pref.getInt( "SupplyRegrow", 1 ) != 0 );
-	game->setExtremeAI( pref.getInt( "ExtremeAI", 0 ) != 0 );
 	game->setAISurrender( pref.getInt( "AISurrender", 1 ) != 0 );
 	game->setFearlessAI( pref.getInt( "FearlessAI", 0 ) != 0 );
 	game->setAutoTunneling( pref.getInt( "AutoTunneling", 1 ) != 0 );

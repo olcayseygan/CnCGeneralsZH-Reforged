@@ -102,6 +102,8 @@ public:
 
 	void addLocomotor(const LocomotorTemplate* lt);
 
+	void setOwnerSpeedFactor(Real factor);
+
 	Locomotor* findLocomotor(LocomotorSurfaceTypeMask t);
 
 	void xferSelfAndCurLocoPtr(Xfer *xfer, Locomotor** loco);

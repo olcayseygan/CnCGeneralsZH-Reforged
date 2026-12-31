@@ -1819,6 +1819,7 @@ Int ThingTemplate::calcTimeToBuild( const Player* player) const
 
 	Real factionModifier = 1 + player->getProductionTimeChangePercent( getNameKey() );
 	buildTime *= factionModifier;
+	buildTime /= player->getAIStatFactor( AISTAT_BUILD_SPEED );
 
 	if( player->buildsInstantly() )
 	{

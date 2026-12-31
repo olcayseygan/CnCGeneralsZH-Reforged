@@ -874,7 +874,7 @@ void GameInfo::reset( void )
   m_supplyPileLimit = 0;
   m_startShrouded = FALSE;
   m_dayNight = FALSE;
-  m_extremeAI = FALSE;
+  m_extremeAI = TRUE;
   m_aiSurrender = TRUE;
   m_fearlessAI = FALSE;
   m_autoTunneling = TRUE;
@@ -1084,6 +1084,9 @@ Bool GameInfo::amIHost( void ) const
 void GameInfo::setMap( AsciiString mapName )
 {
 	m_mapName = mapName;
+	// by the name alone: findMap builds a generated map it does not know, and every line of the replay list comes through here
+	m_extremeAI = m_coopKind == COOP_KIND_NONE && this != TheChallengeGameInfo
+		&& !IsDirectStrikeMap(mapName) && !IsApocalypseMap(mapName) && !IsAodMap(mapName);
 	if (m_inGame && amIHost())
 	{
 		const MapMetaData *mapData = TheMapCache->findMap( mapName );
@@ -1792,7 +1795,6 @@ static AsciiString buildGameInfoAsciiString( const GameInfo *game, const AsciiSt
 	concatOptionUnlessZero(optionsString, "PL", game->getSupplyPileLimit());
 	concatOptionUnlessZero(optionsString, "SH", game->getStartShrouded() ? 1 : 0);
 	concatOptionUnlessZero(optionsString, "DN", game->getDayNight() ? 1 : 0);
-	// on writes nothing, so a string without EX is the game before the box, whose computers had the bonus
 	if (!game->getExtremeAI())
 		optionsString.concat("EX=0;");
 	// on is the default and writes nothing, so a string without AS keeps AI surrender enabled
@@ -1883,17 +1885,12 @@ static AsciiString buildGameInfoAsciiString( const GameInfo *game, const AsciiSt
 		}
 		else if (slot && slot->isAI())
 		{
-			// an older parser stops at the team and never sees the personality after it
 			const Int handicap = slot->getHandicap();
-			const Bool personaHolds = handicap != HANDICAP_FULL && slot->getAIPersonality() == AIPERSONA_NORMAL;
 			AsciiString tail;
 			if (slot->getAIRating() != AI_RATING_NONE)
-				tail.format(",%d,%d,%d", slot->getAIPersonality(), handicap, slot->getAIRating());
-			else
-			{
-				tail = personaHolds ? AsciiString(",0") : AIPersonaSlotField(slot->getAIPersonality());
-				tail.concat(HandicapSlotField(handicap));
-			}
+				tail.format(",0,%d,%d", handicap, slot->getAIRating());
+			else if (handicap != HANDICAP_FULL)
+				tail.format(",0,%d", handicap);
 			str.format("C%c,%d,%s,%d,%d%s:", SlotStateToOptionsChar(slot->getState()),
 				slot->getColor(), PlayerTemplateSlotField(slot->getPlayerTemplate()).str(),
 				slot->getStartPos(), slot->getTeamNumber(), tail.str());
@@ -1922,22 +1919,6 @@ static AsciiString buildGameInfoAsciiString( const GameInfo *game, const AsciiSt
 	optionsString.concat(';');
 
 	return optionsString;
-}
-
-AsciiString AIPersonaSlotField( Int persona )
-{
-	AsciiString field;
-	if (persona != AIPERSONA_NORMAL)
-		field.format(",%d", persona);
-	return field;
-}
-
-Int AIPersonaFromSlotField( const char *field )
-{
-	if (field == NULL || *field == 0)
-		return AIPERSONA_NORMAL;
-	const Int persona = atoi(field);
-	return (persona > AIPERSONA_NORMAL && persona < AIPERSONA_COUNT) ? persona : AIPERSONA_NORMAL;
 }
 
 Bool IsValidHandicap( Int handicap )
@@ -2066,7 +2047,7 @@ Bool ParseAsciiStringToGameInfo(GameInfo *game, AsciiString options)
   Int supplyPileLimit = 0; // the same
   Bool startShrouded = FALSE; // the same
   Bool dayNight = FALSE; // the same, and an old replay plays with the cycle off
-  Bool extremeAI = TRUE; // on unless EX says otherwise: every string before the box played the income bonus
+  Bool extremeAI = TRUE;
   Bool aiSurrender = TRUE; // on unless AS=0 disables AI surrender
   Bool fearlessAI = FALSE; // absent = the computers wave and retreat as they always did
   Bool autoTunneling = TRUE; // on unless AT=0
@@ -2610,8 +2591,7 @@ Bool ParseAsciiStringToGameInfo(GameInfo *game, AsciiString options)
 							newSlot[i].setTeamNumber(team);
 							//DEBUG_LOG(("ParseAsciiStringToGameInfo - team number is %d\n", team));
 
-							//Read the optional personality
-							newSlot[i].setAIPersonality(AIPersonaFromSlotField(strtok_r(NULL,",",&slotPos)));
+							strtok_r(NULL,",",&slotPos);	// legacy persona, before handicap and rating
 
 							//Read the optional handicap
 							newSlot[i].setHandicap(HandicapFromSlotField(strtok_r(NULL,",",&slotPos)));
@@ -2985,7 +2965,7 @@ void SkirmishGameInfo::xfer( Xfer *xfer )
   }
   else if ( xfer->getXferMode() == XFER_LOAD )
   {
-    m_extremeAI = TRUE;	// a save from before the box had its computers earning the bonus
+    m_extremeAI = TRUE;	// saves before version 22 included bonuses
   }
 
   if ( version >= 23 )

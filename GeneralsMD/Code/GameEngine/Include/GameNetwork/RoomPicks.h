@@ -65,7 +65,6 @@ Bool RoomPickTeam( GameInfo *game, Int seat, Int team );
 Bool RoomPickArmy( GameInfo *game, Int seat, Int playerTemplate );
 Bool RoomPickStart( GameInfo *game, Int seat, Int spot );
 Bool RoomPickHandicap( GameInfo *game, Int seat, Int percent );
-Bool RoomPickPersona( GameInfo *game, Int seat, Int persona );
 /// SlotApplyPick's.  An empty seat stays in the team it was in, so a room's teams keep their sizes; a computer never watches
 Bool RoomPickOccupant( GameInfo *game, Int seat, Int pick );
 

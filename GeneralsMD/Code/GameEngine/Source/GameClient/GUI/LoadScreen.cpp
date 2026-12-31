@@ -101,7 +101,6 @@
 #include "GameClient/ScoreScreenLayout.h"
 #include "GameClient/TankSkin.h"
 #include "GameClient/UIStyle.h"
-#include "GameLogic/AI.h"	// aiPersonalityName, for a computer seat's card
 #include "GameLogic/ApocalypseDirector.h"	// the nights' phases, for its board
 #include "GameLogic/DirectStrikeDirector.h"	// the wave's tick, income and life, for its board
 #include "GameLogic/FPUControl.h"
@@ -283,7 +282,7 @@ void LoadScreen::update( Int percent )
 
 static const UnsignedInt BOARD_TIP_MILLISECONDS = 8000;
 /// "  ·  ", the middle dot spelled out (the source is read in the machine's code page), between a
-/// general's persona and his strategy, and a computer seat's level and personality
+/// general's persona and his strategy
 static const WideChar BOARD_DOT[] = { ' ', ' ', 0x00B7, ' ', ' ', 0 };
 /// the type at 1080 (README-loading.md); nothing is under BOARD_CAPS, 9.3 pixels at 720
 enum
@@ -293,7 +292,7 @@ enum
 	BOARD_NAME = 24,				///< a card's name and figure, the wordmark, the load bar's words
 	BOARD_SUBTITLE = 20,
 	BOARD_BODY = 18,
-	BOARD_SMALL = 15,				///< a line row's general, personality and the night clocks
+	BOARD_SMALL = 15,				///< a line row's general, level and the night clocks
 	BOARD_CAPS = 14,				///< the tracked capitals: READY, RULES, TIP, a phase
 	BOARD_UNKNOWN = 72			///< the "?" in a hidden map's well
 };
@@ -396,7 +395,7 @@ struct BoardCard
 	DisplayString *name;
 	DisplayString *army;
 	DisplayString *persona;		///< "General Townes  ·  Laser Weaponry", NULL on a line row or a plain side
-	DisplayString *detail;		///< a computer's level and personality, NULL for a human or a plain computer
+	DisplayString *detail;		///< a computer's level, NULL for a human or a plain computer
 	DisplayString *figure;		///< "81%"
 	DisplayString *disc;			///< his seat on his start spot, NULL where the map shows none of his
 	IRegion2D box;						///< on the 1080 board
@@ -878,20 +877,12 @@ GameWindow *LoadScreenBoard::create( GameInfo *game, const char *modeLabel, Bool
 		const Int start = slot->getStartPos();
 		lobbyTeam.push_back( directStrike && start >= 0 ? DirectStrike_teamOfStart( start ) : slot->getTeamNumber() );
 
-		// a computer's level, where its name is not already that, and a personality other than Normal
+		// a computer's level, where its name is not already that,
 		if( slot->isAI() )
 		{
 			const UnicodeString level = SlotStateName( slot->getState(), slot->getAIRating() );
 			if( slot->getName().compare( level ) != 0 )
 				card.detailWords = level;
-			if( slot->getAIPersonality() != AIPERSONA_NORMAL )
-			{
-				AsciiString label;
-				label.format( "GUI:AIPersona%s", aiPersonalityName( (AIPersonality)slot->getAIPersonality() ) );
-				if( !card.detailWords.isEmpty() )
-					card.detailWords.concat( BOARD_DOT );
-				card.detailWords.concat( TheGameText->fetch( label ) );
-			}
 		}
 		m_cards.push_back( card );
 	}
@@ -1470,7 +1461,7 @@ void LoadScreenBoard::addFact( std::vector< BoardFact > &facts, const UnicodeStr
 	facts.push_back( fact );
 }
 
-/// the pitch of a card's last line: a computer's level or personality, a human's channel, or none
+/// the pitch of a card's last line: a computer's level, a human's channel, or none
 Int LoadScreenBoard::cardLast( const BoardCard &card ) const
 {
 	if( card.detail )
@@ -2094,7 +2085,7 @@ void LoadScreenBoard::drawChannel( Int left, Int right, Int middle, Int height, 
 }
 
 /** A card's and a poster's lines, one block centred on middle: the name (gold for the local player)
-	* with his start spot at the right, the army, the general's persona, then a computer's personality or
+	* with his start spot at the right, the army, the general's persona, then a computer's level or
 	* a human's load channel and figure. */
 void LoadScreenBoard::drawLines( const BoardCard &card, Int left, Int right, Int middle )
 {
@@ -2152,7 +2143,7 @@ void LoadScreenBoard::drawRow( const BoardCard &card )
 		return;
 	}
 
-	// a line: name, general, then a computer's personality or the load, the start spot at the end
+	// a line: name, general, then a computer's level or the load, the start spot at the end
 	const Int middle = ( box.lo.y + box.hi.y ) / 2;
 	const Int nameX = X( (Real)textLeft );
 	card.name->draw( nameX, middle - boardStringHeight( card.name ) / 2, card.local ? UIStyle::GOLD : UIStyle::INK, BOARD_SHADOW );

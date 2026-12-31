@@ -625,6 +625,7 @@ public:
 	inline Real getPathExtraDistance() const { return m_pathExtraDistance; }
 
 	virtual Bool chooseLocomotorSet(LocomotorSetType wst);
+	void refreshOwnerSpeed(void);		///< the owner's AI bonus on every locomotor of the set: after a new set, a new owner and a load
 
 	virtual CommandSourceType getLastCommandSource() const { return m_lastCommandSource; }
 

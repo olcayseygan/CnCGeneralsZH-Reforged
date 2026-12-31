@@ -1063,9 +1063,6 @@ static void startAutoSkirmish( Int numPlayersWanted )
 	TheSkirmishGameInfo->setDayNight( TheGlobalData->m_dayNight );
 	// -nosupplyregrow: the Supply Regrow box off for an -autoskirmish run; the replay's header carries it as RG=0
 	TheSkirmishGameInfo->setSupplyRegrow( findEarlyCommandLineOption( L"-nosupplyregrow" ) == NULL );
-	// -extremeai: the Extreme AI box for an -autoskirmish run, the computers' income bonus; without it the
-	// replay's header carries EX=0
-	TheSkirmishGameInfo->setExtremeAI( findEarlyCommandLineOption( L"-extremeai" ) != NULL );
 	// -fearlessai: the Fearless AI box for an -autoskirmish run; the replay's header carries it as FA=1
 	TheSkirmishGameInfo->setFearlessAI( findEarlyCommandLineOption( L"-fearlessai" ) != NULL );
 	// -noautotunnel and -nounitrepeat: those two boxes off for an -autoskirmish run; the header carries AT=0 and UR=0
@@ -1208,12 +1205,6 @@ static void startAutoNetGame( void )
 	const Bool started = TheLAN->StartAutomatedGame( mapName, TheGlobalData->m_fixedSeed, slotIPs, numSlots,
 		TheGlobalData->m_netGameLocalSlot );
 	TheWritableGlobalData->m_netGameStarted = TRUE;
-	// the MSG_NEW_GAME it queued runs on a later pass, so the room is a co-op one by the time the logic reads it
-	if (started && coop)
-	{
-		TheLAN->GetMyGame()->setCoop( TheGlobalData->m_coopKind, TheGlobalData->m_coopCampaign,
-			TheGlobalData->m_coopMission, TheGlobalData->m_coopDifficulty, TheGlobalData->m_coopGeneral );
-	}
 	// -captain: each -teams team plays one side, its first seat's (CAPTAIN-MODE.md); every copy is given it alike
 	if (started && !coop && findEarlyCommandLineOption( L"-captain" ) != NULL)
 		TheLAN->GetMyGame()->setCaptain( TRUE );

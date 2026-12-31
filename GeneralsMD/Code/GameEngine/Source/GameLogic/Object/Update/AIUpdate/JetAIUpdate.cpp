@@ -2181,7 +2181,10 @@ public:
 			if (rt > m_reloadTime)
 				m_reloadTime = rt;
 		}
-		
+
+		// the clip's reload already has the fire rate bonus in it, and rearming has its own
+		const Player* owner = jet->getControllingPlayer();
+		m_reloadTime = m_reloadTime * owner->getAIStatFactor(AISTAT_FIRE_RATE) / owner->getAIStatFactor(AISTAT_REARM);
 		if (m_reloadTime < 1)
 			m_reloadTime = 1;
 		m_reloadDoneFrame = m_reloadTime + TheGameLogic->getFrame();

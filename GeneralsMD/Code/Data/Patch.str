@@ -1881,14 +1881,6 @@ TOOLTIP:SupplyRegrow
 "A mined-out supply pile fills up again over time, faster with a supply centre beside it. Off, an empty pile stays empty."
 END
 
-GUI:ExtremeAI
-"AI Bonus Income"
-END
-
-TOOLTIP:ExtremeAI
-"Computer players earn bonus income."
-END
-
 GUI:AISurrender
 "AI Surrender"
 END
@@ -1988,10 +1980,6 @@ END
 
 TOOLTIP:RoomUseStats
 "The match counts in the players' records."
-END
-
-TOOLTIP:RoomExtremeAI
-"Computer players earn bonus income."
 END
 
 TOOLTIP:RoomAISurrender
@@ -2419,11 +2407,6 @@ END
 
 GUI:ObsConBuildings
 "BUILDINGS"
-END
-
-// The followed computer's drawer, top left: its three fields.
-GUI:ObsAiPlays
-"PLAYS"
 END
 
 GUI:ObsAiTarget
@@ -3749,30 +3732,6 @@ GUI:LoadTip10
 "Double-click a building to select every building of its kind on the screen."
 END
 
-// Computer player personalities, picked per seat in the lobby (AIPersonality)
-GUI:AIPersonaNormal
-"Normal"
-END
-
-GUI:AIPersonaAttacker
-"Attacker"
-END
-
-GUI:AIPersonaTurtle
-"Turtle"
-END
-
-GUI:AIPersonaEconomist
-"Economist"
-END
-
-GUI:AIPersonaAir
-"Air Force"
-END
-
-GUI:AIPersonaRusher
-"Rusher"
-END
 GUI:LoadProgress
 "Loading %d%%"
 END
@@ -3785,79 +3744,6 @@ GUI:LoadRuleOff
 "Off"
 END
 
-
-GUI:AIPersonaRaider
-"Raider"
-END
-
-GUI:AIPersonaTech
-"Tech"
-END
-
-GUI:AIPersonaInfantry
-"Infantry"
-END
-
-GUI:AIPersonaArmor
-"Armor"
-END
-
-GUI:AIPersonaSneaky
-"Sneaky"
-END
-
-GUI:AIPersonaOpportunist
-"Opportunist"
-END
-
-GUI:AIPersonaSupporter
-"Supporter"
-END
-
-GUI:AIPersonaCounter
-"Counter"
-END
-
-GUI:AIPersonaRandom
-"Random"
-END
-
-GUI:AIPersonaTooltip
-"How this computer player plays, whatever its difficulty"
-END
-
-// What each personality does, shown when the pointer is over the box or a line of its list
-GUI:AIPersonaTooltipNormal
-"Plays exactly as the computer always has."
-END
-
-GUI:AIPersonaTooltipTurtle
-"Puts up a defence line early and guns at the chokepoints, attacks late with big waves and pulls back sooner when it is losing."
-END
-
-GUI:AIPersonaTooltipEconomist
-"Income and upgrades first, a later first attack, and its spare money goes to the poorest ally."
-END
-
-GUI:AIPersonaTooltipRusher
-"Throws everything into one attack, three minutes in on Hard and four and a half on Easy, with almost no defences. After it, it keeps attacking early and often."
-END
-
-GUI:AIPersonaTooltipInfantry
-"An infantry army trained from its barracks first, with its waves carried in transports."
-END
-
-GUI:AIPersonaTooltipSneaky
-"Favours units that turn invisible, spends its general's points on stealth first and comes in by the flanks and the back door."
-END
-
-GUI:AIPersonaTooltipRandom
-"One of the five above, drawn when the match starts, leaning by the general."
-END
-
-GUI:AIPersona
-"Personality"
-END
 
 // The lobby's handicap column, one box a seat
 GUI:Handicap
@@ -7913,10 +7799,6 @@ END
 
 GUI:RuleBadgeDayNight
 "Day/Night"
-END
-
-GUI:RuleBadgeExtremeAI
-"AI Bonus Income"
 END
 
 GUI:RuleBadgeNoSurrender

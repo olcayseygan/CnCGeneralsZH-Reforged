@@ -159,7 +159,6 @@ static NameKeyType comboBoxUnitLimitID = NAMEKEY_INVALID;
 static NameKeyType checkBoxProRulesID = NAMEKEY_INVALID;
 static NameKeyType checkBoxDayNightID = NAMEKEY_INVALID;
 static NameKeyType checkBoxSupplyRegrowID = NAMEKEY_INVALID;
-static NameKeyType checkBoxExtremeAIID = NAMEKEY_INVALID;
 static NameKeyType checkBoxAISurrenderID = NAMEKEY_INVALID;
 static NameKeyType checkBoxFearlessAIID = NAMEKEY_INVALID;
 static NameKeyType comboBoxIncomeSharingID = NAMEKEY_INVALID;
@@ -182,7 +181,6 @@ static GameWindow *comboBoxUnitLimit = NULL;
 static GameWindow *checkBoxProRules = NULL;
 static GameWindow *checkBoxDayNight = NULL;
 static GameWindow *checkBoxSupplyRegrow = NULL;
-static GameWindow *checkBoxExtremeAI = NULL;
 static GameWindow *checkBoxAISurrender = NULL;
 static GameWindow *checkBoxFearlessAI = NULL;
 static GameWindow *comboBoxIncomeSharing = NULL;
@@ -204,13 +202,6 @@ static GameWindow *comboBoxPlayerTemplate[MAX_SLOTS] = {NULL,NULL,NULL,NULL,
 
 static GameWindow *comboBoxTeam[MAX_SLOTS] = {NULL,NULL,NULL,NULL,
 																								NULL,NULL,NULL,NULL };
-
-static GameWindow *comboBoxAIPersona[MAX_SLOTS] = {NULL,NULL,NULL,NULL,
-																								NULL,NULL,NULL,NULL };
-static NameKeyType comboBoxAIPersonaID[MAX_SLOTS] = { NAMEKEY_INVALID,NAMEKEY_INVALID,
-																										NAMEKEY_INVALID,NAMEKEY_INVALID,
-																										NAMEKEY_INVALID,NAMEKEY_INVALID,
-																										NAMEKEY_INVALID,NAMEKEY_INVALID };
 
 static GameWindow *comboBoxHandicap[MAX_SLOTS] = {NULL,NULL,NULL,NULL,
 																								NULL,NULL,NULL,NULL };
@@ -275,7 +266,6 @@ static void lanFillShownSeats( LANGameInfo *game )
 			lanFillSeat( game, s_lanRows.seatOf( row ) );
 	UpdateSlotList( game, comboBoxPlayer, comboBoxColor, comboBoxPlayerTemplate, comboBoxTeam, buttonAccept, buttonStart,
 		buttonMapStartPosition );
-	UpdateAIPersonaComboBoxes( game, comboBoxAIPersona );
 	UpdateHandicapComboBoxes( game, comboBoxHandicap, comboBoxTeam );
 	s_lanBinding = FALSE;
 }
@@ -472,7 +462,7 @@ void LANDisableButtons()
 	comboBoxStartingCash->winEnable(false);
 
 	GameWindow *optionalGadgets[] = { comboBoxSuperweapons, comboBoxPeaceTime, comboBoxUnitLimit,
-		checkBoxProRules, checkBoxDayNight, checkBoxSupplyRegrow, checkBoxExtremeAI, checkBoxAISurrender, checkBoxFearlessAI, comboBoxIncomeSharing, comboBoxTechRespawn,
+		checkBoxProRules, checkBoxDayNight, checkBoxSupplyRegrow, checkBoxAISurrender, checkBoxFearlessAI, comboBoxIncomeSharing, comboBoxTechRespawn,
 		comboBoxSupplyPileLimit, comboBoxGameSpeed };
 	for (Int i = 0; i < (Int)ARRAY_SIZE(optionalGadgets); ++i)
 	{
@@ -917,23 +907,6 @@ static void handleSupplyRegrowSelection()
   }
 }
 
-static void handleExtremeAISelection()
-{
-  LANGameInfo *myGame = TheLAN->GetMyGame();
-
-  if (myGame == NULL || checkBoxExtremeAI == NULL || myGame->getExtremeAI() == GadgetCheckBoxIsChecked( checkBoxExtremeAI ))
-    return;
-
-  myGame->setExtremeAI( GadgetCheckBoxIsChecked( checkBoxExtremeAI ) );
-  myGame->resetAccepted();
-
-  if (myGame->amIHost() && !s_isIniting)
-  {
-    TheLAN->RequestGameOptions(GenerateGameOptionsString(), true);
-    lanUpdateSlotList(); // Update the accepted button UI
-  }
-}
-
 static void handleAISurrenderSelection()
 {
   LANGameInfo *myGame = TheLAN->GetMyGame();
@@ -1080,7 +1053,6 @@ void lanUpdateSlotList( void )
 		return;
 	UpdateSlotList( TheLAN->GetMyGame(), comboBoxPlayer, comboBoxColor,
 		comboBoxPlayerTemplate, comboBoxTeam, buttonAccept, buttonStart, buttonMapStartPosition);
-	UpdateAIPersonaComboBoxes( TheLAN->GetMyGame(), comboBoxAIPersona );
 	UpdateHandicapComboBoxes( TheLAN->GetMyGame(), comboBoxHandicap, comboBoxTeam );
 	UpdateLobbySeatVisuals( TheLAN->GetMyGame() );
 
@@ -1133,7 +1105,6 @@ void InitLanGameGadgets( void )
   checkBoxProRulesID = TheNameKeyGenerator->nameToKey( AsciiString( "LanGameOptionsMenu.wnd:CheckBoxProRules" ) );
   checkBoxDayNightID = TheNameKeyGenerator->nameToKey( AsciiString( "LanGameOptionsMenu.wnd:CheckBoxDayNight" ) );
   checkBoxSupplyRegrowID = TheNameKeyGenerator->nameToKey( AsciiString( "LanGameOptionsMenu.wnd:CheckBoxSupplyRegrow" ) );
-  checkBoxExtremeAIID = TheNameKeyGenerator->nameToKey( AsciiString( "LanGameOptionsMenu.wnd:CheckBoxExtremeAI" ) );
   checkBoxAISurrenderID = TheNameKeyGenerator->nameToKey( AsciiString( "LanGameOptionsMenu.wnd:CheckBoxAISurrender" ) );
   checkBoxFearlessAIID = TheNameKeyGenerator->nameToKey( AsciiString( "LanGameOptionsMenu.wnd:CheckBoxFearlessAI" ) );
   comboBoxIncomeSharingID = TheNameKeyGenerator->nameToKey( AsciiString( "LanGameOptionsMenu.wnd:ComboBoxIncomeSharing" ) );
@@ -1190,10 +1161,6 @@ void InitLanGameGadgets( void )
   DEBUG_ASSERTCRASH(checkBoxSupplyRegrow, ("Could not find the checkBoxSupplyRegrow"));
 	if (checkBoxSupplyRegrow)
 		UpdateSupplyRegrowCheckBox(checkBoxSupplyRegrow, TheLAN->GetMyGame(), TheLAN->AmIHost());
-  checkBoxExtremeAI = TheWindowManager->winGetWindowFromId( parentLanGameOptions, checkBoxExtremeAIID );
-  DEBUG_ASSERTCRASH(checkBoxExtremeAI, ("Could not find the checkBoxExtremeAI"));
-	if (checkBoxExtremeAI)
-		UpdateExtremeAICheckBox(checkBoxExtremeAI, TheLAN->GetMyGame(), TheLAN->AmIHost());
   checkBoxAISurrender = TheWindowManager->winGetWindowFromId( parentLanGameOptions, checkBoxAISurrenderID );
   DEBUG_ASSERTCRASH(checkBoxAISurrender, ("Could not find the checkBoxAISurrender"));
 	if (checkBoxAISurrender)
@@ -1309,7 +1276,6 @@ void InitLanGameGadgets( void )
 	if( buttonAccept[0] )
 		GadgetButtonSetEnabledColor(buttonAccept[0], acceptTrueColor );
 
-	InitAIPersonaComboBoxes( parentLanGameOptions, "LanGameOptionsMenu.wnd", comboBoxAIPersona, comboBoxAIPersonaID );
 	InitHandicapComboBoxes( parentLanGameOptions, "LanGameOptionsMenu.wnd", comboBoxHandicap, comboBoxHandicapID );
 	InitLobbySeatVisuals( parentLanGameOptions, "LanGameOptionsMenu.wnd" );
 	SnapLobbyRulesLists( parentLanGameOptions, "LanGameOptionsMenu.wnd" );
@@ -1321,7 +1287,6 @@ void InitLanGameGadgets( void )
 	s_lanRows.add( comboBoxPlayer, comboBoxPlayerID );
 	s_lanRows.add( comboBoxPlayerTemplate, comboBoxPlayerTemplateID );
 	s_lanRows.add( comboBoxTeam, comboBoxTeamID );
-	s_lanRows.add( comboBoxAIPersona, comboBoxAIPersonaID );
 	s_lanRows.add( comboBoxHandicap, comboBoxHandicapID );
 	s_lanRows.add( buttonAccept, buttonAcceptID );
 	s_lanRows.capture();
@@ -1371,7 +1336,6 @@ void DeinitLanGameGadgets( void )
   checkBoxProRules = NULL;
   checkBoxDayNight = NULL;
   checkBoxSupplyRegrow = NULL;
-  checkBoxExtremeAI = NULL;
   checkBoxAISurrender = NULL;
   checkBoxFearlessAI = NULL;
   comboBoxIncomeSharing = NULL;
@@ -1571,8 +1535,6 @@ void updateGameOptions( void )
 			UpdateDayNightCheckBox( checkBoxDayNight, theGame, TheLAN->AmIHost() );
 		if (checkBoxSupplyRegrow)
 			UpdateSupplyRegrowCheckBox( checkBoxSupplyRegrow, theGame, TheLAN->AmIHost() );
-		if (checkBoxExtremeAI)
-			UpdateExtremeAICheckBox( checkBoxExtremeAI, theGame, TheLAN->AmIHost() );
 		if (checkBoxAISurrender)
 			UpdateAISurrenderCheckBox( checkBoxAISurrender, theGame, TheLAN->AmIHost() );
 		if (checkBoxFearlessAI)
@@ -1820,15 +1782,6 @@ WindowMsgHandledType LanGameOptionsMenuSystem( GameWindow *window, UnsignedInt m
         {
           handleGameSpeedSelection();
         }
-        else if ( HandleAIPersonaSelection( myGame, comboBoxAIPersona, comboBoxAIPersonaID, (NameKeyType)controlID ) )
-        {
-          if (!s_isIniting)
-          {
-            myGame->resetAccepted();
-            TheLAN->RequestGameOptions(GenerateGameOptionsString(), true);
-            lanUpdateSlotList();
-          }
-        }
         else if ( Int handicap = HandleHandicapSelection( myGame, comboBoxHandicap, comboBoxHandicapID, (NameKeyType)controlID ) )
         {
           handleHandicapSelection( handicap );
@@ -1912,12 +1865,6 @@ WindowMsgHandledType LanGameOptionsMenuSystem( GameWindow *window, UnsignedInt m
 				if ( controlID == checkBoxSupplyRegrowID )
 				{
 					handleSupplyRegrowSelection();
-					break;
-				}
-
-				if ( controlID == checkBoxExtremeAIID )
-				{
-					handleExtremeAISelection();
 					break;
 				}
 
@@ -2342,7 +2289,7 @@ struct LanRuleWord
 static const LanRuleWord LAN_RULE_WORDS[] =
 {
 	{ "speed", ROOM_RULE_SPEED }, { "cash", ROOM_RULE_CASH }, { "unitlimit", ROOM_RULE_UNITS }, { "prorules", ROOM_RULE_PRO },
-	{ "daynight", ROOM_RULE_DAY_NIGHT }, { "regrow", ROOM_RULE_REGROW }, { "extremeai", ROOM_RULE_EXTREME_AI }, { "fearlessai", ROOM_RULE_FEARLESS },
+	{ "daynight", ROOM_RULE_DAY_NIGHT }, { "regrow", ROOM_RULE_REGROW }, { "fearlessai", ROOM_RULE_FEARLESS },
 	{ "autotunneling", ROOM_RULE_TUNNELING }, { "unitrepeat", ROOM_RULE_REPEAT }, { "lateincomecap", ROOM_RULE_LATE_INCOME },
 	{ "cheats", ROOM_RULE_CHEATS },
 };
@@ -2503,7 +2450,6 @@ void LanControl_appendRoom( std::string &out, GameInfo *game )
 	lanMember( out, "prorules", game->getProRules(), TRUE );
 	lanMember( out, "daynight", game->getDayNight(), TRUE );
 	lanMember( out, "regrow", game->getSupplyRegrow(), TRUE );
-	lanMember( out, "extremeai", game->getExtremeAI(), TRUE );
 	lanMember( out, "fearlessai", game->getFearlessAI(), TRUE );
 	lanMember( out, "autotunneling", game->getAutoTunneling(), TRUE );
 	lanMember( out, "unitrepeat", game->getUnitRepeat(), TRUE );
@@ -2846,7 +2792,7 @@ Bool LanControl_command( const char *args, std::string *out )
 			setNomad( value != 0 );
 		else
 		{
-			why.format( "lan option knows speed, cash, unitlimit, prorules, daynight, regrow, extremeai, fearlessai, autotunneling, unitrepeat, lateincomecap, captain and smallmap, not '%s'", key.str() );
+			why.format( "lan option knows speed, cash, unitlimit, prorules, daynight, regrow, fearlessai, autotunneling, unitrepeat, lateincomecap, captain and smallmap, not '%s'", key.str() );
 			Bool isSet = FALSE;
 			for (const LanRuleWord &asked : LAN_RULE_WORDS)
 				if (key == asked.word)

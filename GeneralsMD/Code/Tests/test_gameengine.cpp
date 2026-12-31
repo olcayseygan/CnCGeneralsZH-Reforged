@@ -3712,8 +3712,7 @@ TEST(skirmish_ai_earnings_bonus_when_behind)
 	}
 }
 
-/* Player.cpp: the rung's percent and the bonus only under the lobby's Extreme AI box; off, a computer
-	 banks what a human does whatever its rung and however far behind it is. */
+/* In modes without rating bonuses a computer earns the same income as a human. */
 TEST(skirmish_ai_income_flat_without_extreme_ai)
 {
 	CHECK_EQ( SkirmishAIIncomePercent( FALSE, 150, 0 ), 100 );
@@ -22838,12 +22837,26 @@ TEST(an_ai_rating_is_easy_and_hard_at_their_anchors_and_one_curve_through_and_pa
 	CHECK( atMinus10.m_incomeBonusMaxPercent < easy.m_incomeBonusMaxPercent && atMinus10.m_incomeBonusMaxPercent >= 0 );
 	CHECK_EQ( 3, hard.m_secondBases );		// a count, no longer MAX_PLAYER_COUNT for "every empty start"
 	CHECK_EQ( 2, at15.m_secondBases );
-	// pace on EA's build delays: Hard is EA's, Easy 2.4x slower, a falling curve past both
+	// EA's build delays at every rating: the bonuses below make the pace
 	CHECK_EQ( 1.0f, hard.m_buildDelayScale );
-	CHECK_EQ( 2.4f, easy.m_buildDelayScale );
-	CHECK_NEAR( 2.4f / 1.7f, at15.m_buildDelayScale, 1.0e-5f );
-	CHECK( at100.m_buildDelayScale > 0.35f && at100.m_buildDelayScale < 0.5f );
-	CHECK( atMinus10.m_buildDelayScale > easy.m_buildDelayScale );
+	CHECK_EQ( 1.0f, easy.m_buildDelayScale );
+	CHECK_EQ( 1.0f, at15.m_buildDelayScale );
+	CHECK_EQ( 1.0f, at100.m_buildDelayScale );
+	CHECK_EQ( 1.0f, atMinus10.m_buildDelayScale );
+
+	// Hard gets no bonus, the levels above it a straight line to Insane's row, and nothing grows past Insane
+	const AIStatRow buildSpeed = data.m_stat[ AISTAT_BUILD_SPEED ];
+	CHECK_NEAR( -35.0f, aiStatPercentAt( AI_RATING_EASY, buildSpeed ), 1.0e-3f );
+	CHECK_NEAR( -15.0f, aiStatPercentAt( AI_RATING_MEDIUM, buildSpeed ), 1.0e-3f );
+	CHECK_NEAR( 0.0f, aiStatPercentAt( AI_RATING_HARD, buildSpeed ), 1.0e-3f );
+	CHECK_NEAR( 15.0f, aiStatPercentAt( AI_RATING_BRUTAL, buildSpeed ), 1.0e-3f );
+	CHECK_NEAR( 30.0f, aiStatPercentAt( AI_RATING_VICIOUS, buildSpeed ), 1.0e-3f );
+	CHECK_NEAR( 60.0f, aiStatPercentAt( AI_RATING_SAVAGE, buildSpeed ), 1.0e-3f );
+	CHECK_NEAR( 90.0f, aiStatPercentAt( AI_RATING_INSANE, buildSpeed ), 1.0e-3f );
+	CHECK_NEAR( 90.0f, aiStatPercentAt( AI_RATING_LIMIT, buildSpeed ), 1.0e-3f );
+	CHECK_NEAR( -35.0f, aiStatPercentAt( 0.0f, buildSpeed ), 1.0e-3f );
+	for( Int stat = 0; stat < AISTAT_COUNT; ++stat )
+		CHECK_EQ( 0.0f, aiStatPercentAt( AI_RATING_HARD, data.m_stat[ stat ] ) );
 
 	// the curves themselves: a falling one hits Hard exactly and never 0, a rising share nears 1, Hard's 0
 	// is a straight line to it, a gated one is off below 1050 and passes Medium at 1300
@@ -25063,36 +25076,16 @@ TEST(ai_persona_names_round_trip)
 	CHECK_EQ( (Int)aiPersonalityFromName( "nobody" ), (Int)AIPERSONA_NORMAL );
 }
 
-/** The lobby offers Normal, five personalities and Random; every other one shows as one of those. */
-TEST(ai_persona_lobby_offers_seven)
-{
-	Int offered = 0;
-	for( Int i = 0; i < AIPERSONA_COUNT; ++i )
-	{
-		const AIPersonality shown = aiPersonalityOffered( (AIPersonality)i );
-		CHECK_EQ( (Int)aiPersonalityOffered( shown ), (Int)shown );
-		if( shown == i )
-			++offered;
-	}
-	CHECK_EQ( offered, 7 );
-	CHECK_EQ( (Int)aiPersonalityOffered( AIPERSONA_NORMAL ), (Int)AIPERSONA_NORMAL );
-	CHECK_EQ( (Int)aiPersonalityOffered( AIPERSONA_RANDOM ), (Int)AIPERSONA_RANDOM );
-	CHECK_EQ( (Int)aiPersonalityOffered( AIPERSONA_ATTACKER ), (Int)AIPERSONA_RUSHER );
-	CHECK_EQ( (Int)aiPersonalityOffered( AIPERSONA_COUNTER ), (Int)AIPERSONA_NORMAL );
-}
-
-/** Random draws one of the five offered, never Normal, by the general's lean. */
-TEST(ai_persona_random_draws_the_offered_five_by_the_general)
+/** Random draws one of its five, never Normal, by the general's lean. */
+TEST(ai_persona_random_draws_its_five_by_the_general)
 {
 	for( Int g = -1; g <= AIGENERAL_COUNT; ++g )
 	{
 		Int count[ AIPERSONA_COUNT ] = { 0 };
 		for( Int roll = 0; roll < 100; ++roll )
 			++count[ aiRandomPersona( g, roll ) ];
-		CHECK_EQ( count[ AIPERSONA_NORMAL ] + count[ AIPERSONA_RANDOM ], 0 );
-		for( Int p = 0; p < AIPERSONA_COUNT; ++p )
-			if( count[ p ] )
-				CHECK_EQ( (Int)aiPersonalityOffered( (AIPersonality)p ), p );
+		CHECK_EQ( count[ AIPERSONA_RUSHER ] + count[ AIPERSONA_ECONOMIST ] + count[ AIPERSONA_TURTLE ] +
+			count[ AIPERSONA_INFANTRY ] + count[ AIPERSONA_SNEAKY ], 100 );
 		CHECK( count[ AIPERSONA_RUSHER ] > 0 && count[ AIPERSONA_ECONOMIST ] > 0 && count[ AIPERSONA_TURTLE ] > 0 &&
 			count[ AIPERSONA_INFANTRY ] > 0 && count[ AIPERSONA_SNEAKY ] > 0 );
 	}
@@ -25277,13 +25270,11 @@ TEST(a_cash_hoard_shortens_the_wait_but_only_so_far)
 	TAiData data;
 	CHECK_EQ( 0, data.m_skill[ AISKILL_EASY ].m_cashHoardThreshold );
 
-	// the rated pace comes last, on the finished delay: Hard's 1 leaves every frame count as it was
-	for( Int frames = 0; frames <= 3000; frames += 7 )
-		CHECK_EQ( frames, aiScaledBuildDelay( frames, data.m_skill[ AISKILL_BRUTAL ].m_buildDelayScale ) );
-	CHECK_EQ( 720, aiScaledBuildDelay( 300, data.m_skill[ AISKILL_EASY ].m_buildDelayScale ) );
-	AIDifficultyProfile at100;
-	aiRatingProfile( 4133.33f, data.m_skill, &at100 );
-	CHECK( aiScaledBuildDelay( 300, at100.m_buildDelayScale ) < 180 );
+	// every rating thinks at EA's pace: what sets the levels apart is how fast they build
+	for( Int skill = 0; skill < AISKILL_COUNT; ++skill )
+		for( Int frames = 0; frames <= 3000; frames += 7 )
+			CHECK_EQ( frames, aiScaledBuildDelay( frames, data.m_skill[ skill ].m_buildDelayScale ) );
+	CHECK_EQ( 720, aiScaledBuildDelay( 300, 2.4f ) );
 	CHECK_EQ( 1, aiScaledBuildDelay( 1, 0.1f ) );		// never under a frame
 	CHECK_EQ( 0, aiScaledBuildDelay( 0, 1.5f ) );			// no delay stays none
 
@@ -31229,6 +31220,35 @@ TEST(an_observer_plays_again_only_in_an_empty_seat)
 	CHECK_EQ( bench.closedSeats(), 0 );
 }
 
+TEST(leaving_direct_strike_restores_rating_bonuses)
+{
+	AsciiString lane;
+	lane.format( "maps\\rmg_v%d_3_6p_642c_lane\\rmg_v%d_3_6p_642c_lane.map", RANDOM_MAP_GENERATOR_VERSION, RANDOM_MAP_GENERATOR_VERSION );
+	WatchedRoomBench bench( lane, DSLOBBY_SEATS );
+	RoomSettle( bench.room );
+	CHECK( !bench.room->getExtremeAI() );
+	const AsciiString plain( "maps\\plain\\plain.map" );
+	bench.addMap( plain, DSLOBBY_SEATS );
+	CHECK( RoomSetMap( bench.room, plain ) );
+	CHECK( bench.room->getExtremeAI() );
+
+	const AsciiString mission( "maps\\mission\\mission.map" );
+	bench.addMap( mission, 1 );
+	bench.room->setCoop( GameInfo::COOP_KIND_CAMPAIGN, AsciiString( "USA" ), 0, 0, 0 );
+	bench.room->setMap( mission );
+	CHECK( !bench.room->getExtremeAI() );
+	bench.room->setCoop( GameInfo::COOP_KIND_NONE, AsciiString::TheEmptyString, 0, 0, 0 );
+	CHECK( RoomSetMap( bench.room, plain ) );
+	CHECK( bench.room->getExtremeAI() );
+
+	SkirmishGameInfo *const savedChallenge = TheChallengeGameInfo;
+	TheChallengeGameInfo = NEW SkirmishGameInfo;
+	TheChallengeGameInfo->setMap( plain );
+	CHECK( !TheChallengeGameInfo->getExtremeAI() );
+	delete TheChallengeGameInfo;
+	TheChallengeGameInfo = savedChallenge;
+}
+
 /// six on the lane whoever watches, and the lane's own closed seats stay closed
 TEST(a_direct_strike_room_seats_its_six_and_everybody_else_watches)
 {
@@ -31455,7 +31475,7 @@ TEST(a_direct_strike_room_with_one_side_empty_does_not_start)
 	TheWritableGlobalData = saved;
 }
 
-TEST(skirmish_human_seat_is_editable_without_a_persona)
+TEST(skirmish_takeover_returns_to_a_normal_computer)
 {
 	CHECK( RoomOffersTakeover( TRUE, TRUE, FALSE ) );
 	CHECK( !RoomOffersTakeover( FALSE, TRUE, FALSE ) );
@@ -31475,16 +31495,14 @@ TEST(skirmish_human_seat_is_editable_without_a_persona)
 	game.getSlot( 0 )->setStartPos( 0 );
 	GameSlot *slot = game.getSlot( 1 );
 	slot->setState( SLOT_MED_AI );
-	CHECK( RoomShowsPersona( *slot, FALSE ) );
-	CHECK( !RoomShowsPersona( *slot, TRUE ) );
+	CHECK_EQ( slot->getAIPersonality(), (Int)AIPERSONA_NORMAL );
 	CHECK( RoomPickOccupant( &game, 1, SLOT_TAKEOVER ) );
 	CHECK( slot->isTakeover() && slot->isAI() && !slot->isHuman() );
 	CHECK_EQ( SlotPickOf( slot ), (Int)SLOT_TAKEOVER );
-	CHECK( !RoomShowsPersona( *slot, FALSE ) );
 	const std::vector<RoomStartPick> picks = RoomStartPicks( &game, 1 );
 	CHECK( picks.size() == 1 && picks[0].seat == 1 && picks[0].spot == 1 );
 	CHECK( RoomPickOccupant( &game, 1, SLOT_EASY_AI ) );
-	CHECK( RoomShowsPersona( *slot, FALSE ) );
+	CHECK_EQ( slot->getAIPersonality(), (Int)AIPERSONA_NORMAL );
 	TheGameText = before;
 	delete TheWritableGlobalData;
 	TheWritableGlobalData = saved;
@@ -34438,34 +34456,8 @@ TEST(a_weather_drop_keeps_its_world_place_as_the_tile_follows_the_camera)
 
 #include "GameLogic/AI.h"
 
-/* An AI seat's personality rides on its slot entry as an optional sixth field.  The whole options
-	 string needs TheGameState, TheMapCache and the player templates to build or parse, so this checks
-	 the field and the slot that carry it: Normal writes nothing, so a Normal string is byte for byte
-	 the old one; every personality comes back as itself; an old five-field entry, and a value no
-	 build wrote, read as Normal; the slot keeps its pick while it stays an AI seat and loses it when a
-	 human takes it; and the -aipersona switches resolve per seat. */
-TEST(ai_persona_rides_the_slot_entry_and_normal_leaves_it_unchanged)
+TEST(developer_persona_overrides_resolve_per_seat)
 {
-	CHECK_STR( AIPersonaSlotField( AIPERSONA_NORMAL ).str(), "" );
-	AsciiString entry;
-	entry.format( "CH,%d,%d,%d,%d%s:", 2, 3, -1, 0, AIPersonaSlotField( AIPERSONA_NORMAL ).str() );
-	CHECK_STR( entry.str(), "CH,2,3,-1,0:" );
-
-	for( Int p = AIPERSONA_NORMAL; p < AIPERSONA_COUNT; ++p )
-	{
-		AsciiString field = AIPersonaSlotField( p );
-		// the parser hands over what follows the team's comma, or nothing at all
-		CHECK_EQ( AIPersonaFromSlotField( field.isEmpty() ? NULL : field.str() + 1 ), p );
-	}
-	CHECK_STR( AIPersonaSlotField( AIPERSONA_RANDOM ).str(), ",14" );
-	CHECK_EQ( AIPersonaFromSlotField( "14" ), (Int)AIPERSONA_RANDOM );	// Random stays Random on the wire
-
-	CHECK_EQ( AIPersonaFromSlotField( NULL ), (Int)AIPERSONA_NORMAL );	// a five-field entry
-	CHECK_EQ( AIPersonaFromSlotField( "" ), (Int)AIPERSONA_NORMAL );
-	CHECK_EQ( AIPersonaFromSlotField( "99" ), (Int)AIPERSONA_NORMAL );
-	CHECK_EQ( AIPersonaFromSlotField( "-3" ), (Int)AIPERSONA_NORMAL );
-	CHECK_EQ( AIPersonaFromSlotField( "x" ), (Int)AIPERSONA_NORMAL );
-
 	GameSlot slot;
 	CHECK_EQ( slot.getAIPersonality(), (Int)AIPERSONA_NORMAL );
 	slot.setState( SLOT_MED_AI );
@@ -34499,12 +34491,45 @@ TEST(ai_persona_rides_the_slot_entry_and_normal_leaves_it_unchanged)
 #include "Common/MultiplayerSettings.h"
 #include "GameNetwork/LANAPICallbacks.h"
 
-/* A seat's handicap is the last field of its slot entry, and only when the seat has one: a string
-	 with none, a replay's header and Skirmish.ini stay byte for byte what they were, and an older one
-	 reads as full health.  An AI seat at Normal has to write its persona as 0 for the handicap to land
-	 in the right field.  The host's copy of a guest's request refuses what the lobby does not offer and
-	 what the 400 bytes of a LAN packet have no room for. */
 #include "GameLogic/AodDirector.h"	// the difficulty's AL below
+
+TEST(legacy_options_honor_ex_and_skip_the_persona_before_handicap_and_rating)
+{
+	CHECK( bootOnce() );
+	WatchedRoomBench bench( "maps\\plain\\plain.map", 2 );
+	GameState *savedState = TheGameState;
+	TheGameState = NEW GameState;
+	MultiplayerSettings *savedSettings = TheMultiplayerSettings;
+	TheMultiplayerSettings = NEW MultiplayerSettings;
+	PlayerTemplateStore *savedStore = ThePlayerTemplateStore;
+	ThePlayerTemplateStore = NEW PlayerTemplateStore;
+	ThePlayerTemplateStore->init();
+
+	AsciiString options( "US=0;M=00save/test;MC=0;MS=0;SD=7;C=100;SR=0;SC=0;O=N;S=CH,-1,-1,-1,-1,14,70,260000:" );
+	for( Int i = 1; i < MAX_SLOTS; ++i )
+		options.concat( "CM,-1,-1,-1,-1:" );
+	options.concat( ';' );
+	AsciiString disabled( "EX=0;" );
+	disabled.concat( options );
+	CHECK( ParseAsciiStringToGameInfo( bench.room, disabled ) );
+	CHECK( !bench.room->getExtremeAI() );
+	const GameSlot *slot = bench.room->getConstSlot( 0 );
+	CHECK_EQ( slot->getAIPersonality(), (Int)AIPERSONA_NORMAL );
+	CHECK_EQ( slot->getHandicap(), 70 );
+	CHECK_EQ( slot->getAIRating(), 260000 );
+	const AsciiString rewritten = GameInfoOptionsString( bench.room, AsciiString( "Save\\test\\test.map" ), 0 );
+	CHECK( strstr( rewritten.str(), "CH,-1,-1,-1,-1,0,70,260000:" ) != NULL );
+	CHECK( ParseAsciiStringToGameInfo( bench.room, options ) );
+	CHECK( bench.room->getExtremeAI() );
+	CHECK_EQ( slot->getAIPersonality(), (Int)AIPERSONA_NORMAL );
+
+	delete ThePlayerTemplateStore;
+	ThePlayerTemplateStore = savedStore;
+	delete TheMultiplayerSettings;
+	TheMultiplayerSettings = savedSettings;
+	delete TheGameState;
+	TheGameState = savedState;
+}
 
 TEST(handicap_rides_the_slot_entry_and_full_health_leaves_the_string_unchanged)
 {
@@ -34581,18 +34606,17 @@ TEST(handicap_rides_the_slot_entry_and_full_health_leaves_the_string_unchanged)
 	const AsciiString untouched = GameInfoOptionsString( &host, mapPath, 0 );
 	AsciiString humanEntry;
 	humanEntry.format( "HPlayer,C0A80164,8088,TT,-1,-1,-1,-1,%d:", (Int)slot->getNATBehavior() );
-	AsciiString aiEntries;
-	aiEntries.format( "CH,-1,-1,-1,-1:CE,-1,-1,-1,-1,%d:", (Int)AIPERSONA_TURTLE );
+	AsciiString aiEntries( "CH,-1,-1,-1,-1:CE,-1,-1,-1,-1:" );
 	CHECK( strstr( untouched.str(), humanEntry.str() ) != NULL );
 	CHECK( strstr( untouched.str(), aiEntries.str() ) != NULL );
 
-	// a pick on each kind of seat comes back as itself, and the persona beside it stays put
+	// The developer override stays out of the slot list even when a handicap follows.
 	host.getSlot( 0 )->setHandicap( 50 );
 	host.getSlot( 1 )->setHandicap( 30 );
 	host.getSlot( 2 )->setHandicap( 70 );
 	const AsciiString picked = GameInfoOptionsString( &host, mapPath, 0 );
 	humanEntry.format( "HPlayer,C0A80164,8088,TT,-1,-1,-1,-1,%d,50:", (Int)slot->getNATBehavior() );
-	aiEntries.format( "CH,-1,-1,-1,-1,0,30:CE,-1,-1,-1,-1,%d,70:", (Int)AIPERSONA_TURTLE );
+	aiEntries = "CH,-1,-1,-1,-1,0,30:CE,-1,-1,-1,-1,0,70:";
 	CHECK( strstr( picked.str(), humanEntry.str() ) != NULL );
 	CHECK( strstr( picked.str(), aiEntries.str() ) != NULL );
 
@@ -34648,14 +34672,14 @@ TEST(handicap_rides_the_slot_entry_and_full_health_leaves_the_string_unchanged)
 	CHECK_EQ( guest.getSlot( 1 )->getHandicap(), 30 );
 	CHECK_EQ( guest.getSlot( 1 )->getAIPersonality(), (Int)AIPERSONA_NORMAL );
 	CHECK_EQ( guest.getSlot( 2 )->getHandicap(), 70 );
-	CHECK_EQ( guest.getSlot( 2 )->getAIPersonality(), (Int)AIPERSONA_TURTLE );
+	CHECK_EQ( guest.getSlot( 2 )->getAIPersonality(), (Int)AIPERSONA_NORMAL );
 	CHECK_EQ( guest.getSlot( 3 )->getHandicap(), (Int)HANDICAP_FULL );
 
 	// a string from before the column, and one whose value no build wrote
 	CHECK( ParseAsciiStringToGameInfo( &guest, untouched ) );
 	for( Int i = 0; i < MAX_SLOTS; ++i )
 		CHECK_EQ( guest.getSlot( i )->getHandicap(), (Int)HANDICAP_FULL );
-	CHECK_EQ( guest.getSlot( 2 )->getAIPersonality(), (Int)AIPERSONA_TURTLE );
+	CHECK_EQ( guest.getSlot( 2 )->getAIPersonality(), (Int)AIPERSONA_NORMAL );
 	AsciiString odd;
 	odd.format( "US=0;M=00save/test;MC=0;MS=0;SD=7;C=100;SR=0;SC=0;O=N;S=HPlayer,C0A80164,8088,TT,-1,-1,-1,-1,%d,77:CH,-1,-1,-1,-1,0,120:",
 		(Int)slot->getNATBehavior() );
@@ -34696,21 +34720,16 @@ TEST(handicap_rides_the_slot_entry_and_full_health_leaves_the_string_unchanged)
 	CHECK( !guest.getDayNight() );
 	TheWritableGlobalData->m_dayNight = savedSwitch;
 
-	/* Extreme AI is off in a new room and writes EX=0; on writes nothing, so a string without EX (every
-		 replay before the box, whose computers had the income bonus) parses on and plays back as it was
-		 played. */
-	CHECK( !host.getExtremeAI() );
-	CHECK( strstr( picked.str(), "EX=0;" ) != NULL );
-	CHECK( ParseAsciiStringToGameInfo( &guest, picked ) );
-	CHECK( !guest.getExtremeAI() );
-	host.setExtremeAI( TRUE );
-	const AsciiString extreme = GameInfoOptionsString( &host, mapPath, 0 );
+	CHECK( host.getExtremeAI() );
+	CHECK( strstr( picked.str(), "EX=" ) == NULL );
 	host.setExtremeAI( FALSE );
-	CHECK( strstr( extreme.str(), "EX=" ) == NULL );
-	CHECK( ParseAsciiStringToGameInfo( &guest, extreme ) );
-	CHECK( guest.getExtremeAI() );
-	CHECK( ParseAsciiStringToGameInfo( &guest, picked ) );
+	const AsciiString bonusesOff = GameInfoOptionsString( &host, mapPath, 0 );
+	host.setExtremeAI( TRUE );
+	CHECK( strstr( bonusesOff.str(), "EX=0;" ) != NULL );
+	CHECK( ParseAsciiStringToGameInfo( &guest, bonusesOff ) );
 	CHECK( !guest.getExtremeAI() );
+	CHECK( ParseAsciiStringToGameInfo( &guest, picked ) );
+	CHECK( guest.getExtremeAI() );
 
 	/* AI Surrender is on by default and writes nothing; off writes AS=0 so old replays keep default on. */
 	CHECK( host.getAISurrender() );
@@ -34876,7 +34895,7 @@ TEST(handicap_rides_the_slot_entry_and_full_health_leaves_the_string_unchanged)
 	CHECK( !ParseAsciiStringToGameInfo( &guest, unknownSpeed ) );
 
 	/* The longest string a room can send with the cycle on: eight people at the longest name the LAN
-		 lobby takes, every other seat a computer with a personality and a handicap, every rule set.  It
+		 lobby takes, every other seat a computer with a handicap, every rule set.  It
 		 has to fit the LAN lobby's parts (m_lanMaxOptionsLength) and the online server's 4096 (MAX_OPTS
 		 in online/server.js); DN=1 adds five bytes to whatever it was. */
 	{
@@ -34899,7 +34918,6 @@ TEST(handicap_rides_the_slot_entry_and_full_health_leaves_the_string_unchanged)
 			else
 			{
 				seat->setState( SLOT_BRUTAL_AI );
-				seat->setAIPersonality( AIPERSONA_TURTLE );
 			}
 			seat->setPlayerTemplate( PLAYERTEMPLATE_RANDOM );
 			seat->setHandicap( 10 );

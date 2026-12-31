@@ -199,10 +199,13 @@ UpdateSleepTime StealthDetectorUpdate::update( void )
 	PartitionFilterSameMapStatus					filterMapStatus(getObject());
 	PartitionFilter*											filters[] = { &filterStealthOrStealthGarrisoned, &filterTeam, &filterKindof, &filterMapStatus, NULL };
 
-	Real visionRange = self->getVisionRange();
+	const Player *owner = self->getControllingPlayer();
+	const Real detectionFactor = owner ? owner->getAIStatFactor( AISTAT_DETECTION ) : 1.0f;
+	// a detector without a range of its own looks as far as it sees, which holds the larger vision bonus already
+	Real visionRange = self->getVisionRange() * detectionFactor / ( owner ? owner->getAIStatFactor( AISTAT_VISION ) : 1.0f );
 	if( data->m_detectionRange > 0.0f )
 	{
-		visionRange = data->m_detectionRange;
+		visionRange = data->m_detectionRange * detectionFactor;
 	}
 	Bool foundSomeone = FALSE;
 

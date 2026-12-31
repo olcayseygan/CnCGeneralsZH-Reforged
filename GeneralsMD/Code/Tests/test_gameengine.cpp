@@ -20684,6 +20684,50 @@ TEST(a_generated_map_comes_with_a_preview_the_map_list_can_show)
 }
 
 //-------------------------------------------------------------------------------------------------
+/** A shipped preview is the map squeezed into a 128 square, so the map list drew Iron Dragon (twice
+	as wide as tall) and Killing Fields (not much more than half as wide) at the shape of the square.
+	The image now carries the map's own shape as its size, and a fitted picture keeps aspect ratio. */
+//-------------------------------------------------------------------------------------------------
+TEST(a_map_preview_keeps_aspect_ratio_in_its_tile)
+{
+	Region3D wide, tall, square, none;
+	wide.lo.zero(); wide.hi.set( 4000.0f, 2000.0f, 0.0f );
+	tall.lo.zero(); tall.hi.set( 1400.0f, 2500.0f, 0.0f );
+	square.lo.zero(); square.hi.set( 3000.0f, 3000.0f, 0.0f );
+	none.lo.zero(); none.hi.zero();
+
+	ICoord2D size = mapPreviewImageSize( wide );
+	CHECK_EQ( size.x, 128 );
+	CHECK_EQ( size.y, 64 );
+	size = mapPreviewImageSize( tall );
+	CHECK_EQ( size.x, 72 );
+	CHECK_EQ( size.y, 128 );
+	size = mapPreviewImageSize( square );
+	CHECK_EQ( size.x, 128 );
+	CHECK_EQ( size.y, 128 );
+	size = mapPreviewImageSize( none );
+	CHECK_EQ( size.x, 128 );
+	CHECK_EQ( size.y, 128 );
+
+	// a wide map in a square tile: full width, centred top to bottom
+	IRegion2D drawn = UIStyle::fitRect( 128, 64, 10, 20, 100, 100 );
+	CHECK_EQ( drawn.lo.x, 10 );
+	CHECK_EQ( drawn.hi.x, 110 );
+	CHECK_EQ( drawn.lo.y, 45 );
+	CHECK_EQ( drawn.hi.y, 95 );
+	// a tall map in a wide tile: full height, centred side to side
+	drawn = UIStyle::fitRect( 72, 128, 0, 0, 100, 78 );
+	CHECK_EQ( drawn.lo.y, 0 );
+	CHECK_EQ( drawn.hi.y, 78 );
+	CHECK_EQ( drawn.hi.x - drawn.lo.x, 44 );
+	CHECK_EQ( drawn.lo.x, 28 );
+	// no size: the whole box, as a plain draw would
+	drawn = UIStyle::fitRect( 0, 0, 5, 5, 40, 30 );
+	CHECK_EQ( drawn.lo.x, 5 );
+	CHECK_EQ( drawn.hi.y, 35 );
+}
+
+//-------------------------------------------------------------------------------------------------
 /** The lobby, load and score screens put a start's number at the top of the picture for a high y,
 	and a shipped preview is bottom-up with the map's lowest y in its first row (WorldBuilder's
 	MapPreview). The white dot baked into a generated preview has to sit under that number, which it

@@ -1339,7 +1339,7 @@ static void drawMaps( Column &column )
 		++place;
 		homeFill( at, UIStyle::GRID );
 		if (map.picture)
-			TheDisplay->drawImage( map.picture, at.lo.x, at.lo.y, at.hi.x, at.hi.y );
+			UIStyle::fitImage( map.picture, at.lo.x, at.lo.y, at.hi.x - at.lo.x, at.hi.y - at.lo.y );
 		if (!map.ticked)
 			homeFill( at, GameMakeColor( 0, 0, 0, 175 ) );
 		homeEdge( at, hovered ? UIStyle::EDGE_LIT : map.ticked ? UIStyle::ACTIVE : UIStyle::FRAME );
@@ -1393,7 +1393,10 @@ static void drawMapsBanner( Column &column )
 		}
 		const Int left = art.lo.x + (Int)tile * width;
 		if (map.picture)
-			TheDisplay->drawImage( map.picture, left, at.lo.y, min( left + width, art.hi.x ), at.hi.y );
+		{
+			const Int right = min( left + width, art.hi.x );
+			UIStyle::coverImage( map.picture, left, at.lo.y, right - left, at.hi.y - at.lo.y );
+		}
 		++tile;
 	}
 	drawBannerWords( column.pane, at, banner, pressChoice, CHOICE_MAPS, TRUE );
@@ -2016,7 +2019,7 @@ static void drawFoundMap( const IRegion2D &at, Int asked )
 	const PoolMap *map = revealMap();
 	if (map && map->picture)
 	{
-		TheDisplay->drawImage( map->picture, picture.lo.x, picture.lo.y, picture.hi.x, picture.hi.y );
+		UIStyle::fitImage( map->picture, picture.lo.x, picture.lo.y, picture.hi.x - picture.lo.x, picture.hi.y - picture.lo.y );
 		homeEdge( picture, UIStyle::FRAME );
 	}
 	else

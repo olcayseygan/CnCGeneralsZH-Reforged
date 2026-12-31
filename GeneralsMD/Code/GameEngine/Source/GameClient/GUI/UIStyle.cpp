@@ -867,6 +867,29 @@ void coverImage( const Image *image, Int x, Int y, Int width, Int height, const 
 	TheDisplay->enableClipping( FALSE );
 }
 
+IRegion2D fitRect( Int imageWidth, Int imageHeight, Int x, Int y, Int width, Int height )
+{
+	IRegion2D box = { { x, y }, { x + width, y + height } };
+	if( imageWidth <= 0 || imageHeight <= 0 || width <= 0 || height <= 0 )
+		return box;
+	const Real scale = min( (Real)width / imageWidth, (Real)height / imageHeight );
+	const Int drawnWidth = min( width, max( 1, REAL_TO_INT( imageWidth * scale + 0.5f ) ) );
+	const Int drawnHeight = min( height, max( 1, REAL_TO_INT( imageHeight * scale + 0.5f ) ) );
+	box.lo.x = x + ( width - drawnWidth ) / 2;
+	box.lo.y = y + ( height - drawnHeight ) / 2;
+	box.hi.x = box.lo.x + drawnWidth;
+	box.hi.y = box.lo.y + drawnHeight;
+	return box;
+}
+
+void fitImage( const Image *image, Int x, Int y, Int width, Int height )
+{
+	if( image == NULL || width <= 0 || height <= 0 )
+		return;
+	const IRegion2D box = fitRect( image->getImageWidth(), image->getImageHeight(), x, y, width, height );
+	TheDisplay->drawImage( image, box.lo.x, box.lo.y, box.hi.x, box.hi.y );
+}
+
 /// the languages that write a decimal comma; every one the game has but English and Arabic, whose
 /// strings keep the Latin digits and their point
 static Bool decimalComma( Int language )

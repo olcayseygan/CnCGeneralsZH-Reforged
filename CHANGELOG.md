@@ -138,6 +138,10 @@ The USA's Battle Drills takes 15% off infantry and buildings and doubles experie
 
 GLA's Light Feet takes 15% off vehicles and infantry on top of the faster legs. Technicals gain 45 health and Rocket Buggies 35 beside their speed, Rebels join the RPG Troopers as tougher veterans, Scorpions and Marauders repair themselves, and both leave the Arms Dealer Elite. The Toxin General's Marauder talent covers Scorpions (110 health, veterans), his Scud Launchers leave as veterans and his Marauders join the Toxin Tractors as Elite. The Demolition General's Technicals and Combat Cycles start as veterans, so do his Terrorists with 40 more health, Quad Cannons join the Rocket Buggies with 80 more, and Scud Launchers and Rocket Buggies are built Elite. The Stealth General's Jarmen Kell talent covers Hijackers and Rebels, his Technicals and Buggies start as veterans, Quad Cannons share the Bomb Truck's extra health, and Wider Scrambler also builds Quad Cannons and Rocket Buggies Elite.
 
+## Map pictures keep their shape
+
+A map's picture used to be squeezed into a square wherever the game showed it as a tile: in the skirmish and LAN rooms' map list, in the map picker, in the maps you tick for Play vs AI and on the card that offers a match to rejoin. Iron Dragon, twice as wide as it is tall, came out half as wide as it should, and Killing Fields almost twice as wide. Every map now shows whole and keeps aspect ratio, with black at the sides or above and below. Where a picture fills a strip, such as the row of maps on the Play vs AI bar or the room's banner, it is cut to fit instead of being stretched.
+
 ## Reported on Discord and GitHub
 
 General Leang can be picked in a skirmish against the computer. He stays out of online and LAN rooms.

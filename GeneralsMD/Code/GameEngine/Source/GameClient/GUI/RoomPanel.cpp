@@ -1847,7 +1847,9 @@ static void drawTile( const IRegion2D &at, const UnicodeString &words, const Ima
 	homeFill( at, GameMakeColor( 0, 0, 0, 150 ) );
 	if (picture)
 	{
-		UIStyle::coverImage( picture, at.lo.x, at.lo.y, at.hi.x - at.lo.x, at.hi.y - at.lo.y );
+		// the whole map at its own shape, black where the tile is wider or taller than the map
+		homeFill( at, GameMakeColor( 0, 0, 0, 255 ) );
+		UIStyle::fitImage( picture, at.lo.x, at.lo.y, at.hi.x - at.lo.x, at.hi.y - at.lo.y );
 		if (!picked && !hovered)
 			homeFill( at, GameMakeColor( 0, 0, 0, 38 ) );
 	}

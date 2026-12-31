@@ -143,6 +143,10 @@ std::vector<AsciiString> mapsOffered( Bool useSystemMaps, Int minPlayers, Bool i
 Bool isValidMap( AsciiString mapName, Bool isMultiplayer );						/// Validate a map
 Image *getMapPreviewImage( AsciiString mapName );
 Image *findCachedMapPreviewImage( AsciiString mapName );
+/// a shipped preview is the map's playable area squeezed into a 128 square (WorldBuilder samples across
+/// and down apart); this is the size that keeps aspect ratio, the longer side 128, which getMapPreviewImage
+/// gives the image so whatever draws it by its size draws it unsqueezed.  128 square for no extent.
+ICoord2D mapPreviewImageSize( const Region3D &extent );
 AsciiString getDefaultMap( Bool isMultiplayer );											/// Find a valid map
 AsciiString getDefaultOfficialMap();
 Bool isOfficialMap( AsciiString mapName );

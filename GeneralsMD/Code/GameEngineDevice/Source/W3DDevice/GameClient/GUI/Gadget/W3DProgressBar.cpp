@@ -225,6 +225,21 @@ void W3DGadgetProgressBarImageDrawA( GameWindow *window, WinInstanceData *instDa
 
 }
 
+/// an 800x600 length at the layout's scale k, a non-zero one never under a pixel
+static Int progressBarPixels( Int pixels, Real k )
+{
+	if( pixels == 0 )
+		return 0;
+	const Int scaled = REAL_TO_INT( pixels * k + ( pixels < 0 ? -0.5f : 0.5f ) );
+	return scaled != 0 ? scaled : ( pixels < 0 ? -1 : 1 );
+}
+
+/// a piece's width on screen: its art's width at the layout's scale k
+static Int progressBarWidth( const Image *image, Real k )
+{
+	return max( 1, progressBarPixels( image->getImageWidth(), k ) );
+}
+
 void W3DGadgetProgressBarImageDraw( GameWindow *window, WinInstanceData *instData )
 {
 	ICoord2D origin, size, start, end;
@@ -238,9 +253,19 @@ void W3DGadgetProgressBarImageDraw( GameWindow *window, WinInstanceData *instDat
   window->winGetScreenPosition( &origin.x, &origin.y );
 	window->winGetSize( &size.x, &size.y );
 
+	//
+	// The window's rectangle is stretched from 800x600 by the layout scale (parseScreenRect), but the
+	// pieces were laid at their art's own width and the bar sat 10 and 5 pixels inside: at 2560x1600
+	// the start-up bar was a stretched-tall row of 2003-width slivers in a well whose rim had not
+	// grown.  Every width and inset here is an 800x600 one, so all of them take the same scale.
+	//
+	const Real k = TheDisplay ? UIScaleForScreen( TheDisplay->getWidth(), TheDisplay->getHeight() ) : 1.0f;
+
 	// get offset
-	xOffset = instData->m_imageOffset.x;
-	yOffset = instData->m_imageOffset.y;
+	xOffset = progressBarPixels( instData->m_imageOffset.x, k );
+	yOffset = progressBarPixels( instData->m_imageOffset.y, k );
+	const Int insetX = progressBarPixels( 10, k );
+	const Int insetY = progressBarPixels( 5, k );
 
 	// get the right images to use
 	if( BitTest( window->winGetStatus(), WIN_STATUS_ENABLED ) == FALSE )
@@ -292,9 +317,9 @@ void W3DGadgetProgressBarImageDraw( GameWindow *window, WinInstanceData *instDat
 
 	// get image sizes for the ends
 	ICoord2D leftSize, rightSize;
-	leftSize.x = backLeft->getImageWidth();
+	leftSize.x = progressBarWidth( backLeft, k );
 	leftSize.y = backLeft->getImageHeight();
-	rightSize.x = backRight->getImageWidth();
+	rightSize.x = progressBarWidth( backRight, k );
 	rightSize.y = backRight->getImageHeight();
 
 	// get two key points used in the end drawing
@@ -310,61 +335,24 @@ void W3DGadgetProgressBarImageDraw( GameWindow *window, WinInstanceData *instDat
 	// get width we have to draw our repeating center in
 	centerWidth = rightStart.x - leftEnd.x;
 
-	// how many whole repeating pieces will fit in that width
-	pieces = centerWidth / backCenter->getImageWidth();
-
-	// draw the pieces
+	//
+	// One stretch of the middle piece from end to end, where EA laid copies of it side by side.  At
+	// its art's own width the copies met without a seam; scaled, the filtering pulls each copy's
+	// first and last column towards the transparent texels round it in the atlas, and the frame
+	// showed a pale vertical line at every join.  The piece is the frame's plain run, the same down
+	// every column, so one stretched copy is the same frame.
+	//
+	// It runs half way under each end piece, which is drawn over it.  Scaled, an end piece's inner
+	// column fades too, towards the empty atlas beside it, and with only a pixel of the middle under
+	// that column the frame's top and bottom bands showed a notch at both joins.  The bands are solid
+	// in the inner half of either end, so the middle there is hidden wherever the end is opaque and
+	// shows only where the end's edge fades, the same band carried on.
+	//
 	start.x = leftEnd.x;
 	start.y = origin.y + yOffset;
 	end.y = start.y + size.y;
-	for( i = 0; i < pieces; i++ )
-	{
-
-		end.x = start.x + backCenter->getImageWidth();
-		TheWindowManager->winDrawImage( backCenter, 
-																		start.x, start.y,
-																		end.x, end.y );
-		start.x += backCenter->getImageWidth();
-
-	}  // end for i
-
-	//
-	// how many small repeating pieces will fit in the gap from where the
-	// center repeating bar stopped and the right image, draw them
-	// and overlapping underneath where the right end will go
-	//
-//	centerWidth = rightStart.x - start.x;
-//	pieces = centerWidth / backCenter->getImageWidth() + 1;
-//	end.y = start.y + size.y;
-//	IRegion2D clipRegion;
-//	
-//	TheDisplay->setClipRegion()
-//	for( i = 0; i < pieces; i++ )
-//	{
-//
-//		end.x = start.x + backCenter->getImageWidth();
-//		TheWindowManager->winDrawImage( backCenter,
-//																		start.x, start.y,
-//																		end.x, end.y );
-//		start.x += backCenter->getImageWidth();
-//
-//	}  // end for i
-//
-	IRegion2D reg;
-	reg.lo.x = start.x;
-	reg.lo.y = start.y;
-	reg.hi.x = rightStart.x;
-	reg.hi.y = end.y;
-	centerWidth = rightStart.x - start.x;
-	if( centerWidth > 0)
-	{
-		TheDisplay->setClipRegion(&reg);
-		end.x = start.x + backCenter->getImageWidth();
-		TheWindowManager->winDrawImage( backCenter,
-																		start.x, start.y,
-																		end.x, end.y );
-		TheDisplay->enableClipping(FALSE);
-	}
+	if( centerWidth > 0 )
+		TheWindowManager->winDrawImage( backCenter, leftEnd.x - leftSize.x / 2, start.y, rightStart.x + rightSize.x / 2, end.y );
 
 
 	// draw left end
@@ -382,36 +370,38 @@ void W3DGadgetProgressBarImageDraw( GameWindow *window, WinInstanceData *instDat
 	
 	ICoord2D barWindowSize;  // end point of bar from window origin
 
-	barWindowSize.x = ((size.x - 20) * progress) / 100;
+	barWindowSize.x = ((size.x - 2 * insetX) * progress) / 100;
 	barWindowSize.y = size.y;
-		
-	pieces = barWindowSize.x / barCenter->getImageWidth();
+
+	const Int barPiece = progressBarWidth( barCenter, k );
+	const Int barRightPiece = progressBarWidth( barRight, k );
+	pieces = barWindowSize.x / barPiece;
  	// draw the pieces
-	start.x = origin.x +10;
-	start.y = origin.y + yOffset +5;
-	end.y = start.y + size.y - 10;
+	start.x = origin.x + insetX;
+	start.y = origin.y + yOffset + insetY;
+	end.y = start.y + size.y - 2 * insetY;
 	for( i = 0; i < pieces; i++ )
 	{
 
-		end.x = start.x + barCenter->getImageWidth();
+		end.x = start.x + barPiece;
 		TheWindowManager->winDrawImage( barCenter, 
 																		start.x, start.y,
 																		end.x, end.y );
-		start.x += barCenter->getImageWidth();
+		start.x += barPiece;
 
 	}  // end for i
-	start.x = origin.x + 10 + barCenter->getImageWidth() * pieces;
-	//pieces = (size.x - barWindowSize.x -20) / barRight->getImageWidth();
+	start.x = origin.x + insetX + barPiece * pieces;
+	//pieces = (size.x - barWindowSize.x -20) / barRightPiece;
 	//Changed By Saad for flashing grey piece
-	pieces = ((size.x - 20) / barCenter->getImageWidth()) - pieces;
+	pieces = ((size.x - 2 * insetX) / barPiece) - pieces;
 	for( i = 0; i < pieces; i++ )
 	{
 
-		end.x = start.x + barRight->getImageWidth();
+		end.x = start.x + barRightPiece;
 		TheWindowManager->winDrawImage( barRight, 
 																		start.x, start.y,
 																		end.x, end.y );
-		start.x += barRight->getImageWidth();
+		start.x += barRightPiece;
 
 	}  // end for i
 

@@ -1954,9 +1954,12 @@ GameMessage::Type CommandTranslator::evaluateContextCommand( Drawable *draw,
 		obj = NULL;
 	}
 
-	if( TheInGameUI->isInForceMoveToMode() ) 
+	// the guard key posts the selection on the spot it is pointed at, whatever stands there.  A
+	// building under the cursor (aircraft guarding the base fly over one) would otherwise take the
+	// click for its own order - attack, dock - or for none at all, and the guard never went out
+	if( TheInGameUI->isInForceMoveToMode() || TheInGameUI->isGuardArmed() )
 	{
-		//Nulling out the draw and obj pointer will force the remainder of this code to evaluate 
+		//Nulling out the draw and obj pointer will force the remainder of this code to evaluate
 		//a position interaction.
 		draw = NULL;
 		obj = NULL;

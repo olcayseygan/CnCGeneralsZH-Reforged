@@ -7480,7 +7480,9 @@ void InGameUI::createCommandHint( const GameMessage *msg )
 					{
 						if( !drawSelectable && srcObj && srcObj->isLocallyControlled() && srcObj->isKindOf(KINDOF_STRUCTURE))
 							setMouseCursor( Mouse::GENERIC_INVALID );
-						else if( drawSelectable && obj->isLocallyControlled() && !obj->isKindOf(KINDOF_MINE))
+						// under the guard key the click guards the spot, one of our buildings on it or not
+						// (CommandXlat), so the pointer says guard there too and not "this click selects"
+						else if( drawSelectable && obj->isLocallyControlled() && !obj->isKindOf(KINDOF_MINE) && !isGuardArmed() )
 							setMouseCursor( Mouse::SELECTING );
 						else if( TheRadar->isRadarWindow( window ) &&
 										 TheRadar->isRadarForced() == FALSE &&

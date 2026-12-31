@@ -156,6 +156,8 @@ Units on attack move no longer stop to shoot an Oil Derrick that will never come
 
 In a co-op campaign the game waits for the opening camera to finish before handing you control, so the transports have landed. Day and night changes stutter less on Mac, Linux and Direct3D 9, and the Mac download runs on Intel Macs again.
 
+Press G and click a building, and your units now guard that spot. A click on one of your own buildings used to send aircraft in to land or do nothing at all, and a click on an enemy's turned into an attack, so helicopters and jets could not be posted over your base. Over your own buildings the pointer also shows the guard sign now, where it showed the hand for selecting.
+
 ## Give orders into the fog
 
 You can order at a building the fog has taken back. Click the darkened picture you still see of an enemy's power plant and your tanks set out to destroy it, or your Ranger to capture it. A supply pile works the same: the Chinook flies there and starts loading. Such a click used to send them to the spot and no further.

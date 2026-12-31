@@ -2069,6 +2069,38 @@ static void getPreloadMemoryStatus( PreloadMemoryStatus &status )
 }
 
 //-------------------------------------------------------------------------------------------------
+/** The armies of a base side (USA, China, GLA) nobody in this match plays.  Every army's models loaded into
+	every match took 10.7 GB with the detailed models of all three on.  A model that turns up all the same is
+	loaded when its first unit is made, as one without KINDOF_PRELOAD always was.  A mission, a Challenge match
+	and the fork's modes put units of any army on the field and have none here, and Boss builds from all three. */
+//-------------------------------------------------------------------------------------------------
+static std::set<AsciiString> sidesNobodyPlays( void )
+{
+	std::set<AsciiString> absent;
+	if( !TheGameLogic->isExtremeAI() )		// fixed at the start: a classic skirmish or network match
+		return absent;
+
+	std::set<AsciiString> playedBases;
+	for( Int p = 0; p < ThePlayerList->getPlayerCount(); ++p )
+	{
+		const Player *player = ThePlayerList->getNthPlayer( p );
+		if( !player->isPlayableSide() )
+			continue;
+		if( player->getSide().compareNoCase( "Boss" ) == 0 )
+			return absent;
+		playedBases.insert( player->getBaseSide() );
+	}
+
+	for( Int i = 0; i < ThePlayerTemplateStore->getPlayerTemplateCount(); ++i )
+	{
+		const PlayerTemplate *army = ThePlayerTemplateStore->getNthPlayerTemplate( i );
+		if( army->isPlayableSide() && playedBases.count( army->getBaseSide() ) == 0 )
+			absent.insert( army->getSide() );
+	}
+	return absent;
+}
+
+//-------------------------------------------------------------------------------------------------
 /** Preload assets for the currently loaded map.  Those assets include all the damage states
 	* for every building loaded, as well as any faction units/structures we can build and
 	* all their damage states */
@@ -2083,10 +2115,11 @@ void GameClient::preloadAssets( TimeOfDay timeOfDay )
 	// under it (a Supply Drop Zone crate) are made in the tick and asked for their bones in the same
 	// tick (ParachuteContain), before their flush; made here first, their module data has the bones
 	// already and the tick loads no model (LOGIC-THREAD.md M8)
-	auto preloads = []( const ThingTemplate *candidate )
+	const std::set<AsciiString> absentSides = sidesNobodyPlays();
+	auto preloads = [&absentSides]( const ThingTemplate *candidate )
 	{
-		return candidate->isKindOf( KINDOF_PRELOAD ) || candidate->isKindOf( KINDOF_PARACHUTE )
-			|| candidate->isKindOf( KINDOF_PARACHUTABLE ) || TheGlobalData->m_preloadEverything;
+		return TheGlobalData->m_preloadEverything || candidate->isKindOf( KINDOF_PARACHUTE ) || candidate->isKindOf( KINDOF_PARACHUTABLE )
+			|| ( candidate->isKindOf( KINDOF_PRELOAD ) && absentSides.count( candidate->getDefaultOwningSide() ) == 0 );
 	};
 
 	// the load bar walks this step by the work done of all of it, each piece weighed in quarter

@@ -284,6 +284,7 @@ Bool LANAPI::StartAutomatedGame( AsciiString mapName, Int seed, const UnsignedIn
 		else
 		{
 			slot.setState( (SlotState)TheGlobalData->m_autoSkirmishAIState );
+			slot.setAIRating( TheGlobalData->m_autoSkirmishRating );	// -airating over -aidiff's rung, after setState, which drops it
 			slot.setAIPersonality( TheGlobalData->autoSkirmishPersona( i ) );
 		}
 		slot.setHandicap( TheGlobalData->m_autoSkirmishHandicap[ i ] );	// after setState, which clears it

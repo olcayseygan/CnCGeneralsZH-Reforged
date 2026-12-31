@@ -348,7 +348,7 @@ Units in Direct Strike waste fewer of their abilities. A Dragon Tank no longer l
 
 The GLA can buy the Radar Van in Direct Strike, on the second tech level. It was the one side with no unit that sees stealth. The van drives with its wave and stops with it when the shooting starts.
 
-A replay of a Direct Strike match recorded before these changes no longer plays back.
+A replay of a Direct Strike match recorded before these changes opens with a warning, and the match in it may play out differently.
 
 On Key Grid with a large or tall minimap, the four buttons over it (Options, beacon, worker and chat) took no clicks. They do again, with or without a radar.
 

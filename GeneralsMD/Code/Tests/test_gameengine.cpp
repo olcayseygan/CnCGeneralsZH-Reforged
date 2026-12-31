@@ -10210,6 +10210,7 @@ TEST(online_ratings_tiers_and_rank_portraits)
 	CHECK( UIStyle::ratingTextIn( 0.0f, FALSE, TEXT_LANGUAGE_GERMAN ) == UnicodeString( u"0,00" ) );
 	CHECK( UIStyle::ratingTextIn( 14.1f, FALSE, TEXT_LANGUAGE_ENGLISH ) == UnicodeString( u"14.10" ) );
 	CHECK( UIStyle::ratingTextIn( 22.7f, FALSE, TEXT_LANGUAGE_ARABIC ) == UnicodeString( u"22.70" ) );
+	CHECK( UIStyle::ratingTextIn( 22.7f, FALSE, TEXT_LANGUAGE_PERSIAN ) == UnicodeString( u"22.70" ) );
 
 	CHECK_EQ( UIStyle::percent( 2, 3 ), 67 );
 	CHECK_EQ( UIStyle::percent( 1, 2 ), 50 );
@@ -10218,6 +10219,7 @@ TEST(online_ratings_tiers_and_rank_portraits)
 	CHECK( UIStyle::percentTextIn( 55, TEXT_LANGUAGE_TURKISH ) == UnicodeString( u"%55" ) );
 	CHECK( UIStyle::percentTextIn( 55, TEXT_LANGUAGE_FRENCH ) == UnicodeString( u"55 %" ) );
 	CHECK( UIStyle::percentTextIn( 55, TEXT_LANGUAGE_ARABIC ) == UnicodeString( u"55%" ) );
+	CHECK( UIStyle::percentTextIn( 55, TEXT_LANGUAGE_PERSIAN ) == UnicodeString( u"55%" ) );
 
 	CHECK_EQ( UIStyle::ratingTier( 22.7f, 41 ), UIStyle::TIER_MAJOR );
 	CHECK_EQ( UIStyle::ratingTier( 22.7f, 4 ), UIStyle::TIER_UNRANKED );
@@ -32059,7 +32061,7 @@ TEST(every_shipped_master_is_fork_owned_and_retail_files_are_not)
 		if (relative == "Scripts/SkirmishScripts.scb")
 			continue;
 		// the post-build copy keeps Data\ in front of these and puts the rest at the top of Run
-		const char *underData[] = { "INI/", "Scripts/", "Turkish/", "German/", "Ukrainian/", "Russian/", "French/", "Arabic/" };
+		const char *underData[] = { "INI/", "Scripts/", "Turkish/", "German/", "Ukrainian/", "Russian/", "French/", "Arabic/", "Persian/" };
 		Bool keepsData = relative == "Patch.str";
 		for (const char *prefix : underData)
 			keepsData = keepsData || relative.rfind(prefix, 0) == 0;

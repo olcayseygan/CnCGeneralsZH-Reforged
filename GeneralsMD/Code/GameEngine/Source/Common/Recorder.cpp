@@ -50,6 +50,7 @@
 
 #include <string>
 #include "GameLogic/GameLogic.h"
+#include "GameLogic/AI.h"
 #include "GameLogic/AodDirector.h"
 #include "Common/RandomValue.h"
 #include "Common/CRCDebug.h"
@@ -158,6 +159,23 @@ static Int takeReplayHeaderField(AsciiString& options, const char *key, Int abse
 	cut += end ? end + 1 : "";
 	options = cut.c_str();
 	return value;
+}
+
+// Keep -aipersona overrides out of lobby options and saved presets. Rejoin compares these too.
+static AsciiString recordedMatchOptions(const GameInfo *game)
+{
+	AsciiString options = GameInfoToReplayString(game);
+	for (Int i = 0; i < MAX_SLOTS; ++i)
+	{
+		const GameSlot *slot = game->getConstSlot(i);
+		if (slot && slot->isAI() && slot->getAIPersonality() != AIPERSONA_NORMAL)
+		{
+			AsciiString field;
+			field.format("DP%d=%d;", i, slot->getAIPersonality());
+			options.concat(field);
+		}
+	}
+	return options;
 }
 
 Int RecorderClass::takeReplayLogicRate(AsciiString& options)
@@ -720,7 +738,7 @@ void RecorderClass::startRecording(GameDifficulty diff, Int originalGameMode, In
 			GameInfo *game = TheLAN->GetMyGame();
 			match = game;
 			DEBUG_ASSERTCRASH(game, ("Starting a LAN game with no LANGameInfo object!"));
-			theSlotList = GameInfoToReplayString(game);
+			theSlotList = recordedMatchOptions(game);
 
 			for (Int i=0; i<MAX_SLOTS; ++i)
 			{
@@ -734,7 +752,7 @@ void RecorderClass::startRecording(GameDifficulty diff, Int originalGameMode, In
 		else
 		{
 			match = TheGameSpyGame;
-			theSlotList = GameInfoToReplayString(TheGameSpyGame);
+			theSlotList = recordedMatchOptions(TheGameSpyGame);
 			localIndex = TheGameSpyGame->getLocalSlotNum();
 		}
 	}
@@ -746,7 +764,7 @@ void RecorderClass::startRecording(GameDifficulty diff, Int originalGameMode, In
 			// pre-random slot setup back here too, or the replay records the first game's draws.
 			TheSkirmishGameInfo->handleOriginalSetups();
 			TheSkirmishGameInfo->setCRCInterval(REPLAY_CRC_INTERVAL);
-      theSlotList = GameInfoToReplayString(TheSkirmishGameInfo);
+      theSlotList = recordedMatchOptions(TheSkirmishGameInfo);
       DEBUG_LOG(("GameInfo String: %s\n",theSlotList.str()));
 			localIndex = 0;
     }
@@ -754,6 +772,7 @@ void RecorderClass::startRecording(GameDifficulty diff, Int originalGameMode, In
     {
 		  // single player.  format the generic (empty) slotlist
 			m_gameInfo.setCRCInterval(REPLAY_CRC_INTERVAL);
+			m_gameInfo.setExtremeAI(FALSE);		// a mission's computers play without the bonuses, and so must its replay
 		  theSlotList = GameInfoToReplayString(&m_gameInfo);
     }
 	}
@@ -1061,6 +1080,13 @@ Bool RecorderClass::readReplayHeader(ReplayHeader& header)
 		m_file = NULL;
 		return FALSE;
 	}
+	Int personas[MAX_SLOTS];
+	for (Int i = 0; i < MAX_SLOTS; ++i)
+	{
+		AsciiString key;
+		key.format("DP%d=", i);
+		personas[i] = takeReplayHeaderField(header.gameOptions, key.str(), AIPERSONA_NORMAL);
+	}
 	m_gameInfo.reset();
 	m_gameInfo.enterGame();
 	DEBUG_LOG(("RecorderClass::readReplayHeader - GameInfo = %s\n", header.gameOptions.str()));
@@ -1071,6 +1097,9 @@ Bool RecorderClass::readReplayHeader(ReplayHeader& header)
 		m_file = NULL;
 		return FALSE;
 	}
+	for (Int i = 0; i < MAX_SLOTS; ++i)
+		if (personas[i] > AIPERSONA_NORMAL && personas[i] < AIPERSONA_COUNT && m_gameInfo.getSlot(i)->isAI())
+			m_gameInfo.getSlot(i)->setAIPersonality(personas[i]);
 	m_gameInfo.startGame(0);
 
 	AsciiString playerIndex = readAsciiString();
@@ -1493,9 +1522,9 @@ Bool RecorderClass::openPlayback(AsciiString filename, Int &difficulty, Int &ran
 static AsciiString thisMatchOptions( void )
 {
 	if (TheLAN != NULL && TheLAN->GetMyGame() != NULL)
-		return GameInfoToReplayString( TheLAN->GetMyGame() );
+		return recordedMatchOptions( TheLAN->GetMyGame() );
 	if (TheGameSpyGame != NULL)
-		return GameInfoToReplayString( TheGameSpyGame );
+		return recordedMatchOptions( TheGameSpyGame );
 	return AsciiString::TheEmptyString;
 }
 

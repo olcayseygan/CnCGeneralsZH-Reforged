@@ -67,7 +67,7 @@ const Int LOAD_POSTER_LEAST = 420;			///< a card this tall is a poster: the port
 const Int LOAD_PORTRAIT_MOST = 300;			///< a card's portrait
 const Int LOAD_PLAIN_PORTRAIT_MOST = 360;	///< a poster's picture of a plain side, a small piece of art
 const Int LOAD_PITCH_NAME = 34;					///< a card's lines: the name,
-const Int LOAD_PITCH_LINE = 28;					///< the army, the general's persona, a computer's personality,
+const Int LOAD_PITCH_LINE = 28;					///< the army, the general's persona, a computer's level,
 const Int LOAD_PITCH_BAR = 40;					///< a human's load channel with its figure
 const Int LOAD_TRANSFER_ROW_MOST = 76;	///< a map transfer's row
 const Int LOAD_TRANSFER_WIDTH = 880;		///< a map transfer's column, 64 to 944 and 976 to 1856
@@ -93,7 +93,7 @@ enum LoadHeadKind
 /// how a player's row is drawn
 enum LoadRowKind
 {
-	LOAD_ROW_LINE,				///< stripe, small portrait, name, general, personality or load on one line
+	LOAD_ROW_LINE,				///< stripe, small portrait, name, general, level or load on one line
 	LOAD_ROW_CARD,				///< the portrait as tall as the row, the lines beside it
 	LOAD_ROW_POSTER				///< one player a team: the portrait as large as the wing allows, the lines under it
 };
@@ -141,7 +141,7 @@ inline LoadWingPlan LoadScreen_planWing( Int teams, Int rows, Bool everyTeamAlon
 }
 
 /// a card's lines from their top: the name, the army, the persona when the general has one, and the
-/// last, a computer's personality (LOAD_PITCH_LINE), a human's load (LOAD_PITCH_BAR) or nothing (0)
+/// last, a computer's level (LOAD_PITCH_LINE), a human's load (LOAD_PITCH_BAR) or nothing (0)
 inline Int LoadScreen_cardText( Bool persona, Int lastPitch )
 {
 	return LOAD_PITCH_NAME + LOAD_PITCH_LINE + ( persona ? LOAD_PITCH_LINE : 0 ) + lastPitch;

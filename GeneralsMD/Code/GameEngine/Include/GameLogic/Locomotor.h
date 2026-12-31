@@ -366,8 +366,9 @@ public:
 	inline void setMaxSpeed(Real speed) 
 	{ 
 		DEBUG_ASSERTCRASH(!(speed <= 0.0f && m_template->m_appearance == LOCO_THRUST), ("THRUST locos may not have zero speeds!\n")); 
-		m_maxSpeed = speed; 
+		m_maxSpeed = speed;
 	}
+	inline void setOwnerSpeedFactor(Real factor) { m_ownerSpeedFactor = factor; }
 	inline void setMaxAcceleration(Real accel) { m_maxAccel = accel; }
 	inline void setMaxBraking(Real braking) { m_maxBraking = braking; }
 	inline void setMaxTurnRate(Real turn) { m_maxTurnRate = turn; }
@@ -537,6 +538,7 @@ private:
 	Real				m_brakingFactor;
 	Real				m_maxLift;
 	Real				m_maxSpeed;
+	Real				m_ownerSpeedFactor;				///< what the owner's AI bonus makes of the template's top speed; set again on a load, never saved
 	Real				m_maxAccel;
 	Real				m_maxBraking;
 	Real				m_maxTurnRate;

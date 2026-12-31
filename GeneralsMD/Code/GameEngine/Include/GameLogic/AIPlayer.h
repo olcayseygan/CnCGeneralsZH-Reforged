@@ -457,6 +457,7 @@ public:
 	const AIDifficultyProfile *getSkillProfile(void) const;
 	const AIDifficultyProfile *ratedProfile(void) const {return &m_ratedProfile;}	///< the ladder at this seat's rating alone: no -aiknobsoff, no personality
 	void refreshRatedProfile(void);	///< reads m_ratedProfile off the ladder at m_rating; the only writer of it
+	Real ratedStatPercent(AIStat stat) const {return m_statPercent[ stat ];}	///< at this seat's rating, whether the match gives it or not (Player::getAIStatPercent)
 	Bool knobsOffHere(void) const;		///< -aiknobsoff reaches this slot; its mask says which knobs
 	Int unitAbilitiesRung(void) const;	///< the profile's UnitAbilities with -aiknobsoff's abilities applied, safe to ask of another seat
 	Int foreignTechRung(void) const;	///< the profile's ForeignTech with -aiknobsoff's foreigntech applied
@@ -620,6 +621,7 @@ protected:
 	void buyPersonaTransports(void);											///< an Infantry AI's ground transports, a few by rung
 	void sendPersonaTransports(AIGroup *wave);	///< ... driven loaded to a wave's front, riders put down there
 	void stepIncomeBonus(void);														///< weigh its strength against its strongest enemy and move m_incomeBonus a step toward what that is owed
+	void stepRegeneration(void);
 	Int					m_incomeBonus;					///< points over the rated IncomePercent, 0 to the rated IncomeBonusMaxPercent
 	Int					m_incomeMark;						///< money earned in all, when the income was last measured ...
 	UnsignedInt	m_incomeMarkFrame;			///< ... and the frame, 0 for never
@@ -862,6 +864,7 @@ protected:
 	AISkillLevel m_skillLevel;				///< rung of the ladder nearest m_rating, for what stays discrete
 	Real m_rating;										///< how well this AI plays: every rung-keyed knob is read here (aiRatingLerp)
 	AIDifficultyProfile m_ratedProfile;	///< the ladder at m_rating, written only when the rating is set or loaded (refreshRatedProfile)
+	Real m_statPercent[ AISTAT_COUNT ];	///< the rating's bonuses, written with it
 	mutable AIDifficultyProfile m_measuredProfile;	///< the rung's profile less the knobs -aiknobsoff turns off for this slot
 	AIRole		m_role;									///< what it is trying to do; rolled once, kept for the match
 

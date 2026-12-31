@@ -306,6 +306,9 @@ static const char *TheWeaponBonusFieldNames[] =
 #endif
 
 
+/// damage that takes health off, so a handicap or a bonus may scale it
+Bool lobbyHandicapScalesDamage( DamageType type );
+
 //-------------------------------------------------------------------------------------------------
 class WeaponBonusSet : public MemoryPoolObject
 {

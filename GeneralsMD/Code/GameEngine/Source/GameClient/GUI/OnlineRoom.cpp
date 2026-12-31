@@ -294,7 +294,6 @@ static void savePicks( void )
 		pref.setInt( "ProRules", game->getProRules() ? 1 : 0 );
 		pref.setInt( "DayNight", game->getDayNight() ? 1 : 0 );
 		pref.setInt( "SupplyRegrow", game->getSupplyRegrow() ? 1 : 0 );
-		pref.setInt( "ExtremeAI", game->getExtremeAI() ? 1 : 0 );
 		pref.setInt( "AISurrender", game->getAISurrender() ? 1 : 0 );
 		pref.setInt( "FearlessAI", game->getFearlessAI() ? 1 : 0 );
 		pref.setInt( "AutoTunneling", game->getAutoTunneling() ? 1 : 0 );
@@ -466,7 +465,6 @@ static void setFirstRules( GameSpyStagingRoom *game, CustomMatchPreferences &pre
 	game->setStartShrouded( FALSE );		// no room offers Hidden Map; a guest takes whatever the host's options say
 	game->setDayNight( !record && pref.getInt( "DayNight", 0 ) != 0 );
 	game->setSupplyRegrow( record || pref.getInt( "SupplyRegrow", 1 ) != 0 );
-	game->setExtremeAI( !record && pref.getInt( "ExtremeAI", 0 ) != 0 );
 	game->setAISurrender( pref.getInt( "AISurrender", 1 ) != 0 );
 	game->setFearlessAI( !record && pref.getInt( "FearlessAI", 0 ) != 0 );
 	game->setAutoTunneling( record || pref.getInt( "AutoTunneling", 1 ) != 0 );

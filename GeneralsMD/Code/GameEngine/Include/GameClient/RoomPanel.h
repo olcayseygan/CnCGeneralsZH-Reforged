@@ -88,7 +88,6 @@ void roomPanelOpen( GameWindow *parent, const RoomPanelActions *actions );
 void roomPanelClose( void );
 Bool roomPanelIsOpen( void );
 Bool RoomOffersTakeover( Bool skirmish, Bool takesComputers, Bool directStrike );
-Bool RoomShowsPersona( const GameSlot &slot, Bool directStrike );
 /// once a pass while it is open, before anything is drawn
 void roomPanelTick( const RoomPanelFacts &facts );
 /// what stands open beside the bar closes: TRUE.  FALSE with nothing open, when the bar is the next to go

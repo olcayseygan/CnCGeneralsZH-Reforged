@@ -128,7 +128,6 @@ static const char *perPlayerGadgetsToHide[] =
 	"SeatSwatch",
 	"SeatTeam",
 	"ComboBoxPlayer",
-	"ComboBoxAIPersona",
 	"ComboBoxTeam",
 	"ComboBoxHandicap",
 	"ComboBoxColor",

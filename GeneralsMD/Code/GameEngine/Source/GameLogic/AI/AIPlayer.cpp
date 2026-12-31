@@ -7071,22 +7071,13 @@ Int AIPlayer::hoardThreshold( void )
 
 //----------------------------------------------------------------------------------------------------------
 /**
- * What a skirmish AI's rating does to its finished build delays: 1 on Hard, so Hard builds at EA's pace
- * bent by wealth, a script's construction speed and the hoard, slower below it and faster above.  A
- * Challenge or mission opponent keeps the pace its script was written for.
+ * What a skirmish AI's rating does to its finished build delays: 1 as shipped, so every level builds at
+ * EA's pace bent by wealth, a script's construction speed and the hoard.  A Challenge or mission opponent
+ * keeps the pace its script was written for.
  */
 Real AIPlayer::buildDelayScale( void )
 {
-	if( !runsOwnAI() )
-		return 1.0f;
-	Real scale = getSkillProfile()->m_buildDelayScale;
-	if( m_rating < AI_RATING_HARD )
-	{
-		// Widen Easy/Medium macro pacing below Hard without altering the s_defaultSkillLadder curve.
-		const Real below = (AI_RATING_HARD - max( m_rating, AI_RATING_EASY )) / (AI_RATING_HARD - AI_RATING_EASY);
-		scale *= (1.0f + 2.6f * below);
-	}
-	return scale;
+	return runsOwnAI() ? getSkillProfile()->m_buildDelayScale : 1.0f;
 }
 
 //----------------------------------------------------------------------------------------------------------
@@ -7772,6 +7763,8 @@ void AIPlayer::update( void )
 	AI_PHASE( AIP_BRIDGE,  updateBridgeRepair() );	// Handle any bridge repairs.
 	if( isSkirmishAI() && TheGameLogic->getFrame() % AI_INCOME_BONUS_FRAMES == 0 && m_lookFrame != TheGameLogic->getFrame() + 1 )
 		stepIncomeBonus();														// Earn more while it falls behind (lookAllSeats weighed it, beside the other seats).
+	if( TheGameLogic->getFrame() % LOGICFRAMES_PER_GAME_SECOND == 0 )
+		stepRegeneration();
 	// Everything below is the skirmish AI's own. A Challenge or mission opponent is handed its money,
 	// its base, its attacks and its superweapon by the map script, which is the whole of its difficulty:
 	// run on top of that, Kwai's $30000 stood three nuclear silos a minute into the match.  So is a
@@ -11500,17 +11493,42 @@ static Int incomeStrength( Player *player )
 }
 
 //----------------------------------------------------------------------------------------------------------
+static const UnsignedInt REGENERATION_QUIET_SECONDS = 5;
+
+static void regenerateQuietUnit( Object *obj, void *userData )
+{
+	const Real healthShare = *(const Real *)userData;
+	BodyModuleInterface *body = obj->getBodyModule();
+	if( !obj->takesUnitBonuses() || body == NULL || body->getHealth() >= body->getMaxHealth() )
+		return;
+	const UnsignedInt now = TheGameLogic->getFrame();
+	const UnsignedInt quietFrames = REGENERATION_QUIET_SECONDS * LOGICFRAMES_PER_GAME_SECOND;
+	const UnsignedInt lastHit = body->getLastDamageTimestamp();	// past any frame until the first hit
+	const Bool isHitLately = lastHit <= now && now - lastHit < quietFrames;
+	if( !isHitLately && now - obj->getLastShotFiredFrame() >= quietFrames )
+		obj->attemptHealing( body->getMaxHealth() * healthShare, NULL );
+}
+
+/** Once a game second: what neither shot nor was hit for REGENERATION_QUIET_SECONDS gets its rating's
+	* share of health back. */
+void AIPlayer::stepRegeneration( void )
+{
+	Real healthShare = m_player->getAIStatPercent( AISTAT_REGENERATION ) * 0.01f;
+	if( healthShare > 0.0f )
+		m_player->iterateObjects( regenerateQuietUnit, &healthShare );
+}
+
+//----------------------------------------------------------------------------------------------------------
 /** The owner, 2026-11-02: a computer that starts losing earns more.  Every AI_INCOME_BONUS_FRAMES it weighs
 	* its side, itself and every ally humans included, whole against the strongest enemy side
 	* still in the match (IncomeSideWorths), and moves the bonus a step toward what
 	* IncomeBonusTarget says that is owed, up to the rated profile's IncomeBonusMaxPercent, so the percent
-	* climbs and falls by at most a sixth of that ceiling at a time (AI_INCOME_BONUS_STEPS).  The score
-	* screen still counts the plain amount. */
+	* climbs and falls by at most a sixth of that ceiling at a time (AI_INCOME_BONUS_STEPS). */
 //----------------------------------------------------------------------------------------------------------
 void AIPlayer::stepIncomeBonus( void )
 {
-	if( !TheGameLogic->isExtremeAI() )
-		return;		// no bonus without the lobby's Extreme AI box (Player::incomePercent); m_incomeBonus stays 0
+	if( !m_player->hasAIBonuses() )
+		return;
 	// the living sides in the match that are this player, its allies or its enemies, in player list order
 	Player *seat[ MAX_PLAYER_COUNT ];
 	Int worth[ MAX_PLAYER_COUNT ];
@@ -14624,15 +14642,12 @@ void AIPlayer::doSpending( void )
 	}
 	m_producedSincePass.clear();
 
-	// the income, off what the score screen counts as earned (gathered, hacked, captured and given), with
-	// the income bonus it has now put back on the window so it plans on what it banks; the bonus moves
-	// once every 30 seconds, so a window rarely spans two of them
+	// the income, off what the score screen counts as earned (gathered, hacked, captured and given)
 	const Int bank = (Int)m_player->getMoney()->countMoney();
 	const Int earned = m_player->getScoreKeeper()->getTotalMoneyEarned();
 	if( now - m_incomeMarkFrame >= AI_INCOME_WINDOW_FRAMES )
 	{
-		const Real window = INT_TO_REAL( earned - m_incomeMark ) * INT_TO_REAL( m_player->incomePercent() ) / 100.0f
-			* LOGICFRAMES_PER_GAME_SECOND / INT_TO_REAL( now - m_incomeMarkFrame );
+		const Real window = INT_TO_REAL( earned - m_incomeMark ) * LOGICFRAMES_PER_GAME_SECOND / INT_TO_REAL( now - m_incomeMarkFrame );
 		const Int bankWindowAgo = m_bankMark;
 		m_incomePerSecond = m_incomeMarkFrame == 0 ? window : 0.5f * (m_incomePerSecond + window);
 		m_incomeMark = earned;
@@ -29172,6 +29187,8 @@ Bool AIPlayer::keepsCaptured( const Object *building ) const
 /** Once per rating, never per read: another seat may read this one's profile while it plays. */
 void AIPlayer::refreshRatedProfile( void )
 {
+	for( Int stat = 0; stat < AISTAT_COUNT; ++stat )
+		m_statPercent[ stat ] = TheAI->getStatPercent( m_rating, (AIStat)stat );
 	AIDifficultyProfile scratch;
 	m_ratedProfile = *TheAI->getRatedProfile( m_rating, &scratch );
 	// the smallest attack stays Hard's above it (pressureHere): -aiknobsoff pressure puts it back (getSkillProfile)
@@ -29279,7 +29296,7 @@ const AIPersonaWeights &AIPlayer::personaWeights( void ) const
 
 void AIPlayer::setAIPersonality( AIPersonality persona )
 {
-	// EA's AI has no personality: a seat on a map that plays it is Normal whatever the lobby said,
+	// EA's AI has no personality: a seat on a map that plays it is Normal whatever -aipersona said,
 	// draws nothing and keeps the role it rolled (SidesList's flags are set before players are)
 	if( !runsOwnAI() )
 		persona = AIPERSONA_NORMAL;

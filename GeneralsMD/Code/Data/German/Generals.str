@@ -17437,102 +17437,6 @@ GUI:AICoopMoney
 "Hier, nimm etwas Geld."
 END
 
-GUI:AIPersona
-"Charakter"
-END
-
-GUI:AIPersonaAir
-"Luftwaffe"
-END
-
-GUI:AIPersonaArmor
-"Panzer"
-END
-
-GUI:AIPersonaAttacker
-"Angreifer"
-END
-
-GUI:AIPersonaCounter
-"Konterer"
-END
-
-GUI:AIPersonaEconomist
-"Ökonom"
-END
-
-GUI:AIPersonaInfantry
-"Infanterie"
-END
-
-GUI:AIPersonaNormal
-"Normal"
-END
-
-GUI:AIPersonaOpportunist
-"Opportunist"
-END
-
-GUI:AIPersonaRaider
-"Plünderer"
-END
-
-GUI:AIPersonaRandom
-"Zufall"
-END
-
-GUI:AIPersonaRusher
-"Rusher"
-END
-
-GUI:AIPersonaSneaky
-"Schleicher"
-END
-
-GUI:AIPersonaSupporter
-"Helfer"
-END
-
-GUI:AIPersonaTech
-"Techniker"
-END
-
-GUI:AIPersonaTooltip
-"Wie dieser Computerspieler spielt, unabhängig vom Schwierigkeitsgrad"
-END
-
-GUI:AIPersonaTooltipEconomist
-"Erst Einkommen und Upgrades, ein späterer erster Angriff, und überschüssiges Geld geht an den ärmsten Verbündeten."
-END
-
-GUI:AIPersonaTooltipInfantry
-"Eine Infanteriearmee, zuerst aus der Kaserne ausgebildet, deren Wellen in Transportern anrücken."
-END
-
-GUI:AIPersonaTooltipNormal
-"Spielt genau so, wie der Computer immer gespielt hat."
-END
-
-GUI:AIPersonaTooltipRandom
-"Einer der fünf oben, beim Start der Partie je nach General ausgelost."
-END
-
-GUI:AIPersonaTooltipRusher
-"Wirft alles in einen einzigen Angriff, auf Schwer nach drei Minuten, auf Leicht nach viereinhalb, fast ohne Verteidigung. Danach greift er weiter früh und oft an."
-END
-
-GUI:AIPersonaTooltipSneaky
-"Bevorzugt Einheiten, die sich tarnen, gibt seine Generalspunkte zuerst für Tarnung aus und kommt über die Flanken und die Hintertür."
-END
-
-GUI:AIPersonaTooltipTurtle
-"Baut früh eine Verteidigungslinie und Geschütze an den Engpässen, greift spät mit großen Wellen an und zieht sich eher zurück, wenn er verliert."
-END
-
-GUI:AIPersonaTurtle
-"Igel"
-END
-
 GUI:BuildOrderFirsts
 "Nur den ersten jeder Art"
 END
@@ -20225,14 +20129,6 @@ TOOLTIP:SupplyRegrow
 "Ein leerer Nachschubhaufen füllt sich mit der Zeit wieder auf, schneller mit einem Nachschubzentrum daneben. Ausgeschaltet bleibt ein leerer Haufen leer."
 END
 
-GUI:ExtremeAI
-"KI-Bonusgeld"
-END
-
-TOOLTIP:ExtremeAI
-"Computerspieler verdienen zusätzliches Einkommen."
-END
-
 GUI:AISurrender
 "KI gibt auf"
 END
@@ -20455,10 +20351,6 @@ END
 
 GUI:ObsConBuildings
 "GEBÄUDE"
-END
-
-GUI:ObsAiPlays
-"SPIELWEISE"
 END
 
 GUI:ObsAiTarget
@@ -21087,10 +20979,6 @@ END
 
 GUI:RuleBadgeDayNight
 "Tag/Nacht"
-END
-
-GUI:RuleBadgeExtremeAI
-"KI-Bonusgeld"
 END
 
 GUI:RuleBadgeNoSurrender

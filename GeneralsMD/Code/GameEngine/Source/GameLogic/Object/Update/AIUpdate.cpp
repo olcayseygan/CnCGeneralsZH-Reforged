@@ -1140,10 +1140,19 @@ Bool AIUpdateInterface::chooseLocomotorSetExplicit(LocomotorSetType wst)
 			if (lt)
 				m_locomotorSet.addLocomotor(lt);
 		}
+		refreshOwnerSpeed();
 		m_curLocomotorSet = wst;
 		return TRUE;
 	}
 	return FALSE;
+}
+
+//-------------------------------------------------------------------------------------------------
+void AIUpdateInterface::refreshOwnerSpeed( void )
+{
+	const Object *obj = getObject();
+	const Player *owner = obj->getControllingPlayer();
+	m_locomotorSet.setOwnerSpeedFactor( owner && obj->takesUnitBonuses() ? owner->getAIStatFactor( AISTAT_MOVE_SPEED ) : 1.0f );
 }
 
 //-------------------------------------------------------------------------------------------------
@@ -9459,6 +9468,7 @@ void AIUpdateInterface::loadPostProcess( void )
 		m_curLocomotorSet = LOCOMOTORSET_INVALID;
 		chooseLocomotorSet(lst);
 	}
+	refreshOwnerSpeed();
 
 	// A save with the pathfinder's map in it puts every cell back as it was once every object has
 	// loaded (Pathfinder::loadPostProcess), and this unit keeps the cells it saved.  From an older one

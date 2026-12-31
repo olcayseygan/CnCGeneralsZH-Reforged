@@ -256,9 +256,9 @@ void IncomeSideWorths( const Int *worth, const PlayerMaskType *allies, Int count
 // One weighing's move from the bonus it has toward that target, at most maxBonus over
 // AI_INCOME_BONUS_STEPS rounded up, so every ceiling is reached in the same number of weighings.
 Int IncomeBonusStep( Int bonus, Int target, Int maxBonus );
-// What a skirmish computer banks in percent: its rung's IncomePercent plus the falling-behind bonus under
-// the lobby's Extreme AI box (GameLogic::isExtremeAI), and 100, a human's, without it.
-Int SkirmishAIIncomePercent( Bool extremeAI, Int ratedPercent, Int bonus );
+// What a skirmish computer banks in percent: its rung's IncomePercent plus the falling-behind bonus where
+// the match gives them (Player::hasAIBonuses), and 100, a human's, elsewhere.
+Int SkirmishAIIncomePercent( Bool hasBonuses, Int ratedPercent, Int bonus );
 
 // Pro Rules, PRO-RULES.md: what every skirmish and network match refuses whoever plays it.
 // GameLogic::isProRules() says whether a match is under them; these say what they cover, by name
@@ -488,8 +488,15 @@ public:
 	inline Handicap *getHandicap() { return &m_handicap; }
 	/// the lobby's handicap as a factor, exactly 1 for a seat without one
 	inline Real getLobbyHandicap() const { return m_handicap.getGenericHandicap( Handicap::MAXHEALTH ); }
-	/// a special power's reload in frames for this seat: the template's own at no handicap
+	/// a special power's reload in frames for this seat: the template's own at no handicap and no AI bonus
 	UnsignedInt getSpecialPowerReloadTime( const SpecialPowerTemplate *temp ) const;
+
+	/// a skirmish computer in a match that gives its rating's bonuses, on a map that does not script its opponents itself
+	Bool hasAIBonuses() const;
+	/// one of its rating's bonuses in percent, 0 for everybody else
+	Real getAIStatPercent( AIStat stat ) const;
+	/// the same as a factor, 1 for everybody else
+	Real getAIStatFactor( AIStat stat ) const { return 1.0f + getAIStatPercent( stat ) * 0.01f; }
 
 	/// return the Player's Money sub-object
 	inline Money *getMoney() { return &m_money; }

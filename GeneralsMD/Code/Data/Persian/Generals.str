@@ -17353,14 +17353,6 @@ TOOLTIP:SupplyRegrow
 "انبوه آذوقه تمام‌شده به‌مرور دوباره پر می‌شود و کنار مرکز تدارکات سریع‌تر. خاموش، انبوه خالی خالی می‌ماند."
 END
 
-GUI:ExtremeAI
-"درآمد اضافه AI"
-END
-
-TOOLTIP:ExtremeAI
-"بازیکنان کامپیوتری درآمد اضافه می‌گیرند."
-END
-
 GUI:AISurrender
 "تسلیم AI"
 END
@@ -17455,10 +17447,6 @@ END
 
 TOOLTIP:RoomUseStats
 "مسابقه در سابقه بازیکنان ثبت می‌شود."
-END
-
-TOOLTIP:RoomExtremeAI
-"بازیکنان کامپیوتری درآمد اضافه می‌گیرند."
 END
 
 TOOLTIP:RoomAISurrender
@@ -17871,10 +17859,6 @@ END
 
 GUI:ObsConBuildings
 "ساختمان‌ها"
-END
-
-GUI:ObsAiPlays
-"شیوه"
 END
 
 GUI:ObsAiTarget
@@ -19141,30 +19125,6 @@ GUI:LoadTip10
 "روی ساختمانی دوبار کلیک کنید تا همه ساختمان‌های هم‌نوع آن روی صفحه انتخاب شوند."
 END
 
-GUI:AIPersonaNormal
-"عادی"
-END
-
-GUI:AIPersonaAttacker
-"مهاجم"
-END
-
-GUI:AIPersonaTurtle
-"لاک‌پشت"
-END
-
-GUI:AIPersonaEconomist
-"اقتصاددان"
-END
-
-GUI:AIPersonaAir
-"نیروی هوایی"
-END
-
-GUI:AIPersonaRusher
-"یورشی"
-END
-
 GUI:LoadProgress
 "بارگذاری %d%%"
 END
@@ -19175,78 +19135,6 @@ END
 
 GUI:LoadRuleOff
 "خاموش"
-END
-
-GUI:AIPersonaRaider
-"غارتگر"
-END
-
-GUI:AIPersonaTech
-"فناوری"
-END
-
-GUI:AIPersonaInfantry
-"پیاده‌نظام"
-END
-
-GUI:AIPersonaArmor
-"زرهی"
-END
-
-GUI:AIPersonaSneaky
-"پنهان‌کار"
-END
-
-GUI:AIPersonaOpportunist
-"فرصت‌طلب"
-END
-
-GUI:AIPersonaSupporter
-"پشتیبان"
-END
-
-GUI:AIPersonaCounter
-"ضدحمله‌گر"
-END
-
-GUI:AIPersonaRandom
-"تصادفی"
-END
-
-GUI:AIPersonaTooltip
-"شیوه بازی این بازیکن کامپیوتر، در هر سطح سختی"
-END
-
-GUI:AIPersonaTooltipNormal
-"دقیقا مثل همیشه بازی می‌کند."
-END
-
-GUI:AIPersonaTooltipTurtle
-"زود خط دفاعی و توپ در گلوگاه‌ها می‌سازد، دیر و با موج‌های بزرگ حمله می‌کند و وقتی دارد می‌بازد زودتر عقب می‌کشد."
-END
-
-GUI:AIPersonaTooltipEconomist
-"اول درآمد و ارتقا، حمله نخست دیرتر، و پول اضافه‌اش به فقیرترین متحد می‌رسد."
-END
-
-GUI:AIPersonaTooltipRusher
-"همه چیز را در یک حمله می‌ریزد، در سطح سخت سه دقیقه و در سطح آسان چهار و نیم دقیقه پس از شروع، تقریبا بدون هیچ دفاعی. پس از آن هم زود و پیاپی حمله می‌کند."
-END
-
-GUI:AIPersonaTooltipInfantry
-"ارتشی پیاده که اول از پادگان‌ها آموزش می‌بیند و موج‌هایش با ترابر حمل می‌شوند."
-END
-
-GUI:AIPersonaTooltipSneaky
-"یگان‌های نامرئی‌شونده را ترجیح می‌دهد، امتیاز ژنرال را اول خرج مخفی‌کاری می‌کند و از جناح‌ها و پشت سر می‌آید."
-END
-
-GUI:AIPersonaTooltipRandom
-"یکی از پنج شیوه بالا که هنگام شروع مسابقه با گرایش به ژنرال انتخاب می‌شود."
-END
-
-GUI:AIPersona
-"شخصیت"
 END
 
 GUI:Handicap
@@ -23039,10 +22927,6 @@ END
 
 GUI:RuleBadgeDayNight
 "روز و شب"
-END
-
-GUI:RuleBadgeExtremeAI
-"درآمد اضافه AI"
 END
 
 GUI:RuleBadgeNoSurrender

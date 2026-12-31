@@ -256,19 +256,6 @@ Bool RoomPickHandicap( GameInfo *game, Int seat, Int percent )
 	return TRUE;
 }
 
-Bool RoomPickPersona( GameInfo *game, Int seat, Int persona )
-{
-	GameSlot *slot = game->getSlot( seat );
-	const Int before = slot->getAIPersonality();
-	if (persona == before)
-		return FALSE;
-	slot->setAIPersonality( persona );
-	if (optionsStillFit( game ))
-		return TRUE;
-	slot->setAIPersonality( before );
-	return FALSE;
-}
-
 Bool RoomPickOccupant( GameInfo *game, Int seat, Int pick )
 {
 	GameSlot *slot = game->getSlot( seat );

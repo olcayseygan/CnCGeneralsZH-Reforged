@@ -812,6 +812,7 @@ Locomotor::Locomotor(const LocomotorTemplate* tmpl)
 	m_brakingFactor = 1.0f;
 	m_maxLift = BIGNUM;
 	m_maxSpeed = BIGNUM;
+	m_ownerSpeedFactor = 1.0f;
 	m_maxAccel = BIGNUM;
 	m_maxBraking = BIGNUM;
 	m_maxTurnRate = BIGNUM;
@@ -851,6 +852,7 @@ Locomotor::Locomotor(const Locomotor& that)
 	m_brakingFactor = that.m_brakingFactor;
 	m_maxLift = that.m_maxLift;
 	m_maxSpeed = that.m_maxSpeed;
+	m_ownerSpeedFactor = that.m_ownerSpeedFactor;
 	m_maxAccel = that.m_maxAccel;
 	m_maxBraking = that.m_maxBraking;
 	m_maxTurnRate = that.m_maxTurnRate;
@@ -881,6 +883,7 @@ Locomotor& Locomotor::operator=(const Locomotor& that)
 		m_brakingFactor = that.m_brakingFactor;
 		m_maxLift = that.m_maxLift;
 		m_maxSpeed = that.m_maxSpeed;
+		m_ownerSpeedFactor = that.m_ownerSpeedFactor;
 		m_maxAccel = that.m_maxAccel;
 		m_maxBraking = that.m_maxBraking;
 		m_maxTurnRate = that.m_maxTurnRate;
@@ -1009,6 +1012,7 @@ Real Locomotor::getMaxSpeedForCondition(BodyDamageType condition) const
 		speed = m_template->m_maxSpeed;
 	else
 		speed = m_template->m_maxSpeedDamaged;
+	speed *= m_ownerSpeedFactor;
 
 	if (speed > m_maxSpeed)
 		speed = m_maxSpeed;
@@ -2759,7 +2763,7 @@ void Locomotor::flyJet(Object* obj, PhysicsBehavior *physics, Real headingError,
 	// locomotor says "not much braking, so we go supersonic->sluggish slowly"). The airbrake took 480
 	// down to 160 in a second and left it crawling over the target.
 	Bool healthy = IS_CONDITION_BETTER( bdt, TheGlobalData->m_movementPenaltyDamageState );
-	const Bool coasting = speed > (healthy ? m_template->m_maxSpeed : m_template->m_maxSpeedDamaged);
+	const Bool coasting = speed > m_ownerSpeedFactor * (healthy ? m_template->m_maxSpeed : m_template->m_maxSpeedDamaged);
 	Real decel = coasting ? getBraking() : getJetBraking(bdt);
 	// Landing (the precision JetTakeoffOrLandingState asks for), flaps and airbrakes take it down at its
 	// full Acceleration. The final is planned at MinSpeed; on the airbrake alone a jet turned onto it at
@@ -4138,6 +4142,16 @@ void LocomotorSet::addLocomotor(const LocomotorTemplate* lt)
 			DEBUG_ASSERTCRASH(!m_downhillOnly,("LocomotorSet, YOU CAN NOT MIX DOWNHILL-ONLY LOCOMOTORS WITH NON-DOWNHILL-ONLY ONES."));
 		}
 
+	}
+}
+
+//-------------------------------------------------------------------------------------------------
+void LocomotorSet::setOwnerSpeedFactor(Real factor)
+{
+	for (LocomotorVector::iterator it = m_locomotors.begin(); it != m_locomotors.end(); ++it)
+	{
+		if (*it)
+			(*it)->setOwnerSpeedFactor(factor);
 	}
 }
 

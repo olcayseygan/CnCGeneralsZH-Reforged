@@ -17529,102 +17529,6 @@ GUI:LoadTip10
 "Дважды щёлкните по зданию, чтобы выделить все здания того же вида на экране."
 END
 
-GUI:AIPersonaNormal
-"Обычный"
-END
-
-GUI:AIPersonaAttacker
-"Нападающий"
-END
-
-GUI:AIPersonaTurtle
-"Черепаха"
-END
-
-GUI:AIPersonaEconomist
-"Экономист"
-END
-
-GUI:AIPersonaAir
-"Авиация"
-END
-
-GUI:AIPersonaRusher
-"Раннее нападение"
-END
-
-GUI:AIPersonaRaider
-"Рейдер"
-END
-
-GUI:AIPersonaTech
-"Технарь"
-END
-
-GUI:AIPersonaInfantry
-"Пехота"
-END
-
-GUI:AIPersonaArmor
-"Бронетехника"
-END
-
-GUI:AIPersonaSneaky
-"Хитрец"
-END
-
-GUI:AIPersonaOpportunist
-"Оппортунист"
-END
-
-GUI:AIPersonaSupporter
-"Помощник"
-END
-
-GUI:AIPersonaCounter
-"Контрмеры"
-END
-
-GUI:AIPersonaRandom
-"Случайный"
-END
-
-GUI:AIPersonaTooltip
-"Как играет этот компьютерный игрок, независимо от сложности"
-END
-
-GUI:AIPersonaTooltipNormal
-"Играет так же, как компьютер играл всегда."
-END
-
-GUI:AIPersonaTooltipTurtle
-"Рано строит линию обороны и держит под прицелом узкие проходы, атакует поздно большими волнами и раньше отступает, когда проигрывает."
-END
-
-GUI:AIPersonaTooltipEconomist
-"Сначала доход и улучшения, первая атака позже, а свободные деньги уходят самому бедному союзнику."
-END
-
-GUI:AIPersonaTooltipRusher
-"Бросает всё в одну атаку: на третьей минуте на Hard и на четвёртой с половиной на Easy, почти без обороны. После неё продолжает нападать рано и часто."
-END
-
-GUI:AIPersonaTooltipInfantry
-"Сначала армия пехоты из своих казарм, волны перевозятся в транспорте."
-END
-
-GUI:AIPersonaTooltipSneaky
-"Предпочитает невидимые юниты, первым делом тратит очки генерала на скрытность и заходит с флангов и с тыла."
-END
-
-GUI:AIPersonaTooltipRandom
-"Одна из пяти личностей выше, выбирается в начале матча по генералу."
-END
-
-GUI:AIPersona
-"Личность"
-END
-
 GUI:AIChatAttackerWave1
 "Мы идём. Снова."
 END
@@ -21721,14 +21625,6 @@ TOOLTIP:SupplyRegrow
 "Выработанная куча ресурсов со временем наполняется снова, а рядом с центром снабжения быстрее. Если выключить, пустая куча так и останется пустой."
 END
 
-GUI:ExtremeAI
-"Доп. доход ИИ"
-END
-
-TOOLTIP:ExtremeAI
-"Компьютерные игроки получают дополнительный доход."
-END
-
 GUI:AISurrender
 "Сдача ИИ"
 END
@@ -21951,10 +21847,6 @@ END
 
 GUI:ObsConBuildings
 "ЗДАНИЯ"
-END
-
-GUI:ObsAiPlays
-"СТИЛЬ"
 END
 
 GUI:ObsAiTarget
@@ -22583,10 +22475,6 @@ END
 
 GUI:RuleBadgeDayNight
 "День/ночь"
-END
-
-GUI:RuleBadgeExtremeAI
-"Доп. доход ИИ"
 END
 
 GUI:RuleBadgeNoSurrender

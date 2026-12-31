@@ -8701,10 +8701,6 @@ TOOLTIP:RoomUseStats
 "Maç oyuncuların siciline yazılır."
 END
 
-TOOLTIP:RoomExtremeAI
-"Bilgisayar oyuncuları fazladan gelir kazanır."
-END
-
 TOOLTIP:RoomAISurrender
 "Bilgisayar oyuncuları açıkça yenilince teslim olur."
 END
@@ -16395,14 +16391,6 @@ TOOLTIP:SupplyRegrow
 "Tükenen ikmal yığını zamanla yeniden dolar, yanında ikmal merkezi varsa daha çabuk. Kapalıyken boşalan yığın boş kalır."
 END
 
-GUI:ExtremeAI
-"YZ Ek Gelir"
-END
-
-TOOLTIP:ExtremeAI
-"Bilgisayar oyuncuları ek gelir kazanır."
-END
-
 GUI:AISurrender
 "YZ Teslimiyeti"
 END
@@ -17070,10 +17058,6 @@ END
 
 GUI:ObsConBuildings
 "BİNA"
-END
-
-GUI:ObsAiPlays
-"TARZ"
 END
 
 GUI:ObsAiTarget
@@ -18341,30 +18325,6 @@ GUI:LoadTip10
 "Bir binaya çift tıklayın, ekrandaki aynı türden bütün binalar seçilir."
 END
 
-// Bilgisayar oyuncusu kişilikleri, lobide koltuk başına seçilir (AIPersonality)
-GUI:AIPersonaNormal
-"Normal"
-END
-
-GUI:AIPersonaAttacker
-"Saldırgan"
-END
-
-GUI:AIPersonaTurtle
-"Kaplumbağa"
-END
-
-GUI:AIPersonaEconomist
-"Ekonomist"
-END
-
-GUI:AIPersonaAir
-"Hava Kuvvetleri"
-END
-
-GUI:AIPersonaRusher
-"Baskıncı"
-END
 GUI:LoadProgress
 "Yükleniyor %%%d"
 END
@@ -18377,79 +18337,6 @@ GUI:LoadRuleOff
 "Kapalı"
 END
 
-
-GUI:AIPersonaRaider
-"Akıncı"
-END
-
-GUI:AIPersonaTech
-"Teknoloji"
-END
-
-GUI:AIPersonaInfantry
-"Piyade"
-END
-
-GUI:AIPersonaArmor
-"Zırhlı"
-END
-
-GUI:AIPersonaSneaky
-"Sinsi"
-END
-
-GUI:AIPersonaOpportunist
-"Fırsatçı"
-END
-
-GUI:AIPersonaSupporter
-"Destekçi"
-END
-
-GUI:AIPersonaCounter
-"Karşı Hamle"
-END
-
-GUI:AIPersonaRandom
-"Rastgele"
-END
-
-GUI:AIPersonaTooltip
-"Zorluğu ne olursa olsun bu bilgisayar oyuncusunun nasıl oynadığı"
-END
-
-// Her kişiliğin yaptığı, imleç kutunun ya da listesindeki bir satırın üstündeyken gösterilir
-GUI:AIPersonaTooltipNormal
-"Bilgisayarın her zaman oynadığı gibi oynar."
-END
-
-GUI:AIPersonaTooltipTurtle
-"Erkenden bir savunma hattı ve geçitlere toplar kurar, geç ve büyük dalgalarla saldırır, kaybederken daha erken geri çekilir."
-END
-
-GUI:AIPersonaTooltipEconomist
-"Önce gelir ve yükseltmeler, ilk saldırısı daha geç, artan parası en yoksul müttefikine gider."
-END
-
-GUI:AIPersonaTooltipRusher
-"Her şeyini tek bir saldırıya koyar, Zor'da üçüncü, Kolay'da dördüncü buçuk dakikada, neredeyse hiç savunma kurmadan. Sonrasında erken ve sık saldırmaya devam eder."
-END
-
-GUI:AIPersonaTooltipInfantry
-"Önce kışlasından yetiştirdiği bir piyade ordusu, dalgalarını nakliye araçlarıyla taşır."
-END
-
-GUI:AIPersonaTooltipSneaky
-"Görünmez olabilen birlikleri sever, generallik puanlarını önce gizliliğe harcar, kanatlardan ve arka kapıdan gelir."
-END
-
-GUI:AIPersonaTooltipRandom
-"Yukarıdaki beşten biri, maç başlarken generale göre çekilir."
-END
-
-GUI:AIPersona
-"Kişilik"
-END
 
 // Lobideki handikap sütunu, koltuk başına bir kutu
 GUI:Handicap
@@ -22079,10 +21966,6 @@ END
 
 GUI:RuleBadgeDayNight
 "Gündüz/Gece"
-END
-
-GUI:RuleBadgeExtremeAI
-"YZ Ek Gelir"
 END
 
 GUI:RuleBadgeNoSurrender

@@ -226,6 +226,24 @@ static const FieldParse TheAIFieldParseTable[] =
 
 	{ "SkillLevel",		AI::parseSkillLevel,		NULL, NULL },
 
+	{ "BonusDamage",						AI::parseStatRow, NULL, offsetof( TAiData, m_stat[ AISTAT_DAMAGE ] ) },
+	{ "BonusStructureDamage",		AI::parseStatRow, NULL, offsetof( TAiData, m_stat[ AISTAT_STRUCTURE_DAMAGE ] ) },
+	{ "BonusFireRate",					AI::parseStatRow, NULL, offsetof( TAiData, m_stat[ AISTAT_FIRE_RATE ] ) },
+	{ "BonusHealth",						AI::parseStatRow, NULL, offsetof( TAiData, m_stat[ AISTAT_HEALTH ] ) },
+	{ "BonusArmor",							AI::parseStatRow, NULL, offsetof( TAiData, m_stat[ AISTAT_ARMOR ] ) },
+	{ "BonusRange",							AI::parseStatRow, NULL, offsetof( TAiData, m_stat[ AISTAT_RANGE ] ) },
+	{ "BonusRegeneration",			AI::parseStatRow, NULL, offsetof( TAiData, m_stat[ AISTAT_REGENERATION ] ) },
+	{ "BonusUnitExperience",		AI::parseStatRow, NULL, offsetof( TAiData, m_stat[ AISTAT_UNIT_EXPERIENCE ] ) },
+	{ "BonusBuildSpeed",				AI::parseStatRow, NULL, offsetof( TAiData, m_stat[ AISTAT_BUILD_SPEED ] ) },
+	{ "BonusStartingCash",			AI::parseStatRow, NULL, offsetof( TAiData, m_stat[ AISTAT_STARTING_CASH ] ) },
+	{ "BonusPower",							AI::parseStatRow, NULL, offsetof( TAiData, m_stat[ AISTAT_POWER ] ) },
+	{ "BonusGeneralExperience",	AI::parseStatRow, NULL, offsetof( TAiData, m_stat[ AISTAT_GENERAL_EXPERIENCE ] ) },
+	{ "BonusMoveSpeed",					AI::parseStatRow, NULL, offsetof( TAiData, m_stat[ AISTAT_MOVE_SPEED ] ) },
+	{ "BonusVision",						AI::parseStatRow, NULL, offsetof( TAiData, m_stat[ AISTAT_VISION ] ) },
+	{ "BonusDetection",					AI::parseStatRow, NULL, offsetof( TAiData, m_stat[ AISTAT_DETECTION ] ) },
+	{ "BonusCooldown",					AI::parseStatRow, NULL, offsetof( TAiData, m_stat[ AISTAT_COOLDOWN ] ) },
+	{ "BonusRepair",						AI::parseStatRow, NULL, offsetof( TAiData, m_stat[ AISTAT_REPAIR ] ) },
+	{ "BonusRearm",							AI::parseStatRow, NULL, offsetof( TAiData, m_stat[ AISTAT_REARM ] ) },
 
 	{ "SkirmishBuildList",			AI::parseSkirmishBuildList,			NULL, NULL },
 
@@ -2086,8 +2104,8 @@ Real AI::getAdjustedVisionRangeForObject(const Object *object, Int factorsToCons
 	*
 	* inc%, 2026-11-02.  The owner: 1.5x on everything a skirmish AI earns by playing, the same on every
 	* rung, in place of the flat double it had, and up to 150 points more while it falls behind its
-	* strongest enemy (AIPlayer::stepIncomeBonus).  Player::earnMoney and earnIncome bank it; the score
-	* screen and its charts count the money before the bonus.
+	* strongest enemy (AIPlayer::stepIncomeBonus).  Player::earnMoney and earnIncome bank it, and the score
+	* screen and its charts count what was banked since 2026-12-31.
 	*
 	* inc% and bonus, 2026-11-17.  The owner: Easy earns 1.0x and at most 1.25x, Hard 1.5x and at most 2.5x,
 	* and both keep rising with the rating.  inc% is 100 to 150 and bonus, the falling-behind ceiling over it,
@@ -2095,7 +2113,9 @@ Real AI::getAdjustedVisionRangeForObject(const Object *object, Int factorsToCons
 	* above the profile that only income may exceed the baseline: an Easy seat now earns less than before.
 	*
 	* pace, 2026-11-17.  EA's StructureSeconds and TeamSeconds were the same on every rung; this factor on the
-	* finished delay is 1 on Hard, so Hard is EA's to the frame, 1.5 on Easy, falling to 1.2 at 1300 and 0.56 at 4133.
+	* finished delay is 1 on Hard, so Hard is EA's to the frame.  It was 8.6 on Easy and 0.42 on Insane; the owner
+	* had it flattened to 1 everywhere on 2026-12-31, and what sets the levels' pace apart is how fast a
+	* factory works (AISTAT_BUILD_SPEED).
 	*
 	* abil, 2026-11-16.  The owner: Hard uses every unit button the rules know, Medium part of them, Easy none
 	* (AIPlayer::doAbilities).  1 is the Missile Defender's and the Sungur's laser lock, a manual shot such as
@@ -2116,9 +2136,32 @@ Real AI::getAdjustedVisionRangeForObject(const Object *object, Int factorsToCons
 	*                      scoutS maxSc decis  cntr  mass   ttk  indiv team infl focus save harv expand guard hoard econ micro  gate  answer massU  bankS  floor payoff upgr    nonc  share backlog push   minPow  siege  beam  strikeE strikeT swDef                     stall  lost retry  stage  arty    inflS fireLook word   odds   fireMem  watch watchOdds dodge  2ndS  2nd  reach    inc% bonus pace abil frgn */
 static const AIDifficultyProfile s_defaultSkillLadder[ AISKILL_COUNT ] =
 {
-	/* Easy      */ { 75.0f, 1, 12.0f,  0.00f, FALSE, 0.00f, FALSE, FALSE, FALSE, FALSE, FALSE, TRUE,  FALSE, FALSE,     0, FALSE, FALSE, FALSE, FALSE, FALSE, 160.0f, 8000, 4.0f, 720.0f, 0.05f, 0.05f, 180.0f, 420.0f, 1500.0f,  80.0f, 0.00f, 0.0f, 2.0f, AI_HARD_DEFENSES_PER_SUPERWEAPON, 300.0f, 3, 300.0f, FALSE, 1.00f, 4.0f, 3.00f,   0.0f, 0.60f, 10.0f, 16.0f, 1.0f, 3.25f, 1200.0f, 0, 2000.0f, 100,  25, 2.4f, 0, 0 },
-	/* Medium    */ { 45.0f, 1,  6.0f,  0.25f, FALSE, 0.35f, FALSE, FALSE, FALSE, FALSE, FALSE, TRUE,  FALSE, FALSE, 12000, FALSE, FALSE, FALSE, FALSE, FALSE, 100.0f, 6000, 2.5f, 420.0f, 0.05f, 0.15f, 120.0f, 330.0f, 2000.0f, 120.0f, 1.00f, 2.0f, 1.0f, AI_HARD_DEFENSES_PER_SUPERWEAPON, 240.0f, 2, 240.0f, FALSE, 0.50f, 2.0f, 1.00f, 150.0f, 0.80f, 20.0f,  6.0f, 1.5f, 1.50f,  900.0f, 1, 2500.0f, 125,  63, 1.4f, 0, 0 },
+	/* Easy      */ { 75.0f, 1, 12.0f,  0.00f, FALSE, 0.00f, FALSE, FALSE, FALSE, FALSE, FALSE, TRUE,  FALSE, FALSE,     0, FALSE, FALSE, FALSE, FALSE, FALSE, 160.0f, 8000, 4.0f, 720.0f, 0.05f, 0.05f, 180.0f, 420.0f, 1500.0f,  80.0f, 0.00f, 0.0f, 2.0f, AI_HARD_DEFENSES_PER_SUPERWEAPON, 300.0f, 3, 300.0f, FALSE, 1.00f, 4.0f, 3.00f,   0.0f, 0.60f, 10.0f, 16.0f, 1.0f, 3.25f, 1200.0f, 0, 2000.0f, 100,  25, 1.0f, 0, 0 },
+	/* Medium    */ { 45.0f, 1,  6.0f,  0.25f, FALSE, 0.35f, FALSE, FALSE, FALSE, FALSE, FALSE, TRUE,  FALSE, FALSE, 12000, FALSE, FALSE, FALSE, FALSE, FALSE, 100.0f, 6000, 2.5f, 420.0f, 0.05f, 0.15f, 120.0f, 330.0f, 2000.0f, 120.0f, 1.00f, 2.0f, 1.0f, AI_HARD_DEFENSES_PER_SUPERWEAPON, 240.0f, 2, 240.0f, FALSE, 0.50f, 2.0f, 1.00f, 150.0f, 0.80f, 20.0f,  6.0f, 1.5f, 1.50f,  900.0f, 1, 2500.0f, 125,  63, 1.0f, 0, 0 },
 	/* Hard      */ { 25.0f, 2,  2.5f,  0.65f, TRUE,  0.50f, FALSE, TRUE,  TRUE,  FALSE, TRUE,  TRUE,  TRUE,  TRUE,  5000, TRUE,  FALSE, TRUE,  FALSE, FALSE,  25.0f, 3500, 1.5f, 180.0f, 0.05f, 1.00f,  45.0f, 210.0f, 4500.0f, 160.0f, 0.25f, 3.0f, 0.0f, AI_HARD_DEFENSES_PER_SUPERWEAPON, 180.0f, 2, 180.0f, TRUE,  0.25f, 1.0f, 0.33f, 300.0f, 1.00f, 40.0f,  2.0f, 2.0f, 0.33f,  360.0f, 3, 4000.0f, 150, 100, 1.0f, 1, 2 }
+};
+
+// in AIStat's order: at Easy, at Medium, at Insane
+static const AIStatRow s_defaultStatRows[ AISTAT_COUNT ] =
+{
+	{ {   0.0f,   0.0f,   30.0f } },	// damage
+	{ {   0.0f,   0.0f,   30.0f } },	// damage to buildings, on top
+	{ {   0.0f,   0.0f,   24.0f } },	// fire rate
+	{ {   0.0f,   0.0f,   60.0f } },	// health
+	{ {   0.0f,   0.0f,   18.0f } },	// armor
+	{ {   0.0f,   0.0f,   12.0f } },	// range
+	{ {   0.0f,   0.0f,    0.9f } },	// regeneration
+	{ {   0.0f,   0.0f,   90.0f } },	// unit experience
+	{ { -35.0f, -15.0f,   90.0f } },	// build speed
+	{ {   0.0f,   0.0f, 6000.0f } },	// starting cash
+	{ {   0.0f,   0.0f,   75.0f } },	// power
+	{ {   0.0f,   0.0f,   90.0f } },	// general's experience
+	{ {   0.0f,   0.0f,   15.0f } },	// move speed
+	{ {   0.0f,   0.0f,   30.0f } },	// vision
+	{ {   0.0f,   0.0f,   15.0f } },	// detection
+	{ {   0.0f,   0.0f,   36.0f } },	// cooldown
+	{ {   0.0f,   0.0f,   75.0f } },	// repair
+	{ {   0.0f,   0.0f,   60.0f } }		// rearm
 };
 
 //-------------------------------------------------------------------------------------------------
@@ -2919,20 +2962,6 @@ AIPersonality aiPersonalityFromName( const char *name )
 		if( strcasecmp( name, s_personalityNames[ i ] ) == 0 )
 			return (AIPersonality)i;
 	return AIPERSONA_NORMAL;
-}
-
-AIPersonality aiPersonalityOffered( AIPersonality persona )
-{
-	switch( persona )
-	{
-		case AIPERSONA_RUSHER: case AIPERSONA_TURTLE: case AIPERSONA_ECONOMIST: case AIPERSONA_INFANTRY:
-		case AIPERSONA_SNEAKY: case AIPERSONA_RANDOM:
-			return persona;
-		case AIPERSONA_ATTACKER: return AIPERSONA_RUSHER;	// the Rusher plays the Attacker's row once its rush is out
-		case AIPERSONA_TECH: return AIPERSONA_TURTLE;			// behind its guns until the superweapon stands
-		case AIPERSONA_RAIDER: return AIPERSONA_SNEAKY;		// around the army, at the soft spots
-		default: return AIPERSONA_NORMAL;		// Air, Armor, Opportunist, Supporter, Counter: Normal's play with a lean
-	}
 }
 
 AIPersonality aiRandomPersona( Int general, Int roll )
@@ -3862,6 +3891,36 @@ const AIDifficultyProfile *AI::getRatedProfile( Real rating, AIDifficultyProfile
 }
 
 //-------------------------------------------------------------------------------------------------
+Real aiStatPercentAt( Real rating, const AIStatRow &row )
+{
+	const Real easy = row.m_percent[ AISTAT_AT_EASY ];
+	const Real medium = row.m_percent[ AISTAT_AT_MEDIUM ];
+	if( rating <= AI_RATING_EASY )
+		return easy;
+	if( rating <= AI_RATING_MEDIUM )
+		return easy + ( medium - easy ) * ( rating - AI_RATING_EASY ) / ( AI_RATING_MEDIUM - AI_RATING_EASY );
+	if( rating <= AI_RATING_HARD )
+		return medium * ( AI_RATING_HARD - rating ) / ( AI_RATING_HARD - AI_RATING_MEDIUM );
+	const Real insane = row.m_percent[ AISTAT_AT_INSANE ];
+	if( rating >= AI_RATING_INSANE )
+		return insane;
+	return insane * ( rating - AI_RATING_HARD ) / ( AI_RATING_INSANE - AI_RATING_HARD );
+}
+
+Real AI::getStatPercent( Real rating, AIStat stat ) const
+{
+	return aiStatPercentAt( rating, m_aiData != NULL ? m_aiData->m_stat[ stat ] : s_defaultStatRows[ stat ] );
+}
+
+/** BonusDamage = 0 0 30 and the like, in AI.ini: one bonus at Easy, Medium and Insane. */
+void AI::parseStatRow( INI *ini, void * /*instance*/, void *store, const void * /*userData*/ )
+{
+	AIStatRow *row = (AIStatRow *)store;
+	for( Int anchor = 0; anchor < AISTAT_ANCHOR_COUNT; ++anchor )
+		row->m_percent[ anchor ] = INI::scanReal( ini->getNextToken() );
+}
+
+//-------------------------------------------------------------------------------------------------
 /** SkillLevel = Brutal ... End, in AI.ini: tuning the ladder without a recompile, which is what
 	* the headless batch runner wants.  Anything the block does not mention keeps its default.  Easy
 	* and Brutal are the ends every curve runs through; Medium's numbers are read only by a gated knob
@@ -3941,6 +4000,8 @@ m_retaliateFriendsRadius(120.0f)
 	// the ladder starts at its shipped defaults; an AI.ini SkillLevel block overrides one rung
 	for (Int i = 0; i < AISKILL_COUNT; ++i)
 		m_skill[i] = s_defaultSkillLadder[i];
+	for (Int stat = 0; stat < AISTAT_COUNT; ++stat)
+		m_stat[stat] = s_defaultStatRows[stat];
 }
 
 //-------------------------------------------------------------------------------------------------

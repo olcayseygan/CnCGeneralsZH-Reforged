@@ -904,7 +904,7 @@ DEFINE_KEY(skirmishAISkill)
 /**
 	Which: Player Properties
 	Type: Int
-	Usage: (optional) the personality a lobby seat picked for this computer player (AIPersonality),
+	Usage: (optional) the developer override for a computer player (AIPersonality),
 	       absent for AIPERSONA_NORMAL so a Normal seat's dict is the one it always was.
 */
 DEFINE_KEY(skirmishAIPersonality)

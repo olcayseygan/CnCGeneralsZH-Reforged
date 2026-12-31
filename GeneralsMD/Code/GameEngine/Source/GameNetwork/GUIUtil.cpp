@@ -53,7 +53,6 @@
 #include "GameClient/Mouse.h"
 #include "GameClient/UIStyle.h"
 #include "GameLogic/GameLogic.h" // SUPERWEAPON_RESTRICT_COUNT
-#include "GameLogic/AI.h" // AIPersonality, for the personality column
 #include "GameNetwork/GameInfo.h"
 #include "Common/Player.h"
 #include "Common/PlayerTemplate.h"
@@ -215,7 +214,7 @@ void EnableAcceptControls(Bool Enabled, GameInfo *myGame, GameWindow *comboPlaye
 
 // -----------------------------------------------------------------------------
 
-// What the hiding took down, so showing brings back exactly that: a seat's personality box, ready
+// What the hiding took down, so showing brings back exactly that: a seat's ready
 // mark or ping that was already hidden for its own reason stays hidden.  Kept by name, since the
 // windows can be destroyed while the list waits.
 static std::vector<NameKeyType> theUnderlyingHidden;
@@ -804,15 +803,6 @@ void UpdateSupplyRegrowCheckBox(GameWindow *checkBox, GameInfo *myGame, Bool hos
     GadgetCheckBoxSetChecked( checkBox, regrow );
 }
 
-void UpdateExtremeAICheckBox(GameWindow *checkBox, GameInfo *myGame, Bool hostMayEdit)
-{
-  checkBox->winEnable( hostMayEdit );
-
-  const Bool extreme = myGame->getExtremeAI();
-  if ( GadgetCheckBoxIsChecked( checkBox ) != extreme )
-    GadgetCheckBoxSetChecked( checkBox, extreme );
-}
-
 void UpdateAISurrenderCheckBox(GameWindow *checkBox, GameInfo *myGame, Bool hostMayEdit)
 {
   checkBox->winEnable( hostMayEdit );
@@ -1183,8 +1173,6 @@ static const RoomRuleRow theRoomRules[ ROOM_RULES ] =
 		[]( GameInfo *game, Int on ) { game->setCheats( on ); } },
 	{ "GUI:LimitArmies", TRUE, []( const GameInfo *game ) { return (Int)game->oldFactionsOnly(); }, NULL },
 	{ "GUI:UseStats", TRUE, []( const GameInfo *game ) { return game->getUseStats(); }, NULL },
-	{ "GUI:ExtremeAI", TRUE, []( const GameInfo *game ) { return (Int)game->getExtremeAI(); },
-		[]( GameInfo *game, Int on ) { game->setExtremeAI( on ); } },
 	{ "GUI:AISurrender", TRUE, []( const GameInfo *game ) { return (Int)game->getAISurrender(); },
 		[]( GameInfo *game, Int on ) { game->setAISurrender( on ); } },
 	{ "GUI:FearlessAI", TRUE, []( const GameInfo *game ) { return (Int)game->getFearlessAI(); },
@@ -1371,11 +1359,11 @@ static std::vector<RoomRule> networkRulesOfMode( const GameInfo *game )
 	// a Deathmatch pins the rules the hill pins (FitDeathmatchRoom), so it shows the same ones
 	if (IsKothMap( game->getMap() ) || game->getDeathmatchTarget() > 0)
 		return { ROOM_RULE_SPEED, ROOM_RULE_CASH, ROOM_RULE_POINTS, ROOM_RULE_MINUTES, ROOM_RULE_SUPERWEAPONS, ROOM_RULE_INCOME,
-			ROOM_RULE_UNITS, ROOM_RULE_TUNNELING, ROOM_RULE_REPEAT, ROOM_RULE_CHEATS, ROOM_RULE_EXTREME_AI };
+			ROOM_RULE_UNITS, ROOM_RULE_TUNNELING, ROOM_RULE_REPEAT, ROOM_RULE_CHEATS };
 	return { ROOM_RULE_CASH, ROOM_RULE_INCOME, ROOM_RULE_PILE, ROOM_RULE_TECH, ROOM_RULE_REGROW, ROOM_RULE_LATE_INCOME, ROOM_RULE_DAY_NIGHT, ROOM_RULE_SPEED,
 		ROOM_RULE_SUPERWEAPONS, ROOM_RULE_PEACE, ROOM_RULE_UNITS, ROOM_RULE_TUNNELING, ROOM_RULE_REPEAT, ROOM_RULE_PRO,
 		ROOM_RULE_CHEATS, ROOM_RULE_ORIGINAL_ARMIES, ROOM_RULE_STATS,
-		ROOM_RULE_EXTREME_AI, ROOM_RULE_SURRENDER, ROOM_RULE_FEARLESS };
+		ROOM_RULE_SURRENDER, ROOM_RULE_FEARLESS };
 }
 
 std::vector<RoomRule> RoomRulesOfMode( const GameInfo *game )
@@ -1411,7 +1399,7 @@ static std::vector< std::pair<RoomRule, Int> > roomPresetValues( const GameInfo 
 		{ ROOM_RULE_PEACE, row.peace }, { ROOM_RULE_PRO, row.pro }, { ROOM_RULE_DAY_NIGHT, row.dayNight }, { ROOM_RULE_PILE, 0 },
 		{ ROOM_RULE_TECH, 0 }, { ROOM_RULE_INCOME, INCOME_SHARING_OFF }, { ROOM_RULE_UNITS, UNIT_LIMIT_OFF }, { ROOM_RULE_REGROW, TRUE },
 		{ ROOM_RULE_LATE_INCOME, FALSE }, { ROOM_RULE_CHEATS, FALSE }, { ROOM_RULE_TUNNELING, TRUE }, { ROOM_RULE_REPEAT, TRUE },
-		{ ROOM_RULE_EXTREME_AI, FALSE }, { ROOM_RULE_SURRENDER, TRUE }, { ROOM_RULE_FEARLESS, FALSE } };
+		{ ROOM_RULE_SURRENDER, TRUE }, { ROOM_RULE_FEARLESS, FALSE } };
 	if (isSkirmishRoom( game ))
 		values.erase( std::remove_if( values.begin(), values.end(),
 			[]( const std::pair<RoomRule, Int> &value ) { return isRuleForPeople( value.first ); } ), values.end() );
@@ -1559,15 +1547,6 @@ void ShutdownLobbyTabs(void)
 
 // -----------------------------------------------------------------------------
 
-// The personality box stands under a computer's level and only a computer's seat shows it (the room
-// look places both); it goes with the seat's army box, which a map list over the seats hides.
-// Both are kept by the layout's row, and the row is found from the personality box itself: a
-// skirmish room hands its boxes over by seat, and after the room's seat visuals shut down
-// theSeatRow says seat 20 is on row 20, which has no army box (report 5025).
-static GameWindow *thePersonaRowBox[MAX_SLOTS];
-static GameWindow *thePersonaSeatArmy[MAX_SLOTS];
-// the arrays above and the seat windows below are kept by the layout's row; this says which row a
-// seat is on (SetLobbySeatRows)
 static Int theSeatRow[MAX_SLOTS];
 
 static void resetSeatRows(void)
@@ -1588,159 +1567,6 @@ static GameWindow *findSeatWindow(GameWindow *parent, const char *layoutFilename
 	full.format("%s:%s%d", layoutFilename, name, seat);
 	return TheWindowManager->winGetWindowFromId(parent, NAMEKEY(full));
 }
-
-static void measurePersonaSeat(GameWindow *parent, const char *layoutFilename, GameWindow *persona, Int row)
-{
-	thePersonaRowBox[row] = persona;
-	thePersonaSeatArmy[row] = findSeatWindow(parent, layoutFilename, "ComboBoxPlayerTemplate", row);
-}
-
-/// the army box on the personality box's own row, NULL when the layout has none
-static GameWindow *personaArmyBox(GameWindow *persona)
-{
-	for (Int row = 0; row < MAX_SLOTS; ++row)
-		if (thePersonaRowBox[row] == persona)
-			return thePersonaSeatArmy[row];
-	return NULL;
-}
-
-static UnicodeString personaTooltip(Int persona)
-{
-	AsciiString label;
-	label.format("GUI:AIPersonaTooltip%s", aiPersonalityName((AIPersonality)persona));
-	return TheGameText->fetch(label);
-}
-
-// the box's own text, its arrow and its edit field all say what the picked personality does
-static void personaComboTooltip(GameWindow *window, WinInstanceData *, UnsignedInt)
-{
-	GameWindow *combo = BitTest(window->winGetStyle(), GWS_COMBO_BOX) ? window : window->winGetParent();
-	Int pos = 0;
-	GadgetComboBoxGetSelectedPos(combo, &pos);
-	TheMouse->setCursorTooltip(personaTooltip((Int)(intptr_t)GadgetComboBoxGetItemData(combo, pos)));
-}
-
-// an open list says what the line under the pointer does
-static void personaListTooltip(GameWindow *listBox, WinInstanceData *, UnsignedInt mouse)
-{
-	Int row, col;
-	GadgetListBoxGetEntryBasedOnXY(listBox, LOLONGTOSHORT(mouse), HILONGTOSHORT(mouse), row, col);
-	if (row == -1 || col == -1)
-		return;
-	TheMouse->setCursorTooltip(personaTooltip((Int)(intptr_t)GadgetListBoxGetItemData(listBox, row, col)), 0);
-}
-
-// the line that shows a seat's personality; one the list does not offer shows as its nearest
-static Int personaComboPos(GameWindow *combo, Int persona)
-{
-	const Int shown = aiPersonalityOffered((AIPersonality)persona);
-	for (Int pos = GadgetComboBoxGetLength(combo) - 1; pos > 0; --pos)
-		if ((Int)(intptr_t)GadgetComboBoxGetItemData(combo, pos) == shown)
-			return pos;
-	return 0;	// Normal heads the list
-}
-
-void InitAIPersonaComboBoxes(GameWindow *parent, const char *layoutFilename,
-														 GameWindow *comboPersona[], NameKeyType comboPersonaID[])
-{
-	resetSeatRows();
-	for (Int i = 0; i < MAX_SLOTS; ++i)
-		thePersonaRowBox[i] = thePersonaSeatArmy[i] = NULL;	// the last screen's windows are gone
-	for (Int i = 0; i < MAX_SLOTS; ++i)
-	{
-		AsciiString name;
-		name.format("%s:ComboBoxAIPersona%d", layoutFilename, i);
-		comboPersonaID[i] = NAMEKEY(name);
-		comboPersona[i] = TheWindowManager->winGetWindowFromId(parent, comboPersonaID[i]);
-		if (!comboPersona[i])
-			continue;	// a layout from before the column
-		measurePersonaSeat(parent, layoutFilename, comboPersona[i], i);
-
-		// make room for the whole list before the first add, as PopulatePlayerSlotComboBox does
-		GameWindow *listBox = GadgetComboBoxGetListBox(comboPersona[i]);
-		ListboxData *listData = (ListboxData *)listBox->winGetUserData();
-		if (listData->listLength < AIPERSONA_COUNT)
-			GadgetListBoxSetListLength(listBox, AIPERSONA_COUNT);
-		// sixteen lines from a lower seat ran off the bottom of the screen; eight and a scroll bar
-		GadgetComboBoxSetMaxDisplay(comboPersona[i], min((Int)AIPERSONA_COUNT, 8));
-		comboPersona[i]->winSetTooltipFunc(personaComboTooltip);
-		GadgetComboBoxGetEditBox(comboPersona[i])->winSetTooltipFunc(personaComboTooltip);
-		GadgetComboBoxGetDropDownButton(comboPersona[i])->winSetTooltipFunc(personaComboTooltip);
-		listBox->winSetTooltipFunc(personaListTooltip);
-
-		GadgetComboBoxReset(comboPersona[i]);
-		const Color color = comboPersona[i]->winGetEnabledTextColor();
-		for (Int p = 0; p < AIPERSONA_COUNT; ++p)
-		{
-			if (aiPersonalityOffered((AIPersonality)p) != p)
-				continue;
-			AsciiString label;
-			label.format("GUI:AIPersona%s", aiPersonalityName((AIPersonality)p));
-			Int index = GadgetComboBoxAddEntry(comboPersona[i], TheGameText->fetch(label), color);
-			GadgetComboBoxSetItemData(comboPersona[i], index, (void *)(intptr_t)p);
-		}
-		GadgetComboBoxSetSelectedPos(comboPersona[i], 0, TRUE);	// Normal
-	}
-}
-
-void UpdateAIPersonaComboBoxes(GameInfo *myGame, GameWindow *comboPersona[])
-{
-	if (!AreSlotListUpdatesEnabled())
-		return;
-	for (Int i = 0; i < MAX_SLOTS; ++i)
-	{
-		if (!comboPersona[i])
-			continue;
-		const GameSlot *slot = myGame->getConstSlot(i);
-		// a takeover seat has no AI behind it, so nothing for a personality to steer
-		const Bool computer = slot->isAI() && !slot->isTakeover();
-		// the personality goes with the seat's army box, which ShowUnderlyingGUIElements hides while a
-		// map list lies over the seats, so a network update then cannot bring it back through the list
-		GameWindow *army = personaArmyBox(comboPersona[i]);
-		comboPersona[i]->winHide(!computer || (army && army->winIsHidden()));
-		// the room lays the player box out over the personality itself (the room look); a Direct
-		// Strike lobby lies over both
-		if (!computer)
-			continue;
-		comboPersona[i]->winEnable(myGame->amIHost());
-		Int pos = -1;
-		GadgetComboBoxGetSelectedPos(comboPersona[i], &pos);
-		const Int want = personaComboPos(comboPersona[i], slot->getAIPersonality());
-		if (pos != want)
-			GadgetComboBoxSetSelectedPos(comboPersona[i], want, TRUE);
-	}
-}
-
-Bool HandleAIPersonaSelection(GameInfo *myGame, GameWindow *comboPersona[], NameKeyType comboPersonaID[],
-															NameKeyType controlID)
-{
-	for (Int i = 0; i < MAX_SLOTS; ++i)
-	{
-		if (!comboPersona[i] || controlID != comboPersonaID[i])
-			continue;
-		Int pos = -1;
-		GadgetComboBoxGetSelectedPos(comboPersona[i], &pos);
-		GameSlot *slot = myGame->getSlot(i);
-		// Random goes into the slot as Random; the AI draws the real one from the logic stream
-		const Int persona = (Int)(intptr_t)GadgetComboBoxGetItemData(comboPersona[i], pos);
-		if (!myGame->amIHost() || !slot->isAI() || persona == slot->getAIPersonality())
-			return FALSE;
-		const Int was = slot->getAIPersonality();
-		slot->setAIPersonality(persona);
-		// an options string past the LAN budget comes back empty and is never sent: the host would
-		// start with a persona nobody else has, so the pick does not stand
-		if (GameInfoToAsciiString(myGame).isEmpty())
-		{
-			slot->setAIPersonality(was);
-			GadgetComboBoxSetSelectedPos(comboPersona[i], personaComboPos(comboPersona[i], was), TRUE);
-			return FALSE;
-		}
-		return TRUE;
-	}
-	return FALSE;
-}
-
-// -----------------------------------------------------------------------------
 
 // the box's lines run 100, 90 ... 10
 static Int handicapComboPos(Int handicap)
@@ -1765,7 +1591,7 @@ void InitHandicapComboBoxes(GameWindow *parent, const char *layoutFilename,
 		ListboxData *listData = (ListboxData *)listBox->winGetUserData();
 		if (listData->listLength < lines)
 			GadgetListBoxSetListLength(listBox, lines);
-		GadgetComboBoxSetMaxDisplay(comboHandicap[i], min(lines, 8));	// as the personality box, for the lower seats
+		GadgetComboBoxSetMaxDisplay(comboHandicap[i], min(lines, 8));	// for the lower seats
 
 		GadgetComboBoxReset(comboHandicap[i]);
 		const Color color = comboHandicap[i]->winGetEnabledTextColor();
@@ -2984,8 +2810,8 @@ Bool SetKothMap(GameInfo *game, Bool allSeats)
 
 Bool FitKothRoom(GameInfo *game)
 {
-	/* The room shows game speed, cash, the two hill rules, superweapons, income sharing, the unit limit and Extreme
-		 AI (placeKothRules); the rest it hides go plain: no peace, no pile or tech rule, no Pro Rules, no day and
+	/* The room shows game speed, cash, the two hill rules, superweapons, income sharing, the unit limit
+		 (placeKothRules); the rest it hides go plain: no peace, no pile or tech rule, no Pro Rules, no day and
 		 night, piles that regrow, no captain, no Nomad start and no Fearless AI, whose push ignores the hill.  Teams
 		 and seats are any room's. */
 	Bool changed = FALSE;
@@ -3187,7 +3013,7 @@ UnicodeString CoopMissionLabel(Int kind, const AsciiString &campaign, Int missio
 void HideLobbySeatRowsFrom(GameWindow *parent, const char *layoutFilename, Int firstHiddenRow)
 {
 	// every window a layout gives a seat row, by the row's number
-	static const char *const names[] = { "ComboBoxPlayer", "ComboBoxAIPersona", "ComboBoxPlayerTemplate",
+	static const char *const names[] = { "ComboBoxPlayer", "ComboBoxPlayerTemplate",
 		"ComboBoxColor", "ComboBoxTeam", "ComboBoxHandicap", "SeatCard", "SeatBar", "SeatSwatch", "SeatTeam", "ButtonAccept" };
 	for (Int row = max(0, firstHiddenRow); row < MAX_SLOTS; ++row)
 	{
@@ -3895,7 +3721,7 @@ namespace
 	enum RoomKind { ROOM_NONE, ROOM_SKIRMISH, ROOM_LAN };
 	struct RoomRow
 	{
-		GameWindow *player, *persona, *army, *colour, *team, *handicap;
+		GameWindow *player, *army, *colour, *team, *handicap;
 	};
 	RoomKind theRoomKind = ROOM_NONE;
 	GameWindow *theRoomParent = NULL;
@@ -4100,7 +3926,7 @@ namespace
 	}
 
 	/// ponytail: a row out of the window is parked off the board rather than hidden, so the hidden
-	/// states the room's own code keeps (a computer's personality, a map list over the seats) stay its own
+	/// states the room's own code keeps (a map list over the seats) stay its own
 	void roomPark(GameWindow *window)
 	{
 		if (window == NULL)
@@ -4128,7 +3954,7 @@ namespace
 		static const char *const pinned[] = { "StartingCashLabel", "ComboBoxStartingCash", "LabelSuperweapons", "ComboBoxSuperweapons",
 			"LabelIncomeSharing", "ComboBoxIncomeSharing", "LabelPeaceTime", "ComboBoxPeaceTime", "LabelSupplyPileLimit",
 			"ComboBoxSupplyPileLimit", "LabelTechRespawn", "ComboBoxTechRespawn", "LabelUnitLimit", "ComboBoxUnitLimit", "CheckBoxProRules", "CheckBoxDayNight",
-			"CheckBoxSupplyRegrow", "CheckBoxExtremeAI", "CheckBoxAISurrender", "CheckBoxFearlessAI", "CheckBoxCaptain", "CheckBoxSmallMap" };
+			"CheckBoxSupplyRegrow", "CheckBoxAISurrender", "CheckBoxFearlessAI", "CheckBoxCaptain", "CheckBoxSmallMap" };
 		for (Int i = 0; theRoomLayout != NULL && i < (Int)ARRAY_SIZE(pinned); ++i)
 			roomPark(roomWindow(theRoomLayout, pinned[i]));
 	}
@@ -4454,7 +4280,7 @@ namespace
 		static const char *const off[] = { "StartingCashLabel", "ComboBoxStartingCash", "LabelSuperweapons", "ComboBoxSuperweapons",
 			"LabelIncomeSharing", "ComboBoxIncomeSharing", "LabelPeaceTime", "ComboBoxPeaceTime", "LabelSupplyPileLimit",
 			"ComboBoxSupplyPileLimit", "LabelTechRespawn", "ComboBoxTechRespawn", "LabelUnitLimit", "ComboBoxUnitLimit", "CheckBoxProRules", "CheckBoxDayNight",
-			"CheckBoxSupplyRegrow", "CheckBoxExtremeAI", "CheckBoxAISurrender", "CheckBoxFearlessAI", "CheckBoxCaptain", "CheckBoxSmallMap", "LabelGameSpeed", "ComboBoxGameSpeed",
+			"CheckBoxSupplyRegrow", "CheckBoxAISurrender", "CheckBoxFearlessAI", "CheckBoxCaptain", "CheckBoxSmallMap", "LabelGameSpeed", "ComboBoxGameSpeed",
 			"LabelAodLevel", "ComboBoxAodLevel", "LabelKothTarget", "ComboBoxKothTarget", "LabelKothTime", "ComboBoxKothTime" };
 		for (Int i = 0; i < (Int)ARRAY_SIZE(off); ++i)
 			roomPark(roomWindow(theRoomLayout, off[i]));
@@ -4952,17 +4778,17 @@ namespace
 	}
 
 	/// two to a row from 542: game speed and cash, the two hill rules, superweapons and income sharing, the unit
-	/// limit and Extreme AI; FitKothRoom pins what is parked
+	/// limit; FitKothRoom pins what is parked
 	void placeKothRules(void)
 	{
-		static const char *const rules[8][2] = { { "LabelGameSpeed", "ComboBoxGameSpeed" }, { "StartingCashLabel", "ComboBoxStartingCash" },
+		static const char *const rules[][2] = { { "LabelGameSpeed", "ComboBoxGameSpeed" }, { "StartingCashLabel", "ComboBoxStartingCash" },
 			{ "LabelKothTarget", "ComboBoxKothTarget" }, { "LabelKothTime", "ComboBoxKothTime" },
 			{ "LabelSuperweapons", "ComboBoxSuperweapons" }, { "LabelIncomeSharing", "ComboBoxIncomeSharing" },
-			{ "LabelUnitLimit", "ComboBoxUnitLimit" }, { NULL, "CheckBoxExtremeAI" } };
+			{ "LabelUnitLimit", "ComboBoxUnitLimit" } };
 		const Int top = 542;
 		const Int rowPitch = 74;
 		const Int split = ROOM_COLUMN_LEFT + (ROOM_RIGHT - ROOM_COLUMN_LEFT - RULE_CELL_GAP) / 2;
-		// core 4 KotH/DM rules stay in the right column above always-visible chat; the remaining 4 stay in RulesModal
+		// core 4 KotH/DM rules stay in the right column above always-visible chat; the remaining 3 stay in RulesModal
 		for (Int r = 0; r < 4; ++r)
 			placeRuleCell(rules[r][0], rules[r][1], r % 2 == 0 ? ROOM_COLUMN_LEFT : split + RULE_CELL_GAP, top + (r / 2) * rowPitch,
 				r % 2 == 0 ? split : ROOM_RIGHT);
@@ -5024,7 +4850,7 @@ namespace
 		static const char *const off[] = { "StartingCashLabel", "ComboBoxStartingCash", "LabelSuperweapons", "ComboBoxSuperweapons",
 			"LabelIncomeSharing", "ComboBoxIncomeSharing", "LabelPeaceTime", "ComboBoxPeaceTime", "LabelSupplyPileLimit",
 			"ComboBoxSupplyPileLimit", "LabelTechRespawn", "ComboBoxTechRespawn", "LabelUnitLimit", "ComboBoxUnitLimit", "CheckBoxProRules", "CheckBoxDayNight",
-			"CheckBoxSupplyRegrow", "CheckBoxExtremeAI", "CheckBoxAISurrender", "CheckBoxFearlessAI", "CheckBoxCaptain", "CheckBoxSmallMap" };
+			"CheckBoxSupplyRegrow", "CheckBoxAISurrender", "CheckBoxFearlessAI", "CheckBoxCaptain", "CheckBoxSmallMap" };
 		for (Int i = 0; i < (Int)ARRAY_SIZE(off); ++i)
 			roomPark(roomWindow(theRoomLayout, off[i]));
 		const Int top = 542;
@@ -5109,7 +4935,6 @@ namespace
 			&& theRoomGame->getIncomeSharing() == 0
 			&& theRoomGame->getUnitLimit() == 0
 			&& theRoomGame->getSupplyRegrow()
-			&& !theRoomGame->getExtremeAI()
 			&& theRoomGame->getAISurrender()
 			&& !theRoomGame->getFearlessAI();
 		if (!common)
@@ -5267,7 +5092,6 @@ namespace
 		setRuleComboByData("ComboBoxUnitLimit", 0);
 		setRuleCheck("CheckBoxSupplyRegrow", TRUE);
 		setRuleCheck("CheckBoxDayNight", preset == 3);
-		setRuleCheck("CheckBoxExtremeAI", FALSE);
 		setRuleCheck("CheckBoxAISurrender", TRUE);
 		setRuleCheck("CheckBoxFearlessAI", FALSE);
 		setRuleCheck("CheckBoxProRules", preset == 2);
@@ -5338,8 +5162,6 @@ namespace
 			pushFormatted("GUI:RuleBadgeUnitLimit", ruleComboPickedText("ComboBoxUnitLimit"));
 		if (theRoomGame->getDayNight())
 			pushBadge(TheGameText->fetch("GUI:RuleBadgeDayNight"));
-		if (theRoomGame->getExtremeAI())
-			pushBadge(TheGameText->fetch("GUI:RuleBadgeExtremeAI"));
 		if (!theRoomGame->getAISurrender())
 			pushBadge(TheGameText->fetch("GUI:RuleBadgeNoSurrender"));
 		if (theRoomGame->getFearlessAI())
@@ -5469,12 +5291,11 @@ namespace
 
 	/* A seat's row, one line of boxes whatever sits there, its gaps on the 8 px grid down the whole list:
 		 every box 40 tall from +8 (16 to the next row's, 48 across a team's head), all in body type; a
-		 computer's level and its personality side by side in the player cell; the portrait at the row's
+		 computer's level in the player cell; the portrait at the row's
 		 left, the online ping light in its corner.  Board pixels at 1080. */
 	const Int ROW_BOX_TOP = 8, ROW_BOX_HEIGHT = 40;
 	const Int ROW_PORTRAIT_LEFT = 96, ROW_PORTRAIT_SIZE = 44;
 	const Int ROOM_PLAYER_LEFT = 152, ROOM_PLAYER_RIGHT = 444;
-	const Int ROOM_LEVEL_RIGHT = 292;	///< a computer's level; its personality from 8 after it to the cell's right
 	const Int AOD_ROW_COLOUR_LEFT = 912;	///< the Art of Defense row: army to 16 before it, colour from it to the row's right
 
 	/// a seat's row: its wash, the slot's number, the army's portrait or an open seat's empty frame
@@ -5870,7 +5691,7 @@ namespace
 		if (theRoomLayout == NULL)
 			return;
 		static const char *const pinned[] = { "LabelPeaceTime", "ComboBoxPeaceTime", "LabelSupplyPileLimit", "ComboBoxSupplyPileLimit",
-			"LabelTechRespawn", "ComboBoxTechRespawn", "LabelUnitLimit", "ComboBoxUnitLimit", "CheckBoxProRules", "CheckBoxDayNight", "CheckBoxSupplyRegrow", "CheckBoxExtremeAI", "CheckBoxAISurrender", "CheckBoxFearlessAI", "CheckBoxCaptain", "CheckBoxSmallMap", "TabLobbySettings", "TabChat" };
+			"LabelTechRespawn", "ComboBoxTechRespawn", "LabelUnitLimit", "ComboBoxUnitLimit", "CheckBoxProRules", "CheckBoxDayNight", "CheckBoxSupplyRegrow", "CheckBoxAISurrender", "CheckBoxFearlessAI", "CheckBoxCaptain", "CheckBoxSmallMap", "TabLobbySettings", "TabChat" };
 		for (Int i = 0; i < (Int)ARRAY_SIZE(pinned); ++i)
 			roomPark(roomWindow(theRoomLayout, pinned[i]));
 		roomPark(theRoomSelectMap);
@@ -6269,7 +6090,7 @@ namespace
 		}
 	}
 
-	/// a seat's row's windows round its top, one line: a computer's level beside its personality, a
+	/// a seat's row's windows round its top, one line: a computer's level, a
 	/// player's name (a network player's rating and state inside its box), an open or closed seat's one box
 	void placeRoomRow(Int row, Int seat, Int top, Int height = LOBBY_ROW_SEAT)
 	{
@@ -6278,9 +6099,6 @@ namespace
 		if (slot == NULL)
 			return;
 		const Bool seated = slot->isOccupied();
-		// a takeover seat ("Human" on a skirmish seat past the first) counts as AI to the lobby but has no
-		// AI and no personality (UpdateAIPersonaComboBoxes hides it): it is laid out as a player's row
-		const Bool computer = slot->isAI() && !slot->isTakeover();
 		const Bool apocalypse = roomApocalypse();
 		const Int deskBoxH = height <= 36 ? 26 : height <= 44 ? 32 : (Int)ROW_BOX_HEIGHT;
 		const Int deskBoxTop = (height - deskBoxH) / 2;
@@ -6289,24 +6107,13 @@ namespace
 		if (!seated)
 		{
 			roomPlace(w.player, ROOM_PLAYER_LEFT, boxTop, ROOM_PLAYER_RIGHT, boxBottom);
-			GameWindow *rest[] = { w.persona, w.army, w.colour, w.team, w.handicap };
+			GameWindow *rest[] = { w.army, w.colour, w.team, w.handicap };
 			for (Int i = 0; i < (Int)ARRAY_SIZE(rest); ++i)
 				roomPark(rest[i]);
 			return;
 		}
-		// a Direct Strike computer has a level and no personality, as the steel lobby offered it
 		const Bool directStrike = roomDirectStrike();
-		if (computer && !directStrike)
-		{
-			roomPlace(w.player, ROOM_PLAYER_LEFT, boxTop, ROOM_LEVEL_RIGHT, boxBottom);
-			roomPlace(w.persona, ROOM_LEVEL_RIGHT + 8, boxTop, ROOM_PLAYER_RIGHT, boxBottom);
-		}
-		else
-		{
-			roomPlace(w.player, ROOM_PLAYER_LEFT, boxTop, ROOM_PLAYER_RIGHT, boxBottom);
-			roomPark(w.persona);
-		}
-		roomFont(w.persona, UIStyle::MENU_TEXT_HINT);
+		roomPlace(w.player, ROOM_PLAYER_LEFT, boxTop, ROOM_PLAYER_RIGHT, boxBottom);
 		if (roomCoop())
 		{
 			// the mission's country is both seats' army, colour and team: no box for any of them
@@ -6382,7 +6189,7 @@ namespace
 	void parkRoomRow(Int row)
 	{
 		RoomRow &w = theRoomRows[row];
-		GameWindow *all[] = { w.player, w.persona, w.army, w.colour, w.team, w.handicap };
+		GameWindow *all[] = { w.player, w.army, w.colour, w.team, w.handicap };
 		for (Int i = 0; i < (Int)ARRAY_SIZE(all); ++i)
 			roomPark(all[i]);
 	}
@@ -6607,14 +6414,13 @@ namespace
 			w.player = findSeatWindow(parent, layoutFilename, "ComboBoxPlayer", row);
 			if (theRoomKind == ROOM_SKIRMISH && row == 0)
 				w.player = roomWindow(layoutFilename, "TextEntryPlayerName");
-			w.persona = findSeatWindow(parent, layoutFilename, "ComboBoxAIPersona", row);
 			w.army = findSeatWindow(parent, layoutFilename, "ComboBoxPlayerTemplate", row);
 			w.colour = findSeatWindow(parent, layoutFilename, "ComboBoxColor", row);
 			w.team = findSeatWindow(parent, layoutFilename, "ComboBoxTeam", row);
 			w.handicap = findSeatWindow(parent, layoutFilename, "ComboBoxHandicap", row);
-			GameWindow *combos[] = { w.persona, w.army, w.colour, w.team, w.handicap };
+			GameWindow *combos[] = { w.army, w.colour, w.team, w.handicap };
 			for (Int c = 0; c < (Int)ARRAY_SIZE(combos); ++c)
-				styleRoomCombo(combos[c], combos[c] == w.persona ? UIStyle::MENU_TEXT_HINT : UIStyle::MENU_TEXT_BODY);
+				styleRoomCombo(combos[c], UIStyle::MENU_TEXT_BODY);
 			if (w.player && BitTest(w.player->winGetStyle(), GWS_COMBO_BOX))
 				styleRoomCombo(w.player, UIStyle::MENU_TEXT_BODY);
 			else if (w.player)
@@ -6623,7 +6429,7 @@ namespace
 				roomFont(w.player, UIStyle::MENU_TEXT_BODY);
 			}
 			// a seat's list opens over the seats around it, as far as the seat column goes
-			GameWindow *lists[] = { w.player, w.persona, w.army, w.colour, w.team, w.handicap };
+			GameWindow *lists[] = { w.player, w.army, w.colour, w.team, w.handicap };
 			for (Int c = 0; c < (Int)ARRAY_SIZE(lists); ++c)
 				if (lists[c] && BitTest(lists[c]->winGetStyle(), GWS_COMBO_BOX))
 					GadgetComboBoxSetDropDownPitch(lists[c], 1, roomPx(300), roomPx(300));
@@ -7709,7 +7515,6 @@ void LobbyChangeLog::reset( void )
 	m_supplyPileLimit = 0;
 	m_dayNight = FALSE;
 	m_supplyRegrow = TRUE;
-	m_extremeAI = FALSE;
 	m_aiSurrender = TRUE;
 	m_fearlessAI = FALSE;
 	m_autoTunneling = TRUE;
@@ -7748,7 +7553,6 @@ void LobbyChangeLog::diffAndUpdate( const GameInfo *game, std::vector<UnicodeStr
 	const Int curSupplyPile = game->getSupplyPileLimit();
 	const Bool curDayNight = game->getDayNight();
 	const Bool curSupplyRegrow = game->getSupplyRegrow();
-	const Bool curExtremeAI = game->getExtremeAI();
 	const Bool curAISurrender = game->getAISurrender();
 	const Bool curFearlessAI = game->getFearlessAI();
 	const Bool curAutoTunneling = game->getAutoTunneling();
@@ -7835,11 +7639,6 @@ void LobbyChangeLog::diffAndUpdate( const GameInfo *game, std::vector<UnicodeStr
 		if (curSupplyRegrow != m_supplyRegrow)
 		{
 			line.format( TheGameText->fetch( "GUI:LobbyChangeToggle" ), TheGameText->fetch( "GUI:SupplyRegrow" ).str(), (curSupplyRegrow ? onStr : offStr).str() );
-			outLines.push_back( line );
-		}
-		if (curExtremeAI != m_extremeAI)
-		{
-			line.format( TheGameText->fetch( "GUI:LobbyChangeToggle" ), TheGameText->fetch( "GUI:ExtremeAI" ).str(), (curExtremeAI ? onStr : offStr).str() );
 			outLines.push_back( line );
 		}
 		if (curAISurrender != m_aiSurrender)
@@ -8001,7 +7800,6 @@ void LobbyChangeLog::diffAndUpdate( const GameInfo *game, std::vector<UnicodeStr
 	m_supplyPileLimit = curSupplyPile;
 	m_dayNight = curDayNight;
 	m_supplyRegrow = curSupplyRegrow;
-	m_extremeAI = curExtremeAI;
 	m_aiSurrender = curAISurrender;
 	m_fearlessAI = curFearlessAI;
 	m_autoTunneling = curAutoTunneling;

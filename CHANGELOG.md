@@ -126,7 +126,17 @@ Everyone can see the box is on before pressing ready: it stands on the room's ru
 
 Once the supply piles run low, Hackers, Black Markets and Supply Drop Zones decide how big a match grows. The skirmish, LAN and custom online rooms have a new box for hosts who like it smaller, Late Income Cap, off by default. With it on, those three together pay a player at most $1,500 a minute of game time. That is about two Supply Drop Zones, four Black Markets or ten fresh Hackers, and the figure is the same for every army, whatever it builds or captures.
 
-Supply trucks and oil derricks pay in full, and so do bounties and stolen cash. A computer player that has reached the cap stops buying more Hackers and income buildings and spends the money on its army; AI Bonus Income, if you tick that too, is still added on top of what the cap lets through. Rooms with the box on cannot be joined from an older version.
+Supply trucks and oil derricks pay in full, and so do bounties and stolen cash. A computer player that has reached the cap stops buying more Hackers and income buildings and spends the money on its army; what its level earns beyond yours is still added on top of what the cap lets through. Rooms with the box on cannot be joined from an older version.
+
+## Above Hard, the computer brings a better army
+
+A good wall of guns used to beat every computer in the game. Insane sent more tanks than Hard did, but they were your tanks, and equal tanks die in front of equal guns however many come. Now an Insane unit hits 30% harder and a building 69% harder, fires 24% faster and takes almost twice as much before it dies. It shoots 12% farther, drives 15% faster, mends itself once it has been out of the fight for five seconds and earns its ranks in about half the time. Behind it the factories work at nearly double speed, superweapons come back 36% sooner, and the match opens with $6,000 more in the bank. Savage gets two thirds of all that, Vicious a third, Brutal a sixth.
+
+Hard fights with the units you have. So do Medium and Easy, and their factories are slower than yours, by 15% and 35%.
+
+From Medium up the computer earns more than you again, in every match: Hard banks $1.50 for each dollar its trucks bring home and up to $2.50 while it is losing, Insane about $2.70 and up to $5.50. The score screen and its charts show that money as it was banked. The AI Bonus Income box is gone, and so is the list of personalities beside each computer. You pick how good it is, and that is the whole choice.
+
+Play vs AI and Team vs AI follow the same rules. Direct Strike, Apocalypse, Art of Defense, the campaign and Generals' Challenge play as they did. Older replays with computer players may play out differently.
 
 ## Windows shine at night
 

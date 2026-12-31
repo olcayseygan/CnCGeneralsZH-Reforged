@@ -17465,102 +17465,6 @@ GUI:LoadTip10
 "Двічі клацніть по будівлі, щоб вибрати всі будівлі її типу на екрані."
 END
 
-GUI:AIPersonaNormal
-"Звичайний"
-END
-
-GUI:AIPersonaAttacker
-"Нападник"
-END
-
-GUI:AIPersonaTurtle
-"Черепаха"
-END
-
-GUI:AIPersonaEconomist
-"Економіст"
-END
-
-GUI:AIPersonaAir
-"Авіація"
-END
-
-GUI:AIPersonaRusher
-"Раннер"
-END
-
-GUI:AIPersonaRaider
-"Рейдер"
-END
-
-GUI:AIPersonaTech
-"Технар"
-END
-
-GUI:AIPersonaInfantry
-"Піхотинець"
-END
-
-GUI:AIPersonaArmor
-"Броня"
-END
-
-GUI:AIPersonaSneaky
-"Підступний"
-END
-
-GUI:AIPersonaOpportunist
-"Опортуніст"
-END
-
-GUI:AIPersonaSupporter
-"Помічник"
-END
-
-GUI:AIPersonaCounter
-"Контр"
-END
-
-GUI:AIPersonaRandom
-"Випадковий"
-END
-
-GUI:AIPersonaTooltip
-"Як грає цей комп'ютерний гравець, незалежно від складності"
-END
-
-GUI:AIPersonaTooltipNormal
-"Грає так само, як комп'ютер грав завжди."
-END
-
-GUI:AIPersonaTooltipTurtle
-"Рано ставить лінію оборони й пильнує вузькі місця, атакує пізно великими хвилями й швидше відступає, коли програє."
-END
-
-GUI:AIPersonaTooltipEconomist
-"Спершу дохід і покращення, пізніша перша атака, а зайві гроші йдуть найбіднішому союзнику."
-END
-
-GUI:AIPersonaTooltipRusher
-"Кидає все в одну атаку: на третій хвилині на Hard і на четвертій з половиною на Easy, майже без оборони. Після неї далі нападає рано й часто."
-END
-
-GUI:AIPersonaTooltipInfantry
-"Спершу піхотна армія з його казарм, хвилі якої їдуть у транспорті."
-END
-
-GUI:AIPersonaTooltipSneaky
-"Віддає перевагу підрозділам-невидимкам, спершу витрачає очки генерала на маскування і заходить з флангів і з тилу."
-END
-
-GUI:AIPersonaTooltipRandom
-"Один із п'яти характерів вище, обраний на початку матчу за генералом."
-END
-
-GUI:AIPersona
-"Характер"
-END
-
 GUI:AIChatAttackerWave1
 "Ми йдемо. Знову."
 END
@@ -21721,14 +21625,6 @@ TOOLTIP:SupplyRegrow
 "Вичерпана купа постачання з часом наповнюється знову, а з центром постачання поруч швидше. Якщо вимкнено, порожня купа лишається порожньою."
 END
 
-GUI:ExtremeAI
-"Дод. дохід ШІ"
-END
-
-TOOLTIP:ExtremeAI
-"Комп'ютерні гравці отримують додатковий дохід."
-END
-
 GUI:AISurrender
 "Капітуляція ШІ"
 END
@@ -21951,10 +21847,6 @@ END
 
 GUI:ObsConBuildings
 "БУДІВЛІ"
-END
-
-GUI:ObsAiPlays
-"СТИЛЬ"
 END
 
 GUI:ObsAiTarget
@@ -22583,10 +22475,6 @@ END
 
 GUI:RuleBadgeDayNight
 "День/ніч"
-END
-
-GUI:RuleBadgeExtremeAI
-"Дод. дохід ШІ"
 END
 
 GUI:RuleBadgeNoSurrender

@@ -106,7 +106,6 @@ static const char *perPlayerGadgetsToHide[] =
 	"ComboBoxHandicap",
 	"ComboBoxColor",
 	"ComboBoxPlayerTemplate",
-	"ComboBoxAIPersona",
 	NULL // keep this last
 };
 

@@ -30,6 +30,7 @@
 
 #include "PreRTS.h"	// This must go first in EVERY cpp file int the GameEngine
 
+#include "Common/Player.h"
 #include "Common/Xfer.h"
 #include "Common/ThingTemplate.h"
 #include "GameLogic/ExperienceTracker.h"
@@ -258,8 +259,12 @@ void ExperienceTracker::addExperiencePoints( Int experienceGain, Bool canScaleFo
 
 	Int amountToGain = experienceGain;
 	if ( canScaleForBonus )
+	{
 		amountToGain *= m_experienceScalar;
-
+		const Player *owner = m_parent->getControllingPlayer();
+		if ( owner )
+			amountToGain *= owner->getAIStatFactor( AISTAT_UNIT_EXPERIENCE );
+	}
 
 	m_currentExperience += amountToGain;
 

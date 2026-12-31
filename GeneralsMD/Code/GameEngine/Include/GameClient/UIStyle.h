@@ -249,6 +249,11 @@ namespace UIStyle
 	/// top a quarter of it, so a portrait keeps its head.  within, when given, bounds the picture too.
 	/// Clipping is off afterwards either way
 	void coverImage( const Image *image, Int x, Int y, Int width, Int height, const IRegion2D *within = NULL );
+	/// image scaled whole into the box at its own shape, centred, the room left over on two sides empty
+	void fitImage( const Image *image, Int x, Int y, Int width, Int height );
+	/// where fitImage draws a picture of that size: the largest box that keeps aspect ratio, centred in the
+	/// one given; the whole box for a picture with no size
+	IRegion2D fitRect( Int imageWidth, Int imageHeight, Int x, Int y, Int width, Int height );
 	/// a rating to two decimals, the language's way: 22.70 in English and Arabic, 22,70 in Turkish, German, French,
 	/// Russian and Ukrainian; sign puts a + before a rise, for a change.  Never "-0.00".
 	UnicodeString ratingTextIn( Real rating, Bool sign, Int language );

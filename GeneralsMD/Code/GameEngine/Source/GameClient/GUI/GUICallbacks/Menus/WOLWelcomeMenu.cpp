@@ -1283,8 +1283,13 @@ static void drawMatchCard( const IRegion2D &at, const OnlineRejoinable &seat )
 	const IRegion2D place = homeIn( at, SIDE, 42, SIDE + 72, 114 );
 	if (const Image *mission = missionPictureOfMap( seat.map ))
 		UIStyle::coverImage( mission, place.lo.x, place.lo.y, place.hi.x - place.lo.x, place.hi.y - place.lo.y );
+	else if (preview)
+	{
+		homeFill( place, GameMakeColor( 0, 0, 0, 255 ) );
+		UIStyle::fitImage( preview, place.lo.x, place.lo.y, place.hi.x - place.lo.x, place.hi.y - place.lo.y );
+	}
 	else
-		homePortrait( preview, place );
+		homePortrait( NULL, place );
 	const UnicodeString mode = onlinePlaySeatKind( seat ), name = onlinePlaySeatMap( seat );
 	GameFont *hint = homeFont( UIStyle::MENU_TEXT_HINT );
 	homeWords( name.isEmpty() ? mode : name, homeFont( NAME_TEXT, TRUE ), text.lo.x, homeIn( at, 0, 53, 0, 0 ).lo.y, UIStyle::INK, HOME_LEFT, room );

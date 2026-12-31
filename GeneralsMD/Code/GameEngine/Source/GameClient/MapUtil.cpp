@@ -1551,6 +1551,19 @@ static void mapPreviewNames( const AsciiString &mapName, AsciiString &tgaName, A
 	leafName.concat(".tga");
 }
 
+ICoord2D mapPreviewImageSize( const Region3D &extent )
+{
+	ICoord2D size = { 128, 128 };
+	const Real across = extent.width(), down = extent.height();
+	if (across <= 0.0f || down <= 0.0f)
+		return size;
+	if (across >= down)
+		size.y = max(1, REAL_TO_INT(128.0f * down / across + 0.5f));
+	else
+		size.x = max(1, REAL_TO_INT(128.0f * across / down + 0.5f));
+	return size;
+}
+
 Image *findCachedMapPreviewImage( AsciiString mapName )
 {
 	if(!TheGlobalData || !TheGameState || !TheMappedImageCollection || mapName.getLength() < 4)
@@ -1644,8 +1657,13 @@ Image *getMapPreviewImage( AsciiString mapName )
 			image->setUV(&uv);
 			image->setTextureHeight(128);
 			image->setTextureWidth(128);
+			// UIStyle::coverImage draws nothing of an image without a size. A generated map's preview is
+			// the map at its own scale, black past its short side, square as it is.
 			ICoord2D size = { 128, 128 };
-			image->setImageSize(&size);		// UIStyle::coverImage draws nothing of an image without one
+			const MapMetaData *md = isGeneratedMapPath(mapName) || TheMapCache == NULL ? NULL : TheMapCache->findMap(mapName);
+			if (md)
+				size = mapPreviewImageSize(md->m_extent);
+			image->setImageSize(&size);
 			TheMappedImageCollection->addImage(image);
 		}
 		else

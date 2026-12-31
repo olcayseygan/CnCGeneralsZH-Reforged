@@ -598,18 +598,10 @@ static void breakName( const UnicodeString &name, Int widest, PickerRow &row )
 	row.line[ 0 ] = UIStyle::fitText( name, LobbyMenuFont( UIStyle::MENU_TEXT_LABEL ), widest );
 }
 
-/// a map's picture letterboxed at its own shape in a square, the shape its extent says
-static void drawMapPicture( const Image *image, const MapMetaData *md, const IRegion2D &square )
+/// a map's picture letterboxed at its own shape in a square, the shape getMapPreviewImage gave it
+static void drawMapPicture( const Image *image, const IRegion2D &square )
 {
-	ICoord2D ul, lr;
-	if( md )
-		findDrawPositions( square.lo.x, square.lo.y, boxW( square ), boxH( square ), md->m_extent, &ul, &lr );
-	else
-	{
-		ul = square.lo;
-		lr = square.hi;
-	}
-	TheDisplay->drawImage( image, ul.x, ul.y, lr.x, lr.y );
+	UIStyle::fitImage( image, square.lo.x, square.lo.y, boxW( square ), boxH( square ) );
 }
 
 /// a chip on a picture: words in 14 px bold capitals on black; a star before them when star
@@ -718,7 +710,7 @@ static void drawTile( PickerGrid &g, const PickerCell &c, Int slot, Bool picked,
 	if( row.picture )
 	{
 		fillBox( pr, GameMakeColor( 6, 8, 12, 255 ) );
-		drawMapPicture( row.picture, md, pr );
+		drawMapPicture( row.picture, pr );
 	}
 	else
 	{

@@ -556,11 +556,16 @@ static void leaveService( Int deed )
 static void pressDeed( Int deed )
 {
 	closeMenu();
+	// Quit waits for nothing, as the window's close does not: a room he sits in or makes (a LAN room, the
+	// online host's answer) holds the page's other deeds until he has left it, never the way out
+	if (deed == DEED_QUIT)
+	{
+		QuitMessageBoxYesNo( TheGameText->fetch( "GUI:MainMenuExitTitle" ), TheGameText->fetch( "GUI:MainMenuExitMessage" ), quitGame, NULL );
+		return;
+	}
 	if (isHeld())
 		return;
-	if (deed == DEED_QUIT)
-		QuitMessageBoxYesNo( TheGameText->fetch( "GUI:MainMenuExitTitle" ), TheGameText->fetch( "GUI:MainMenuExitMessage" ), quitGame, NULL );
-	else if (deed == DEED_EDITOR)
+	if (deed == DEED_EDITOR)
 		MainMenuOpenWorldBuilder();
 	else if (deed == DEED_CREDITS)
 		TheShell->push( "Menus/CreditsMenu.wnd" );

@@ -1231,8 +1231,8 @@ endif()
 
 # N1 (decision 5): the build fingerprint GlobalData.cpp folds into m_exeCRC in place of the executable's
 # own bytes, on every platform, so two builds of the same source agree whatever compiled them.  CRC-32 over
-# the files BuildFingerprint.manifest lists (the tracked sources: Tools/fingerprint-manifest.sh writes it,
-# build_fingerprint_manifest checks it), line endings normalised.  The header is rewritten only when the
+# the files BuildFingerprint.manifest lists (the tracked sources that can reach the game, less Tests/ and the
+# stand-alone Tools/ programs: Tools/fingerprint-manifest.sh writes it, build_fingerprint_manifest checks it), line endings normalised.  The header is rewritten only when the
 # value changes, so a rebuild with nothing changed runs nothing and recompiles nothing.
 add_executable(build_fingerprint ${CMAKE_CURRENT_SOURCE_DIR}/Tools/fingerprint/build_fingerprint.cpp)
 set(ZH_FINGERPRINT_MANIFEST ${CMAKE_CURRENT_SOURCE_DIR}/BuildFingerprint.manifest)
@@ -1308,7 +1308,7 @@ if(ZH_PLATFORM_POSIX)		# bash and perl: the value itself is the same tool on eve
   add_test(NAME build_fingerprint_check
            COMMAND ${CMAKE_CURRENT_SOURCE_DIR}/Tools/fingerprint-check.sh $<TARGET_FILE:build_fingerprint>
                    ${ZH_FINGERPRINT_DIR}/BuildFingerprint.h)
-  # the manifest still lists exactly the tracked files (skipped without git: a tarball uses it as shipped)
+  # the manifest still lists exactly the tracked files fingerprint-manifest.sh keeps (skipped without git: a tarball uses it as shipped)
   add_test(NAME build_fingerprint_manifest COMMAND ${CMAKE_CURRENT_SOURCE_DIR}/Tools/fingerprint-manifest.sh --check)
   set_tests_properties(build_fingerprint_manifest PROPERTIES SKIP_RETURN_CODE 77)
   # the manifest script on itself, in a scratch repository: a line twice fails --check with its name, and

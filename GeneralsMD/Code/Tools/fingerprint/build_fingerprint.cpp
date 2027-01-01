@@ -17,8 +17,8 @@
 */
 
 /*
- * The build fingerprint (N1, decision 5): one 32-bit value over the content of every tracked source file
- * under GeneralsMD/Code, which GlobalData.cpp folds into m_exeCRC in place of the executable's own bytes,
+ * The build fingerprint (N1, decision 5): one 32-bit value over the content of the tracked files under
+ * GeneralsMD/Code that can reach the game (Tests/ and the stand-alone Tools/ programs are left out), which GlobalData.cpp folds into m_exeCRC in place of the executable's own bytes,
  * so that two builds of the same source agree whatever compiled them.
  *
  * "Tracked" is the committed list GeneralsMD/Code/BuildFingerprint.manifest: paths relative to

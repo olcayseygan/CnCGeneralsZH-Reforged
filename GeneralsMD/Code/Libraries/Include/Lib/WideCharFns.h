@@ -114,6 +114,7 @@ size_t WideCharCSpn ( const WideChar *s, const WideChar *reject );
 Bool WideCharIsSpace ( Int c );
 Bool WideCharIsDigit ( Int c );
 Bool WideCharIsAlpha ( Int c );
+Bool WideCharIsLower ( Int c );
 Bool WideCharIsAlNum ( Int c );
 Bool WideCharIsAscii ( Int c );
 Int  WideCharToUpper ( Int c );

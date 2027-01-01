@@ -289,6 +289,7 @@ size_t WideCharCSpn( const WideChar *s, const WideChar *reject )
 Bool WideCharIsSpace( Int c ) { return ::iswspace( (wint_t)c ) != 0; }
 Bool WideCharIsDigit( Int c ) { return ::iswdigit( (wint_t)c ) != 0; }
 Bool WideCharIsAlpha( Int c ) { return ::iswalpha( (wint_t)c ) != 0; }
+Bool WideCharIsLower( Int c ) { return ::iswlower( (wint_t)c ) != 0; }
 Bool WideCharIsAlNum( Int c ) { return ::iswalnum( (wint_t)c ) != 0; }
 Int  WideCharToUpper( Int c ) { return (Int)::towupper( (wint_t)c ); }
 

@@ -271,7 +271,7 @@ UnicodeString missionGoal( const UnicodeString &objective )
 	for (size_t i = lines.size() > 1 && isHeading( lines[ 0 ] ) ? 1 : 0; i < lines.size(); ++i)
 	{
 		// some mods break a sentence over two lines
-		const Bool goesOn = !goal.isEmpty() && ( goal.getCharAt( goal.getLength() - 1 ) == ',' || iswlower( lines[ i ].getCharAt( 0 ) ) );
+		const Bool goesOn = !goal.isEmpty() && ( goal.getCharAt( goal.getLength() - 1 ) == ',' || WideCharIsLower( lines[ i ].getCharAt( 0 ) ) );
 		if (!goal.isEmpty())
 			goal.concat( goesOn ? u" " : u". " );
 		goal.concat( lines[ i ] );

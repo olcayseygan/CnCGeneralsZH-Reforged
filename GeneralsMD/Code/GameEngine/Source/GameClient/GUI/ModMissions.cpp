@@ -125,7 +125,7 @@ static UnicodeString withoutQuotes( const UnicodeString &line )
 	UnicodeString bare;
 	for (Int i = 0; i < line.getLength(); ++i)
 	{
-		const Bool isWithin = i > 0 && i + 1 < line.getLength() && iswalpha( line.getCharAt( i - 1 ) ) && iswalpha( line.getCharAt( i + 1 ) );
+		const Bool isWithin = i > 0 && i + 1 < line.getLength() && WideCharIsAlpha( line.getCharAt( i - 1 ) ) && WideCharIsAlpha( line.getCharAt( i + 1 ) );
 		if (isWithin || !isQuote( line.getCharAt( i ) ))
 			bare.concat( line.getCharAt( i ) );
 	}

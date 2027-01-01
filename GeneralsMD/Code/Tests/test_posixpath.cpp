@@ -49,6 +49,7 @@
 #include <vector>
 
 #include "posixpath.h"
+#include "fileroots.h"
 #include "zhio.h"
 #include "rawfile.h"
 
@@ -496,14 +497,16 @@ TEST(overlay_reads_first_writes_never_lists_as_one_folder)
 	PosixPath_Forget_All();
 
 	// armed control: with no overlay nothing of it is seen
-	PosixPath_Set_Overlays(std::vector<std::string>());
+	FileRoots_Set_Roots(std::vector<std::string>());
 	CHECK_STR(resolved_contents("Data\\INI\\FXListReforged.ini").c_str(), "");
 	CHECK_STR(resolved_contents("Patch.str").c_str(), "install patch");
 	CHECK_STR(listed("", "", "*.big", false).c_str(), "INIZH.big|TexturesZH.big");
 
 	char real_overlay[4096];
 	CHECK(realpath(overlay.c_str(), real_overlay) != NULL);
-	PosixPath_Set_Overlays(std::vector<std::string>(1, real_overlay));
+	std::vector<std::string> roots(1, real_overlay);
+	roots.push_back(std::string());			// then the install, the working directory here
+	FileRoots_Set_Roots(roots);
 
 	// reads: the overlay's copy first, the install's where the overlay has none
 	CHECK_STR(resolved_contents("Data\\INI\\Weapon.ini").c_str(), "overlay weapon");
@@ -541,7 +544,7 @@ TEST(overlay_reads_first_writes_never_lists_as_one_folder)
 	// absolute paths are untouched
 	CHECK_STR(resolved_contents(install + "/Data/INI/Weapon.ini").c_str(), "install weapon");
 
-	PosixPath_Set_Overlays(std::vector<std::string>());
+	FileRoots_Set_Roots(std::vector<std::string>());
 	PosixPath_Forget_All();
 	CHECK_EQ(chdir(previous), 0);
 	remove_tree(base);

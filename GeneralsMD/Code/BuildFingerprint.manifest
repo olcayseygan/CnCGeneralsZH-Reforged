@@ -4167,6 +4167,8 @@ Libraries/Source/WWVegas/WWLib/dsurface.h
 Libraries/Source/WWVegas/WWLib/fastallocator.h
 Libraries/Source/WWVegas/WWLib/ffactory.cpp
 Libraries/Source/WWVegas/WWLib/ffactory.h
+Libraries/Source/WWVegas/WWLib/fileroots.cpp
+Libraries/Source/WWVegas/WWLib/fileroots.h
 Libraries/Source/WWVegas/WWLib/fixed.cpp
 Libraries/Source/WWVegas/WWLib/fixed.h
 Libraries/Source/WWVegas/WWLib/font.h
@@ -4186,8 +4188,6 @@ Libraries/Source/WWVegas/WWLib/index.h
 Libraries/Source/WWVegas/WWLib/ini.cpp
 Libraries/Source/WWVegas/WWLib/ini.h
 Libraries/Source/WWVegas/WWLib/inisup.h
-Libraries/Source/WWVegas/WWLib/installfallback.cpp
-Libraries/Source/WWVegas/WWLib/installfallback.h
 Libraries/Source/WWVegas/WWLib/int.cpp
 Libraries/Source/WWVegas/WWLib/int.h
 Libraries/Source/WWVegas/WWLib/iostruct.h
@@ -4360,6 +4360,7 @@ Libraries/Source/WWVegas/WWLib/xstraw.cpp
 Libraries/Source/WWVegas/WWLib/xstraw.h
 Libraries/Source/WWVegas/WWLib/xsurface.cpp
 Libraries/Source/WWVegas/WWLib/xsurface.h
+Libraries/Source/WWVegas/WWLib/zhio.cpp
 Libraries/Source/WWVegas/WWLib/zhio.h
 Libraries/Source/WWVegas/WWMath/Vector3i.h
 Libraries/Source/WWVegas/WWMath/aabox.cpp
@@ -4775,6 +4776,7 @@ Tests/test_ffshadercompile.cpp
 Tests/test_ffvertex.cpp
 Tests/test_ffvertexcompile.cpp
 Tests/test_ffvertexd3d9.cpp
+Tests/test_fileroots.cpp
 Tests/test_fingerprint_manifest.sh
 Tests/test_fire_lights.cpp
 Tests/test_first_launch_chooser.sh
@@ -4798,7 +4800,6 @@ Tests/test_hazard_cloud_shared.cpp
 Tests/test_hostile_map.inc
 Tests/test_hotkey_scheme.inc
 Tests/test_hotkey_scheme_map.inc
-Tests/test_install_fallback.cpp
 Tests/test_install_guard.sh
 Tests/test_install_root.cpp
 Tests/test_install_textures.cpp

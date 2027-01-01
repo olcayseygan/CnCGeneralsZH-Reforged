@@ -30,6 +30,7 @@
 
 #include "PreRTS.h"	// This must go first in EVERY cpp file in the GameEngine
 #include "zhio.h"
+#include "fileroots.h"
 #include "Common/MessageBoxFlags.h"	// MessageBoxWrapper and its flags
 #include "Platform/SleepMilliseconds.h"
 #include "Platform/ModernWaterBuild.h"
@@ -443,13 +444,8 @@ static AsciiString modelChecksumSourceKey( const AsciiString &source )
 	const char *s = source.str();
 	if (s[0] == '\\' || s[0] == '/' || (s[0] != 0 && s[1] == ':'))
 		return source;
-	AsciiString full = TheLocalFileSystem->getCurrentDirectory();
-#if defined(_WIN32)
-	full.concat( '\\' );
-#else
-	full.concat( '/' );
-#endif
-	full.concat( source );
+	// the install, the last root (fileroots.h), which the file system mounted it under
+	AsciiString full = FileRoots_Join( FileRoots_Install_Folder(), source.str() ).c_str();
 	return full;
 }
 
@@ -1389,7 +1385,7 @@ void GameEngine::init( int argc, char *argv[] )
 		// EA's "viruses, overheated hardware" box, which names nothing they can act on.
 		if (!TheFileSystem->doesFileExist("Data\\INI\\Default\\GameData.ini"))
 		{
-			const AsciiString currentDirectory = TheLocalFileSystem->getCurrentDirectory();
+			const AsciiString currentDirectory = FileRoots_Install_Folder().c_str();	// the install, the last root
 			const Char *gameDirectory = currentDirectory.str();
 			DEBUG_LOG(("GameEngine::init - Data\\INI\\Default\\GameData.ini is in no archive under %s\n", gameDirectory));
 

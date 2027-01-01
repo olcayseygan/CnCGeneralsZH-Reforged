@@ -36,7 +36,7 @@
 #include "GameClient/GameClient.h"
 #include "Win32Device/GameClient/Win32Mouse.h"
 #include "WinMain.h"
-#include "installfallback.h"	// a cursor the build's folder does not have
+#include "fileroots.h"	// the fork's cursors, in the overlay in front of the install
 
 #ifdef _INTERNAL
 // for occasional debugging...
@@ -530,8 +530,8 @@ void Win32Mouse::initCursorResources(void)
 				// DPI, more only where Windows asks for it.  The Reforged files hold a 48 and a 32, each with
 				// its own hotspot; without the flag LoadImage kept the first, 48, and every cursor drew half
 				// again too big.  EA's are 32 only and load as before.
-				// A cursor the exe's folder does not have is the player's Zero Hour's (installfallback.h).
-				cursorResources[cursor][direction]=(HCURSOR)LoadImageA(NULL, InstallFallback_Resolve(resourcePath).c_str(), IMAGE_CURSOR, 0, 0, LR_LOADFROMFILE | LR_DEFAULTSIZE);
+				// The overlay's cursor when it has one, else the install's (fileroots.h).
+				cursorResources[cursor][direction]=(HCURSOR)LoadImageA(NULL, FileRoots_Read_Path(resourcePath).c_str(), IMAGE_CURSOR, 0, 0, LR_LOADFROMFILE | LR_DEFAULTSIZE);
 				DEBUG_ASSERTCRASH(cursorResources[cursor][direction], ("MissingCursor %s\n",resourcePath));
 			}
 		}

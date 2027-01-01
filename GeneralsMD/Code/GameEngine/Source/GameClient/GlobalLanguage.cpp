@@ -58,7 +58,9 @@
 #include "Common/INI.h"
 #include "Common/Registry.h"
 #include "GameClient/GlobalLanguage.h"
-#if !defined(_WIN32)
+#if defined(_WIN32)
+#include "fileroots.h"
+#else
 #include "glyphrasteriser.h"
 #include "posixpath.h"
 #include <string>
@@ -120,11 +122,12 @@ void INI::parseLanguageDefinition( INI *ini )
 	 shutdown, and GDI draws every glyph from them.  Elsewhere FreeType draws them (D6): the file is
 	 registered with the glyph rasteriser, which finds it by its family name before its substitution
 	 table, as GDI finds an installed font before its font mapper does.  The name is the engine's spelling,
-	 relative to the working directory as AddFontResource took it, and is resolved to the file on disk. */
+	 relative to the working directory as AddFontResource took it: the overlay's copy when it has one, else
+	 the install's (fileroots.h), and off Windows resolved to the file on disk. */
 static Bool installLocalFont( const AsciiString &font )
 {
 #if defined(_WIN32)
-	return AddFontResource(font.str()) != 0;
+	return AddFontResource(FileRoots_Read_Path(font.str()).c_str()) != 0;
 #else
 	std::string path;
 	return PosixPath_Resolve( font.str(), POSIX_PATH_EXISTING, path ) && GlyphRasteriserClass::Register_Font_File( path.c_str() );
@@ -134,7 +137,7 @@ static Bool installLocalFont( const AsciiString &font )
 static void removeLocalFont( const AsciiString &font )
 {
 #if defined(_WIN32)
-	RemoveFontResource(font.str());
+	RemoveFontResource(FileRoots_Read_Path(font.str()).c_str());	// the file installLocalFont added
 #else
 	std::string path;
 	if (PosixPath_Resolve( font.str(), POSIX_PATH_EXISTING, path ))

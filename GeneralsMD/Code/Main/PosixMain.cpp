@@ -34,15 +34,14 @@
 	 - The Windows window class and WndProc: the window is SdlGameEngine's, which the engine creates
 		 before GameEngine::init, as WinMain creates it before GameMain.
 
-	 The install root is the process's working directory, as on Windows, where WinMain sets it to the
-	 executable's directory.  Here that is the default too, and "-root <dir>" overrides it.  It is set
-	 once, before anything asks for a path, and nothing changes it after (C1's Roots paragraph).  Port
-	 rule 9 (PORTING.md) applies to how this is RUN: GameEngine::init deletes Data\INI\INIZH.big from the root, as it
-	 does in a player's install, so a development run must be rooted at a copy of the game data.
-	 The fork's own data is an overlay searched before that root (P1, decision 9): "-overlay <dir>", or
-	 the one a package puts beside the executable.  See chooseOverlays.  Since P1 step 2 every root is
-	 read-only: a relative write, that deletion included, is refused and logged, so rule 9 holds by
-	 construction as well as by how the game is run. */
+	 The install root is found as on Windows (InstallRoot.h; "-root <dir>" names it) and is the last of the
+	 roots every relative path is read from (fileroots.h).  The working directory is left where the game
+	 was started: nothing depends on it.  The roots are set once, before anything asks for a path, and
+	 nothing changes them after (C1's Roots paragraph).  The fork's own data is an overlay, a root
+	 searched before the install (P1, decision 9): "-overlay <dir>", or the one a package puts beside the
+	 executable.  See chooseOverlays.  Since P1 step 2 every root is read-only: a relative write, the
+	 Data\INI\INIZH.big deletion in GameEngine::init included, is refused and logged, so port rule 9
+	 (PORTING.md) holds by construction. */
 
 #include <SDL3/SDL_main.h>	// SDL3's main: on macOS and Linux an ordinary main
 
@@ -82,7 +81,7 @@
 #include <string>
 #include <vector>
 
-#include "posixpath.h"
+#include "fileroots.h"
 
 #include <SDL3/SDL.h>		// the folder dialog and the message box, before the engine exists (P1 step 4)
 #include <atomic>
@@ -325,8 +324,8 @@ static void appendUserArtOverlay( std::vector<std::string> &overlays )
 	* "<exe>/../share/zero-hour-reforged/overlay" in a Linux package, and after it the package's upscaled
 	* art, which lives in the user data folder, never in the package, and is read from
 	* "<user data>/ReforgedArt" when it is there (appendUserArtOverlay).  An unpacked build has neither and
-	* runs on the install alone, as before.  Resolved to real paths here, before the chdir to the root,
-	* so a relative -overlay means what it meant where the command was typed.  FALSE for an -overlay
+	* runs on the install alone, as before.  Resolved to real paths here, so a relative -overlay means what
+	* it meant where the command was typed.  FALSE for an -overlay
 	* that is not a directory. */
 static Bool chooseOverlays( int argc, char *argv[], std::vector<std::string> &overlays )
 {
@@ -419,16 +418,23 @@ int main( int argc, char *argv[] )
 		root[0] = 0;
 		if (!chooseInstallRoot( argc, argv, overlays, root, sizeof( root ) ))
 			return 1;		// it has said why
-		if (chdir( root ) != 0)
+		// The roots, in the order a relative read searches them: the overlays, then the install
+		// (fileroots.h).  The working directory stays where the player started the game.  The roots are
+		// read-only (P1 step 2): nothing the engine addresses relative to them, the Data\INI\INIZH.big
+		// deletion in GameEngine::init included, can change one.
+		char realRoot[ PATH_MAX ];
+		struct stat rootStatus;
+		if (realpath( root, realRoot ) == NULL || stat( realRoot, &rootStatus ) != 0 || !S_ISDIR( rootStatus.st_mode ))
 		{
-			fprintf( stderr, "generals: cannot use '%s' as the install root: %s\n", root, strerror( errno ) );
+			fprintf( stderr, "generals: cannot use '%s' as the install root: %s\n", root, strerror( errno ? errno : ENOTDIR ) );
 			return 1;
 		}
-		PosixPath_Set_Overlays( overlays );
+		std::vector<std::string> roots = overlays;
+		roots.push_back( realRoot );
+		FileRoots_Set_Roots( roots );
 		for (size_t i = 0; i < overlays.size(); ++i)
 			fprintf( stderr, "generals: overlay %s, searched before the install\n", overlays[i].c_str() );
-		// The roots are read-only (P1 step 2, posixpath.h): nothing the engine addresses relative to the
-		// install, the Data\INI\INIZH.big deletion in GameEngine::init included, can change it.
+		fprintf( stderr, "generals: install %s\n", realRoot );
 
 		// The window mode, as WinMain settles it: Options.ini's saved mode, then the command line over it.
 		{

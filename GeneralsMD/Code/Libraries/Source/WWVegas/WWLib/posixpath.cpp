@@ -16,11 +16,11 @@
 **	along with this program.  If not, see <http://www.gnu.org/licenses/>.
 */
 
-// The engine's paths, resolved against a POSIX file system.  posixpath.h says what and why; zhio.h's
-// forwarders are here too, because each is a resolve followed by the C runtime call.
+// The engine's paths, resolved against a POSIX file system.  posixpath.h says what and why; the zh_*
+// calls built on it are zhio.cpp's, and the roots and the write rule fileroots.cpp's.
 
 #include "posixpath.h"
-#include "zhio.h"
+#include "fileroots.h"
 #include "wwdebug.h"
 
 #include <dirent.h>
@@ -68,18 +68,6 @@ std::set<std::string> & reported()			// ambiguities already logged, by directory
 	return s_reported;
 }
 
-std::vector<std::string> & overlays()			// P1: read roots before the current directory, under g_lock
-{
-	static std::vector<std::string> s_overlays;
-	return s_overlays;
-}
-
-std::set<std::string> & refused()				// relative writes already logged, under g_lock
-{
-	static std::set<std::string> s_refused;
-	return s_refused;
-}
-
 bool is_separator(char c)
 {
 	return c == '\\' || c == '/';
@@ -100,14 +88,6 @@ std::string join(const std::string & directory, const std::string & name)
 	if (directory.empty()) return name;
 	if (directory == "/") return "/" + name;
 	return directory + "/" + name;
-}
-
-std::string parent_of(const std::string & real_path)
-{
-	const size_t slash = real_path.rfind('/');
-	if (slash == std::string::npos) return "";
-	if (slash == 0) return "/";
-	return real_path.substr(0, slash);
 }
 
 bool modification_time(const std::string & directory, struct timespec & modified)
@@ -185,7 +165,7 @@ std::string match_in(const std::string & directory, const std::string & componen
 
 namespace {
 
-// One resolution from `start` ("" the current directory, "/" for an absolute path, or an overlay).
+// One resolution from `start` ("" the current directory, "/" for an absolute path, or a root).
 bool resolve_from(const std::string & start, const std::vector<std::string> & components, PosixPathIntent intent,
 	std::string & real_path)
 {
@@ -249,12 +229,6 @@ bool split_components(const char * engine_path, std::vector<std::string> & compo
 	return true;
 }
 
-std::vector<std::string> overlays_now()
-{
-	std::lock_guard<std::mutex> guard(g_lock);
-	return overlays();
-}
-
 } // namespace
 
 bool PosixPath_Resolve(const char * engine_path, PosixPathIntent intent, std::string & real_path)
@@ -267,27 +241,18 @@ bool PosixPath_Resolve(const char * engine_path, PosixPathIntent intent, std::st
 	if (is_separator(engine_path[0])) {
 		return resolve_from("/", components, intent, real_path);
 	}
-	// P1: a relative path that is only read is looked for in each overlay first
+	// P1: a relative path that is only read is looked for in each root in order (fileroots.h)
+	const std::vector<std::string> roots = FileRoots_Roots();
 	if (intent == POSIX_PATH_EXISTING) {
-		const std::vector<std::string> roots = overlays_now();
 		for (size_t i = 0; i < roots.size(); ++i) {
 			if (resolve_from(roots[i], components, POSIX_PATH_EXISTING, real_path)) {
 				return true;
 			}
 		}
+		return false;
 	}
-	return resolve_from("", components, intent, real_path);
-}
-
-void PosixPath_Set_Overlays(const std::vector<std::string> & real_directories)
-{
-	std::lock_guard<std::mutex> guard(g_lock);
-	overlays() = real_directories;
-}
-
-std::vector<std::string> PosixPath_Overlays()
-{
-	return overlays_now();
+	// One to create, in the last root, the install.  The zh_* calls let no relative write get this far.
+	return resolve_from(roots.back(), components, intent, real_path);
 }
 
 void PosixPath_Forget_Directory(const char * real_directory)
@@ -384,53 +349,30 @@ void split_search(const std::string & search, std::string & directory, std::stri
 	}
 }
 
-// The real directory an engine directory names in the current directory (or itself, when absolute);
-// "" for an empty one.  False when it does not exist, which for a listing means nothing is found, as
-// FindFirstFile finds nothing.
-bool real_directory_of_root(const std::string & engine_directory, std::string & real)
-{
-	if (engine_directory.empty()) {
-		real.clear();
-		return true;
-	}
-	// The current directory's (or an absolute path's) own copy: the overlays are listed separately
-	std::vector<std::string> components;
-	if (!split_components(engine_directory.c_str(), components)
-		|| !resolve_from(is_separator(engine_directory[0]) ? "/" : "", components, POSIX_PATH_EXISTING, real)) {
-		return false;
-	}
-	if (real == ".") real.clear();
-	return true;
-}
-
 // A directory's entries in every root that has it (P1): an absolute directory in itself, a relative one
-// in each overlay and then the current directory, merged by name without regard to case across roots
-// (a name an earlier root has is that root's), then byte order.  Without overlays it is entries_of, unchanged.
+// in each root in order (fileroots.h), merged by name without regard to case across roots (a name an
+// earlier root has is that root's), then byte order.  With one root it is entries_of, unchanged.
 std::vector<Entry> merged_entries_of(const std::string & engine_directory)
 {
-	std::vector<std::string> roots;
-	if (engine_directory.empty() || !is_separator(engine_directory[0])) {
-		roots = overlays_now();
+	std::vector<std::string> components;
+	if (!engine_directory.empty() && !split_components(engine_directory.c_str(), components)) {
+		return std::vector<Entry>();
 	}
+	const bool absolute = !engine_directory.empty() && is_separator(engine_directory[0]);
+	const std::vector<std::string> starts = absolute ? std::vector<std::string>(1, "/") : FileRoots_Roots();
 	std::vector<Entry> merged;
 	std::set<std::string> seen;
-	for (size_t r = 0; r <= roots.size(); ++r) {
+	for (size_t r = 0; r < starts.size(); ++r) {
 		std::string real;
-		if (r < roots.size()) {
-			std::vector<std::string> components;
-			if (engine_directory.empty()) {
-				real = roots[r];
-			}
-			else if (!split_components(engine_directory.c_str(), components)
-				|| !resolve_from(roots[r], components, POSIX_PATH_EXISTING, real)) {
-				continue;
-			}
+		if (engine_directory.empty()) {
+			real = starts[r];
 		}
-		else if (!real_directory_of_root(engine_directory, real)) {
-			continue;
+		else if (!resolve_from(starts[r], components, POSIX_PATH_EXISTING, real)) {
+			continue;		// this root has no such directory: FindFirstFile would find nothing in it
 		}
-		// A name an earlier root holds is that root's; within one root every entry stays, as without
-		// overlays (a case-sensitive volume can hold two names that differ only in case)
+		if (real == ".") real.clear();
+		// A name an earlier root holds is that root's; within one root every entry stays, as with one
+		// root (a case-sensitive volume can hold two names that differ only in case)
 		const std::vector<Entry> entries = entries_of(real);
 		std::set<std::string> here;
 		for (size_t i = 0; i < entries.size(); ++i) {
@@ -442,7 +384,7 @@ std::vector<Entry> merged_entries_of(const std::string & engine_directory)
 		}
 		seen.insert(here.begin(), here.end());
 	}
-	if (!roots.empty()) {
+	if (starts.size() > 1) {
 		std::sort(merged.begin(), merged.end(), [](const Entry & a, const Entry & b) { return a.name < b.name; });
 	}
 	return merged;
@@ -489,198 +431,4 @@ void PosixPath_List_Like_Win32(const std::string & current_directory, const std:
 				search_subdirectories, found);
 		}
 	}
-}
-
-// ---- the zh_* forwarders (zhio.h) ------------------------------------------------------------------
-
-namespace {
-
-bool resolve_or_fail(const char * path, PosixPathIntent intent, std::string & real)
-{
-	if (PosixPath_Resolve(path, intent, real)) {
-		return true;
-	}
-	errno = ENOENT;
-	return false;
-}
-
-void forget_parent(const std::string & real)
-{
-	PosixPath_Forget_Directory(parent_of(real).c_str());
-}
-
-// P1 step 2: true (and errno EROFS) when `path` is relative: the roots are never written.  Said once a
-// path, in the debug log, so the audit's two known writers - GameEngine::init's Data\INI\INIZH.big
-// and the patch check's PatchAccessTest.txt - show up as refused, and any writer the audit missed too.
-// Everything a write resolves is therefore absolute, which no overlay applies to.
-bool refuses_write(const char * path, const char * what)
-{
-	if (path == NULL || path[0] == '\0' || is_separator(path[0])) {
-		return false;
-	}
-	bool first;
-	{
-		std::lock_guard<std::mutex> guard(g_lock);
-		first = refused().insert(path).second;
-	}
-	if (first) {
-		// stderr as well as the debug log: WWDEBUG_WARNING is compiled out of a release build, and a
-		// refusal is what the harness (root-readonly-check.sh) and a bug report need to see
-		fprintf(stderr, "generals: refused to %s \"%s\": the install root is read-only (P1)\n", what, path);
-		WWDEBUG_WARNING(("PosixPath: refused to %s \"%s\": the install root is read-only (P1)\n", what, path));
-	}
-	errno = EROFS;
-	return true;
-}
-
-} // namespace
-
-FILE * zh_fopen(const char * path, const char * mode)
-{
-	const bool creates = mode != NULL && (mode[0] == 'w' || mode[0] == 'a');
-	const bool writes = mode != NULL && strchr(mode, '+') != NULL;
-	if ((creates || writes) && refuses_write(path, "write")) {
-		return NULL;
-	}
-	std::string real;
-	if (!resolve_or_fail(path, creates ? POSIX_PATH_CREATE_LEAF : POSIX_PATH_EXISTING, real)) {
-		return NULL;
-	}
-	FILE * file = fopen(real.c_str(), mode);
-	if (file != NULL && creates) {
-		forget_parent(real);
-	}
-	return file;
-}
-
-int zh_open(const char * path, int flags, int permissions)
-{
-	const bool creates = (flags & O_CREAT) != 0;
-	const bool writes = (flags & (O_WRONLY | O_RDWR | O_TRUNC | O_APPEND)) != 0;
-	if ((creates || writes) && refuses_write(path, "write")) {
-		return -1;
-	}
-	std::string real;
-	if (!resolve_or_fail(path, creates ? POSIX_PATH_CREATE_LEAF : POSIX_PATH_EXISTING, real)) {
-		return -1;
-	}
-	const int handle = open(real.c_str(), flags, permissions);
-	if (handle >= 0 && creates) {
-		forget_parent(real);
-	}
-	return handle;
-}
-
-int zh_access(const char * path, int mode)
-{
-	std::string real;
-	if (!resolve_or_fail(path, POSIX_PATH_EXISTING, real)) {
-		return -1;
-	}
-	return access(real.c_str(), mode);
-}
-
-int zh_remove(const char * path)
-{
-	if (refuses_write(path, "remove")) {
-		return -1;
-	}
-	std::string real;
-	if (!resolve_or_fail(path, POSIX_PATH_EXISTING, real)) {
-		return -1;
-	}
-	const int result = remove(real.c_str());
-	if (result == 0) {
-		forget_parent(real);
-	}
-	return result;
-}
-
-int zh_unlink(const char * path)
-{
-	if (refuses_write(path, "delete")) {
-		return -1;
-	}
-	std::string real;
-	if (!resolve_or_fail(path, POSIX_PATH_EXISTING, real)) {
-		return -1;
-	}
-	const int result = unlink(real.c_str());
-	if (result == 0) {
-		forget_parent(real);
-	}
-	return result;
-}
-
-int zh_rename(const char * from, const char * to)
-{
-	if (refuses_write(from, "rename") || refuses_write(to, "rename onto")) {
-		return -1;
-	}
-	std::string real_from, real_to;
-	if (!resolve_or_fail(from, POSIX_PATH_EXISTING, real_from) || !resolve_or_fail(to, POSIX_PATH_CREATE_LEAF, real_to)) {
-		return -1;
-	}
-	const int result = rename(real_from.c_str(), real_to.c_str());
-	if (result == 0) {
-		forget_parent(real_from);
-		forget_parent(real_to);
-	}
-	return result;
-}
-
-int zh_mkdir(const char * path)
-{
-	if (refuses_write(path, "create the directory")) {
-		return -1;
-	}
-	std::string real;
-	if (!resolve_or_fail(path, POSIX_PATH_CREATE_LEAF, real)) {
-		return -1;
-	}
-	const int result = mkdir(real.c_str(), 0777);
-	if (result == 0) {
-		forget_parent(real);
-	}
-	return result;
-}
-
-int zh_stat(const char * path, struct stat * status)
-{
-	std::string real;
-	if (!resolve_or_fail(path, POSIX_PATH_EXISTING, real)) {
-		return -1;
-	}
-	return stat(real.c_str(), status);
-}
-
-int zh_read_text(int handle, void * buffer, unsigned bytes)
-{
-	const ssize_t got = read(handle, buffer, bytes);
-	if (got <= 0) {
-		return (int)got;
-	}
-	char * in = (char *)buffer;
-	char * out = in;
-	for (ssize_t i = 0; i < got; ++i) {
-		if (in[i] != '\r') {
-			*out++ = in[i];
-		}
-		else if (i + 1 < got) {
-			if (in[i + 1] == '\n') ++i;
-			*out++ = in[i];
-		}
-		else {
-			char next;
-			const ssize_t peeked = read(handle, &next, 1);
-			if (peeked == 1 && next == '\n') {
-				*out++ = '\n';
-			}
-			else {
-				*out++ = '\r';
-				if (peeked == 1) lseek(handle, -1, SEEK_CUR);
-			}
-		}
-	}
-	return (int)(out - in);
 }

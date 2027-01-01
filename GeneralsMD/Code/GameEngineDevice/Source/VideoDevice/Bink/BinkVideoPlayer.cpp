@@ -55,7 +55,7 @@
 #include "Common/GameMemory.h"
 #include "Common/GlobalData.h"
 #include "Common/Registry.h"
-#include "installfallback.h"
+#include "fileroots.h"
 #if defined(_WIN32)
 #include <windows.h>
 #endif
@@ -273,11 +273,11 @@ void BinkVideoPlayer::setVolume( Real volume )
 	}
 }
 
-/// BinkOpen of a movie the exe's folder may not have: a build outside the player's Zero Hour reads its
-/// Data\Movies there (installfallback.h); anywhere else the path is opened as it is
+/// BinkOpen of a movie: the overlay's copy when it has one, else the install's (fileroots.h); an absolute
+/// path is opened as it is
 static HBINK openBinkFile( const char *path )
 {
-	return BinkOpen( InstallFallback_Resolve( path ).c_str(), BINKPRELOADALL );
+	return BinkOpen( FileRoots_Read_Path( path ).c_str(), BINKPRELOADALL );
 }
 
 /// the movie out of a -mod folder; most mods put theirs under Data\English\Movies, whatever the player's language

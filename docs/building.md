@@ -24,8 +24,8 @@ The game files are your own Zero Hour's, and the exe finds them as the Mac and L
 (`Main/InstallRoot.h`): in every Steam library, the folder Zero Hour registered (retail, First Decade,
 the EA app), and the EA, Origin and GOG folders under Program Files. Found nowhere, it asks for the
 folder once and remembers it in the registry (`HKEY_CURRENT_USER`). `-root "<Zero Hour folder>"` names
-it outright. Every file `GeneralsMD/Run/` has wins over the install's (`installfallback.h`), and nothing
-is written into the install.
+it outright. Every file `GeneralsMD/Run/` has wins over the install's: the two are the roots every relative
+read searches, `Run/` first (`WWLib/fileroots.h`), and neither is ever written.
 
 **Prerequisites:**
 - Visual Studio 2022 with the **Desktop development with C++** workload (includes ATL, which `PreRTS.h` needs; Build Tools installs need `Microsoft.VisualStudio.Component.VC.ATL`).

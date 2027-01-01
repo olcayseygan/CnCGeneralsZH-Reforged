@@ -65,6 +65,7 @@
 #include	<string.h>
 #include "win.h"
 #include "zhio.h"
+#include "fileroots.h"	// Windows: the overlays read first, no root written (zhio.h does both off Windows)
 #include	<limits.h>
 #include	<errno.h>
 #if !defined(_WIN32)
@@ -483,7 +484,7 @@ int RawFileClass::Open(int rights)
 
 			case READ:
 				#if defined(_WIN32)
-					Handle = CreateFileA(Filename, GENERIC_READ, FILE_SHARE_READ,
+					Handle = CreateFileA(FileRoots_Read_Path(Filename).c_str(), GENERIC_READ, FILE_SHARE_READ,
 												NULL, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, NULL);
 				#else
 					Handle = zh_open(Filename, O_RDONLY, 0);
@@ -492,8 +493,8 @@ int RawFileClass::Open(int rights)
 
 			case WRITE:
 				#if defined(_WIN32)
-					Handle = CreateFileA(Filename, GENERIC_WRITE, 0,
-												NULL, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, NULL);
+					Handle = FileRoots_Refuses_Write(Filename, "write") ? NULL_HANDLE
+						: CreateFileA(Filename, GENERIC_WRITE, 0, NULL, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, NULL);
 				#else
 					// CREATE_ALWAYS.  POSIX has no share mode, so the 0 above - nobody else may open
 					// the file while it is written - has no equivalent here and is not enforced.
@@ -505,8 +506,8 @@ int RawFileClass::Open(int rights)
 				#if defined(_WIN32)
 					// SKB 5/13/99 use OPEN_ALWAYS instead of CREATE_ALWAYS so that files
 					//					does not get destroyed.
-					Handle = CreateFileA(Filename, GENERIC_READ | GENERIC_WRITE, 0,
-												NULL, OPEN_ALWAYS, FILE_ATTRIBUTE_NORMAL, NULL);
+					Handle = FileRoots_Refuses_Write(Filename, "write") ? NULL_HANDLE
+						: CreateFileA(Filename, GENERIC_READ | GENERIC_WRITE, 0, NULL, OPEN_ALWAYS, FILE_ATTRIBUTE_NORMAL, NULL);
 				#else
 					// OPEN_ALWAYS: create it if it is missing, and no O_TRUNC, for SKB's reason above.
 					Handle = zh_open(Filename, O_RDWR | O_CREAT, 0666);
@@ -584,7 +585,7 @@ bool RawFileClass::Is_Available(int forced)
 	for (;;) {
 
 		#if defined(_WIN32)
-			Handle = CreateFileA(Filename, GENERIC_READ, FILE_SHARE_READ,
+			Handle = CreateFileA(FileRoots_Read_Path(Filename).c_str(), GENERIC_READ, FILE_SHARE_READ,
 											NULL, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, NULL);
 		#else
 			Handle = zh_open(Filename, O_RDONLY, 0);
@@ -1047,7 +1048,7 @@ int RawFileClass::Delete(void)
 
 		int deleteok;
 		#if defined(_WIN32)
-			deleteok=DeleteFile(Filename);
+			deleteok=!FileRoots_Refuses_Write(Filename, "delete") && DeleteFile(Filename);
 		#else
 			deleteok=(zh_unlink(Filename)==0);
 		#endif

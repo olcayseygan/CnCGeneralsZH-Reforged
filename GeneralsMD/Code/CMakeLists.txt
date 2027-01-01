@@ -478,8 +478,8 @@ set(WWLIB_SOURCES
   ${WW}/WWLib/Except.cpp     ${WW}/WWLib/FastAllocator.cpp
   ${WW}/WWLib/ffactory.cpp   ${WW}/WWLib/fixed.cpp      ${WW}/WWLib/md5.cpp
   ${WW}/WWLib/gcd_lcm.cpp    ${WW}/WWLib/hash.cpp
+  ${WW}/WWLib/fileroots.cpp
   ${WW}/WWLib/hsv.cpp        ${WW}/WWLib/ini.cpp        ${WW}/WWLib/int.cpp
-  ${WW}/WWLib/installfallback.cpp
   ${WW}/WWLib/jshell.cpp     ${WW}/WWLib/keyboard.cpp   ${WW}/WWLib/LaunchWeb.cpp
   ${WW}/WWLib/lcw.cpp        ${WW}/WWLib/load.cpp       ${WW}/WWLib/mixfile.cpp
   ${WW}/WWLib/mono.cpp       ${WW}/WWLib/mpmath.cpp     ${WW}/WWLib/mpu.cpp
@@ -498,7 +498,8 @@ set(WWLIB_SOURCES
   ${WW}/WWLib/trim.cpp       ${WW}/WWLib/vector.cpp     ${WW}/WWLib/verchk.cpp
   ${WW}/WWLib/widestring.cpp ${WW}/WWLib/win.cpp        ${WW}/WWLib/WWCOMUtil.cpp
   ${WW}/WWLib/wwfile.cpp     ${WW}/WWLib/wwfont.cpp     ${WW}/WWLib/wwstring.cpp
-  ${WW}/WWLib/xpipe.cpp      ${WW}/WWLib/xstraw.cpp     ${WW}/WWLib/xsurface.cpp)
+  ${WW}/WWLib/xpipe.cpp      ${WW}/WWLib/xstraw.cpp     ${WW}/WWLib/xsurface.cpp
+  ${WW}/WWLib/zhio.cpp)
 # Windows on Arm leaves mpu.cpp out, as the build off Windows does (the POSIX list below says why nothing
 # needs it): its four functions read the x86 time-stamp counter, which ARM64 does not have.
 if(CMAKE_CXX_COMPILER_ARCHITECTURE_ID STREQUAL "ARM64")
@@ -548,9 +549,9 @@ if(ZH_PLATFORM_POSIX)
     # against QueryPerformanceCounter.  Nothing calls any of the four - cpudetect.cpp and Except.cpp
     # include mpu.h and use nothing from it, and cpudetect reads __rdtsc itself.
     ${WW}/WWLib/mpu.cpp)
-  # And one POSIX-only file: the engine's paths resolved against a POSIX file system, and the zh_*
-  # forwarders built on it (C1, decisions D1 and D4).  WWLib because RawFileClass and GameEngine both
-  # link it, and the resolver has to work before any engine subsystem exists.
+  # And one POSIX-only file: the engine's paths resolved against a POSIX file system, which the zh_*
+  # calls (zhio.cpp) are built on there (C1, decisions D1 and D4).  WWLib because RawFileClass and
+  # GameEngine both link it, and the resolver has to work before any engine subsystem exists.
   list(APPEND WWLIB_SOURCES ${WW}/WWLib/posixpath.cpp)
 endif()
 add_library(wwlib STATIC ${ZH_NOT_YET_PORTABLE} ${WWLIB_SOURCES})
@@ -2141,8 +2142,8 @@ target_link_options(generals PRIVATE /MAP)
 set_target_properties(generals PROPERTIES CXX_STANDARD 17)
 target_link_libraries(generals PRIVATE gameenginedevice installroot
   winmm dsound wsock32 ole32 oleaut32 uuid gdiplus msimg32 shell32)
-# The game reads its data relative to the working directory, Run/, which holds the fork's own files;
-# what Run/ does not have comes from the player's Zero Hour install (installfallback.h).
+# Run/ holds the fork's own files.  It is the first of the roots a relative read searches, the player's
+# Zero Hour install the second (fileroots.h); nothing is written into either.
 add_custom_command(TARGET generals POST_BUILD
   COMMAND ${CMAKE_COMMAND} -E copy_if_different
           $<TARGET_FILE:generals> ${CMAKE_CURRENT_SOURCE_DIR}/../Run/
@@ -3303,11 +3304,10 @@ add_lib_test(test_glyph_rasteriser glyphrasteriser)
 # D6b: FontCharsClass, the game's own, drawing with FreeType off Windows: GDI's arithmetic around the
 # rasteriser, through the class's public face.
 add_lib_test(test_fontchars ww3d2 glyphrasteriser wwsaveload wwlib wwmath wwdebug)
-# installfallback.h: the Zero Hour folder a generals.exe outside it (a build in GeneralsMD\Run) reads the
-# game from - -root, the exe's own folder, the Steam libraries - and which folder a relative read is
-# answered from.  Plain logic over the file system, so on every platform; the registry is Windows' alone.
-add_lib_test(test_install_fallback wwlib wwdebug)
-target_include_directories(test_install_fallback PRIVATE ${WW}/WWLib)
+# fileroots.h: which root a relative read is answered from - the overlays first, then the install - and
+# that no relative path is ever written, through the zh_* calls.  On every platform.
+add_lib_test(test_fileroots wwlib wwdebug)
+target_include_directories(test_fileroots PRIVATE ${WW}/WWLib)
 
 # Render2DClass clamps a texture it loads by name (the title screen's pale first row and column).
 add_lib_test(test_render2d ww3d2 wwsaveload wwlib wwmath wwdebug)

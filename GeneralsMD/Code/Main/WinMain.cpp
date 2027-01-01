@@ -85,7 +85,7 @@
 #include "GeneratedVersion.h"
 #include "Resource.h"
 #include "wwdebug.h"
-#include "installfallback.h"
+#include "fileroots.h"
 #include "InstallRoot.h"
 #include "StartUp.h"
 
@@ -1438,10 +1438,21 @@ static void rememberInstallPath( const char *key, const std::string &folder )
 		DEBUG_LOG(( "WinMain - could not remember %s in the registry; it will be asked for again\n", folder.c_str() ));
 }
 
+/// The same folder, whatever the case and a trailing separator: -root naming the exe's own folder.
+static Bool sameFolder( const char *a, const char *b )
+{
+	std::string x = a, y = b;
+	while( !x.empty() && (x[ x.size() - 1 ] == '\\' || x[ x.size() - 1 ] == '/') )
+		x.erase( x.size() - 1 );
+	while( !y.empty() && (y[ y.size() - 1 ] == '\\' || y[ y.size() - 1 ] == '/') )
+		y.erase( y.size() - 1 );
+	return _stricmp( x.c_str(), y.c_str() ) == 0;
+}
+
 /** Where this exe reads the game from, found as PosixMain finds it (InstallRoot.h): -root, the exe's own
 	* folder, the remembered InstallPath, the known places, then the player's choice, remembered so it is asked
-	* once.  The working directory stays the exe's; a root elsewhere is where installfallback.h answers every
-	* relative read the exe's folder cannot.  FALSE to quit, having said why.  The command line through
+	* once.  It is the last of the roots a relative read searches, after the exe's folder, which holds the
+	* fork's own files (fileroots.h), as PosixMain sets them.  FALSE to quit, having said why.  The command line through
 	* CommandLineToArgvW, because a Steam path has spaces in it and findEarlyCommandLineValue stops at the first. */
 static Bool chooseInstallRoot( const char *executableFolder )
 {
@@ -1498,11 +1509,17 @@ static Bool chooseInstallRoot( const char *executableFolder )
 		rememberInstallPath( "Software\\Electronic Arts\\EA Games\\Command and Conquer Generals Zero Hour", choice.root );
 	if( choice.writeGeneralsInstallPath )
 		rememberInstallPath( "Software\\Electronic Arts\\EA Games\\Generals", choice.generals );
-	if( choice.source != ROOT_FROM_EXECUTABLE )
+	// The roots every relative read searches, in order (fileroots.h): the exe's folder, which holds the
+	// fork's own files, then the install when it is somewhere else.  The exe's folder is the working
+	// directory, as EA set it above, and is spelled "" so that its names stay relative: a name that comes
+	// out past MAX_PATH with the folder in front of it is not listed by FindFirstFileA (crash report 1199).
+	std::vector<std::string> roots( 1, std::string() );
+	if( choice.source != ROOT_FROM_EXECUTABLE && !sameFolder( choice.root.c_str(), executableFolder ) )
 	{
-		InstallFallback_Set_Root( choice.root );
+		roots.push_back( choice.root );
 		DEBUG_LOG(( "WinMain - the game's files are read from %s, %s's own first\n", choice.root.c_str(), executableFolder ));
 	}
+	FileRoots_Set_Roots( roots );
 	return TRUE;
 }
 
@@ -1567,7 +1584,8 @@ Int APIENTRY WinMain( HINSTANCE hInstance, HINSTANCE hPrevInstance,
 		}
 		::SetCurrentDirectory(buffer);
 
-		// The game's files, when this exe is not in the player's Zero Hour folder: a build in GeneralsMD\Run.
+		// The player's Zero Hour folder, read after this one when this exe is not in it (a build in
+		// GeneralsMD\Run, the release zip).
 		if( !chooseInstallRoot( buffer ) )
 		{
 			return 1;
@@ -1656,18 +1674,19 @@ Int APIENTRY WinMain( HINSTANCE hInstance, HINSTANCE hPrevInstance,
 		static const char *localizedPathFormat = "Data/%s/";
 		snprintf(filePath, ARRAY_SIZE(filePath), localizedPathFormat, GetRegistryLanguage().str());
 		strlcat( filePath, fileName, ARRAY_SIZE(filePath) );
-		FILE *fileImage = fopen(filePath, "r");
+		const std::string localized = FileRoots_Read_Path(filePath);
+		FILE *fileImage = fopen(localized.c_str(), "r");
 		if (fileImage) {
 			fclose(fileImage);
-			gLoadScreenBitmap = (HBITMAP)LoadImage(hInstance, filePath, IMAGE_BITMAP, 0, 0, LR_SHARED|LR_LOADFROMFILE);
+			gLoadScreenBitmap = (HBITMAP)LoadImage(hInstance, localized.c_str(), IMAGE_BITMAP, 0, 0, LR_SHARED|LR_LOADFROMFILE);
 		}
 		else {
-			gLoadScreenBitmap = (HBITMAP)LoadImage(hInstance, InstallFallback_Resolve(fileName).c_str(), IMAGE_BITMAP, 0, 0, LR_SHARED|LR_LOADFROMFILE);
+			gLoadScreenBitmap = (HBITMAP)LoadImage(hInstance, FileRoots_Read_Path(fileName).c_str(), IMAGE_BITMAP, 0, 0, LR_SHARED|LR_LOADFROMFILE);
 		}
 #else
 		
 		// in release, the file only ever lives in the root dir
-		gLoadScreenBitmap = (HBITMAP)LoadImage(hInstance, InstallFallback_Resolve("Install_Final.bmp").c_str(), IMAGE_BITMAP, 0, 0, LR_SHARED|LR_LOADFROMFILE);
+		gLoadScreenBitmap = (HBITMAP)LoadImage(hInstance, FileRoots_Read_Path("Install_Final.bmp").c_str(), IMAGE_BITMAP, 0, 0, LR_SHARED|LR_LOADFROMFILE);
 #endif
 
 

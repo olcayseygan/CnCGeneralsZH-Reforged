@@ -1610,6 +1610,8 @@ static void drawBar( GameWindow *window, WinInstanceData *instData )
 	enum { ROWS_TOP = 302, ROW_GAP = 6, OPEN_GAP = 12 };
 	Int slide;
 	const IRegion2D bar = homeBarGround( window, HOST_MODE_CLASSIC, s_barSince, pressClose, slide );
+	if (TheGameSpyInfo == NULL)
+		return;		// signed out with the bar open, and the hub is still fading out
 	drawBarFoot( bar );
 	Column rows;
 	rows.pane = window;

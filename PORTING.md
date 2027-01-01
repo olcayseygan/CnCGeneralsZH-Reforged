@@ -175,8 +175,7 @@ Conquer Generals Zero Hour Data` on macOS, `$XDG_DATA_HOME` or `~/.local/share/C
 Zero Hour Data` on Linux. `ZH_USER_DATA_DIR` overrides it.
 
 New switches, all platforms unless noted: `-hiddenwindow` (POSIX: windowed, never shown), `-offscreen` (POSIX: no
-window at all), `-writableRoot` (POSIX, a test
-harness's control, never a player's switch), and `-noDynamicLOD`, `-noaudio`, `-nologo` and `-novideo`,
+window at all), and `-noDynamicLOD`, `-noaudio`, `-nologo` and `-novideo`,
 which are now accepted in Release. A hidden or offscreen run is silent unless `ZH_ALLOW_AUDIO=1`.
 `ZH_UNATTENDED=1` (or `-headless`) makes the message boxes that could wait for a person print to stderr and exit
 instead.

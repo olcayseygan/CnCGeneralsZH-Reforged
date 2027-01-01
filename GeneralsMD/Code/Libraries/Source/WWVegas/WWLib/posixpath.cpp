@@ -74,8 +74,6 @@ std::vector<std::string> & overlays()			// P1: read roots before the current dir
 	return s_overlays;
 }
 
-bool g_root_read_only = false;					// P1 step 2; set once, before the engine starts
-
 std::set<std::string> & refused()				// relative writes already logged, under g_lock
 {
 	static std::set<std::string> s_refused;
@@ -214,8 +212,7 @@ bool resolve_from(const std::string & start, const std::vector<std::string> & co
 			current = join(current, on_disk);
 			continue;
 		}
-		if (intent == POSIX_PATH_EXISTING || intent == POSIX_PATH_EXISTING_IN_ROOT
-			|| (intent == POSIX_PATH_CREATE_LEAF && !last)) {
+		if (intent == POSIX_PATH_EXISTING || (intent == POSIX_PATH_CREATE_LEAF && !last)) {
 			return false;
 		}
 		missing = true;
@@ -291,18 +288,6 @@ void PosixPath_Set_Overlays(const std::vector<std::string> & real_directories)
 std::vector<std::string> PosixPath_Overlays()
 {
 	return overlays_now();
-}
-
-void PosixPath_Set_Root_Read_Only(bool read_only)
-{
-	std::lock_guard<std::mutex> guard(g_lock);
-	g_root_read_only = read_only;
-}
-
-bool PosixPath_Root_Read_Only()
-{
-	std::lock_guard<std::mutex> guard(g_lock);
-	return g_root_read_only;
 }
 
 void PosixPath_Forget_Directory(const char * real_directory)
@@ -409,7 +394,9 @@ bool real_directory_of_root(const std::string & engine_directory, std::string & 
 		return true;
 	}
 	// The current directory's (or an absolute path's) own copy: the overlays are listed separately
-	if (!PosixPath_Resolve(engine_directory.c_str(), POSIX_PATH_EXISTING_IN_ROOT, real)) {
+	std::vector<std::string> components;
+	if (!split_components(engine_directory.c_str(), components)
+		|| !resolve_from(is_separator(engine_directory[0]) ? "/" : "", components, POSIX_PATH_EXISTING, real)) {
 		return false;
 	}
 	if (real == ".") real.clear();
@@ -522,9 +509,10 @@ void forget_parent(const std::string & real)
 	PosixPath_Forget_Directory(parent_of(real).c_str());
 }
 
-// P1 step 2: true (and errno EROFS) when `path` is relative and the roots are read-only.  Said once a
+// P1 step 2: true (and errno EROFS) when `path` is relative: the roots are never written.  Said once a
 // path, in the debug log, so the audit's two known writers - GameEngine::init's Data\INI\INIZH.big
 // and the patch check's PatchAccessTest.txt - show up as refused, and any writer the audit missed too.
+// Everything a write resolves is therefore absolute, which no overlay applies to.
 bool refuses_write(const char * path, const char * what)
 {
 	if (path == NULL || path[0] == '\0' || is_separator(path[0])) {
@@ -533,9 +521,6 @@ bool refuses_write(const char * path, const char * what)
 	bool first;
 	{
 		std::lock_guard<std::mutex> guard(g_lock);
-		if (!g_root_read_only) {
-			return false;
-		}
 		first = refused().insert(path).second;
 	}
 	if (first) {
@@ -558,7 +543,7 @@ FILE * zh_fopen(const char * path, const char * mode)
 		return NULL;
 	}
 	std::string real;
-	if (!resolve_or_fail(path, creates ? POSIX_PATH_CREATE_LEAF : (writes ? POSIX_PATH_EXISTING_IN_ROOT : POSIX_PATH_EXISTING), real)) {
+	if (!resolve_or_fail(path, creates ? POSIX_PATH_CREATE_LEAF : POSIX_PATH_EXISTING, real)) {
 		return NULL;
 	}
 	FILE * file = fopen(real.c_str(), mode);
@@ -576,7 +561,7 @@ int zh_open(const char * path, int flags, int permissions)
 		return -1;
 	}
 	std::string real;
-	if (!resolve_or_fail(path, creates ? POSIX_PATH_CREATE_LEAF : (writes ? POSIX_PATH_EXISTING_IN_ROOT : POSIX_PATH_EXISTING), real)) {
+	if (!resolve_or_fail(path, creates ? POSIX_PATH_CREATE_LEAF : POSIX_PATH_EXISTING, real)) {
 		return -1;
 	}
 	const int handle = open(real.c_str(), flags, permissions);
@@ -601,7 +586,7 @@ int zh_remove(const char * path)
 		return -1;
 	}
 	std::string real;
-	if (!resolve_or_fail(path, POSIX_PATH_EXISTING_IN_ROOT, real)) {
+	if (!resolve_or_fail(path, POSIX_PATH_EXISTING, real)) {
 		return -1;
 	}
 	const int result = remove(real.c_str());
@@ -617,7 +602,7 @@ int zh_unlink(const char * path)
 		return -1;
 	}
 	std::string real;
-	if (!resolve_or_fail(path, POSIX_PATH_EXISTING_IN_ROOT, real)) {
+	if (!resolve_or_fail(path, POSIX_PATH_EXISTING, real)) {
 		return -1;
 	}
 	const int result = unlink(real.c_str());
@@ -633,7 +618,7 @@ int zh_rename(const char * from, const char * to)
 		return -1;
 	}
 	std::string real_from, real_to;
-	if (!resolve_or_fail(from, POSIX_PATH_EXISTING_IN_ROOT, real_from) || !resolve_or_fail(to, POSIX_PATH_CREATE_LEAF, real_to)) {
+	if (!resolve_or_fail(from, POSIX_PATH_EXISTING, real_from) || !resolve_or_fail(to, POSIX_PATH_CREATE_LEAF, real_to)) {
 		return -1;
 	}
 	const int result = rename(real_from.c_str(), real_to.c_str());

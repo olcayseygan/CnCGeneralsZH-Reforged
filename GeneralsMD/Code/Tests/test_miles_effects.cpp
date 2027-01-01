@@ -19,6 +19,7 @@
 
 #include <math.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 
 #include <chrono>
@@ -35,7 +36,22 @@ static const unsigned TONE_RATE = 22050;
 static const double TONE_PI = 3.14159265358979323846;	// MSVC's math.h gives M_PI only on request
 static const double TONE_AMPLITUDE = 8000.0;
 static const int LOGIC_FRAMES_PER_SECOND = 60;	// the logic clock AIL_ex_mix_to_frame counts
-static const char CAPTURE_PATH[] = "test_miles_effects.wav";
+// The capture goes to the temp directory: a relative path is the install root, never written.
+static std::string temp_file(const char *name)
+{
+	const char *temp = getenv("TMPDIR");
+#ifdef _WIN32
+	if (temp == NULL || *temp == '\0') temp = getenv("TEMP");
+	std::string path = (temp != NULL && *temp != '\0') ? temp : ".";
+#else
+	std::string path = (temp != NULL && *temp != '\0') ? temp : "/tmp";
+#endif
+	if (path[path.size() - 1] != '/' && path[path.size() - 1] != '\\') path += '/';
+	return path + name;
+}
+
+static const std::string CAPTURE_FILE = temp_file("test_miles_effects.wav");
+static const char *const CAPTURE_PATH = CAPTURE_FILE.c_str();
 
 static void put16(unsigned char *p, unsigned value) { p[0] = (unsigned char)value; p[1] = (unsigned char)(value >> 8); }
 static void put32(unsigned char *p, unsigned value) { put16(p, value & 0xffff); put16(p + 2, value >> 16); }

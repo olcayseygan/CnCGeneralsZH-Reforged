@@ -160,7 +160,10 @@ unsigned run_suite(const std::string & root, const char * where)
 	}
 
 	// ---- openFile for writing creates the directories along the path ----
-	File * file = files.openFile("SAVE\\Slot 1\\Deep\\game.sav", File::WRITE | File::CREATE | File::TRUNCATE | File::BINARY);
+	// Every write goes to an absolute path: a relative one would be the install root, which is never
+	// written (posixpath.h).  Reads stay relative.
+	const std::string at = root + "/";
+	File * file = files.openFile((at + "SAVE\\Slot 1\\Deep\\game.sav").c_str(), File::WRITE | File::CREATE | File::TRUNCATE | File::BINARY);
 	CHECK(file != NULL);
 	if (file != NULL) {
 		CHECK_EQ(file->write("saved", 5), 5);
@@ -175,14 +178,14 @@ unsigned run_suite(const std::string & root, const char * where)
 	CHECK(is_directory(root + "/Abs/Dir"));
 	CHECK(!is_directory(root + root));
 	// A dot belongs to a directory name too, and an extensionless leaf is still a file.
-	file = files.openFile("Saves.v2\\Slot\\checkpoint", File::WRITE | File::CREATE | File::BINARY);
+	file = files.openFile((at + "Saves.v2\\Slot\\checkpoint").c_str(), File::WRITE | File::CREATE | File::BINARY);
 	CHECK(file != NULL);
 	if (file != NULL) { CHECK_EQ(file->write("ok", 2), 2); file->close(); }
 	CHECK_STR(read_file(root + "/Saves.v2/Slot/checkpoint").c_str(), "ok");
 	CHECK(!is_directory(root + "/Saves.v2/Slot/checkpoint"));
 	if (sensitive) {
 		// An existing directory in another case is used, not created again beside it.
-		file = files.openFile("save\\SLOT 1\\deep\\other.sav", File::WRITE | File::CREATE | File::TRUNCATE | File::BINARY);
+		file = files.openFile((at + "save\\SLOT 1\\deep\\other.sav").c_str(), File::WRITE | File::CREATE | File::TRUNCATE | File::BINARY);
 		CHECK(file != NULL);
 		if (file != NULL) file->close();
 		CHECK(!is_directory(root + "/save"));
@@ -266,10 +269,10 @@ unsigned run_suite(const std::string & root, const char * where)
 	CHECK(!files.getFileInfo(AsciiString("Data\\INI\\absent.ini"), &info));
 
 	// ---- createDirectory: one level, false when it exists or its parent does not ----
-	CHECK(files.createDirectory(AsciiString("SAVE\\Replays")));
+	CHECK(files.createDirectory(AsciiString((at + "SAVE\\Replays").c_str())));
 	CHECK(is_directory(root + "/SAVE/Replays"));
-	CHECK(!files.createDirectory(AsciiString("save\\replays")));
-	CHECK(!files.createDirectory(AsciiString("NoParent\\Child")));
+	CHECK(!files.createDirectory(AsciiString((at + "save\\replays").c_str())));
+	CHECK(!files.createDirectory(AsciiString((at + "NoParent\\Child").c_str())));
 	CHECK(!files.createDirectory(AsciiString("")));
 
 	// ---- the operations engine code used to make directly (C1, decision D3) ----
@@ -279,36 +282,36 @@ unsigned run_suite(const std::string & root, const char * where)
 	times[0].tv_sec = times[1].tv_sec = 1044835200;
 	times[0].tv_usec = times[1].tv_usec = 0;
 	utimes((root + "/Replays/Last Replay.rep").c_str(), times);
-	CHECK(files.copyFile("replays\\LAST REPLAY.rep", "Replays\\Kept.rep", TRUE));
+	CHECK(files.copyFile("replays\\LAST REPLAY.rep", (at + "Replays\\Kept.rep").c_str(), TRUE));
 	CHECK_STR(read_file(root + "/Replays/Kept.rep").c_str(), "GENREP-bytes");
 	struct stat copied;
 	CHECK(stat((root + "/Replays/Kept.rep").c_str(), &copied) == 0 && copied.st_mtime == 1044835200);
 	write_file(root + "/Replays/Kept.rep", "older");
-	CHECK(!files.copyFile("Replays\\Last Replay.rep", "Replays\\Kept.rep", TRUE));		// failIfExists
+	CHECK(!files.copyFile("Replays\\Last Replay.rep", (at + "Replays\\Kept.rep").c_str(), TRUE));		// failIfExists
 	CHECK_STR(read_file(root + "/Replays/Kept.rep").c_str(), "older");
-	CHECK(files.copyFile("Replays\\Last Replay.rep", "Replays\\Kept.rep", FALSE));		// replaced
+	CHECK(files.copyFile("Replays\\Last Replay.rep", (at + "Replays\\Kept.rep").c_str(), FALSE));		// replaced
 	CHECK_STR(read_file(root + "/Replays/Kept.rep").c_str(), "GENREP-bytes");
-	CHECK(!files.copyFile("Replays\\Kept.rep", "replays\\kept.REP", FALSE));			// onto itself
+	CHECK(!files.copyFile("Replays\\Kept.rep", (at + "replays\\kept.REP").c_str(), FALSE));			// onto itself
 	CHECK_STR(read_file(root + "/Replays/Kept.rep").c_str(), "GENREP-bytes");
-	CHECK(!files.copyFile("Replays\\Absent.rep", "Replays\\X.rep", FALSE));
-	CHECK(!files.copyFile("Replays", "Replays\\Dir.rep", FALSE));						// a directory is not a file
+	CHECK(!files.copyFile("Replays\\Absent.rep", (at + "Replays\\X.rep").c_str(), FALSE));
+	CHECK(!files.copyFile("Replays", (at + "Replays\\Dir.rep").c_str(), FALSE));						// a directory is not a file
 	CHECK(!files.doesFileExist("Replays\\Dir.rep"));
 
 	// deleteFile: one file, in any case spelling; never a directory, empty or not.
-	CHECK(files.deleteFile("REPLAYS\\kept.rep"));
+	CHECK(files.deleteFile((at + "REPLAYS\\kept.rep").c_str()));
 	CHECK(!files.doesFileExist("Replays\\Kept.rep"));
-	CHECK(!files.deleteFile("Replays\\Kept.rep"));
+	CHECK(!files.deleteFile((at + "Replays\\Kept.rep").c_str()));
 	make_directory(root + "/Replays/Empty");
-	CHECK(!files.deleteFile("Replays\\Empty"));
+	CHECK(!files.deleteFile((at + "Replays\\Empty").c_str()));
 	CHECK(is_directory(root + "/Replays/Empty"));
 
 	// moveFileReplacing: over an existing file, which is gone afterwards.
 	write_file(root + "/Replays/cache.txt.123", "new");
 	write_file(root + "/Replays/cache.txt", "old");
-	CHECK(files.moveFileReplacing("Replays\\cache.txt.123", "replays\\CACHE.TXT"));
+	CHECK(files.moveFileReplacing((at + "Replays\\cache.txt.123").c_str(), (at + "replays\\CACHE.TXT").c_str()));
 	CHECK_STR(read_file(root + "/Replays/cache.txt").c_str(), "new");
 	CHECK(!files.doesFileExist("Replays\\cache.txt.123"));
-	CHECK(!files.moveFileReplacing("Replays\\cache.txt.123", "Replays\\cache.txt"));
+	CHECK(!files.moveFileReplacing((at + "Replays\\cache.txt.123").c_str(), (at + "Replays\\cache.txt").c_str()));
 
 	// getFilesInDirectory: files only, bare names, matching the pattern, current directory untouched.
 	write_file(root + "/Replays/00000001.sav", "");

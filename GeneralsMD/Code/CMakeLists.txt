@@ -2529,8 +2529,8 @@ if(ZH_PLATFORM_POSIX)
     set_tests_properties(ini_crlf_check PROPERTIES ENVIRONMENT "ZH_DATA_DIR=${ZH_GAME_DATA}")
   endif()
   # P1 step 2: the roots are read-only - GameEngine::init's INIZH.big delete is refused, the farm and the
-  # install are unchanged after a skirmish; -writableRoot in a root with no links does delete; and a run
-  # from inside an app bundle logs to the user data's Logs, not into the bundle.
+  # install are unchanged after a skirmish; and a run from inside an app bundle logs to the user data's
+  # Logs, not into the bundle.
   # P1 step 3: every path the game can open resolves the same in Windows' one-folder shape and in the
   # package's root plus -overlay (the staged overlay), path by path, with an archive-order control.
   add_test(NAME packaging_resolution_check

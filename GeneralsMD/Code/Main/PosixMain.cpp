@@ -427,16 +427,8 @@ int main( int argc, char *argv[] )
 		PosixPath_Set_Overlays( overlays );
 		for (size_t i = 0; i < overlays.size(); ++i)
 			fprintf( stderr, "generals: overlay %s, searched before the install\n", overlays[i].c_str() );
-		// The roots are read-only (P1 step 2): nothing the engine addresses relative to the install, the
-		// Data\INI\INIZH.big deletion in GameEngine::init included, can change it.  -writableRoot is a
-		// harness's armed control, never a player's switch.
-		Bool writableRoot = FALSE;
-		for (int i = 1; i < argc; ++i)
-			if (strcasecmp( argv[i], "-writableRoot" ) == 0)
-				writableRoot = TRUE;
-		PosixPath_Set_Root_Read_Only( !writableRoot );
-		if (writableRoot)
-			fprintf( stderr, "generals: -writableRoot: the install root is WRITABLE for this run\n" );
+		// The roots are read-only (P1 step 2, posixpath.h): nothing the engine addresses relative to the
+		// install, the Data\INI\INIZH.big deletion in GameEngine::init included, can change it.
 
 		// The window mode, as WinMain settles it: Options.ini's saved mode, then the command line over it.
 		{

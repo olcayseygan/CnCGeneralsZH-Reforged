@@ -28,7 +28,8 @@ TEST(supply_center_cleanup_keeps_saved_counts_and_lists_consistent)
 {
 	CHECK(bootOnce());
 	SupplyCenterSaveLogic world;
-	const char *path = "test_supply_center_save_tmp.bin";
+	const std::string pathInTemp = (std::filesystem::temp_directory_path() / "test_supply_center_save_tmp.bin").string();	// never the install root
+	const char *path = pathInTemp.c_str();
 	// Exercise both ordinary warehouses and the empty-list underflow case.
 	for (Int warehouseCount = 0; warehouseCount <= 2; warehouseCount += 2)
 	{

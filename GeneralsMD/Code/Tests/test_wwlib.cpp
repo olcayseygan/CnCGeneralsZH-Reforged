@@ -16,6 +16,7 @@
 
 #include <atomic>	/* the B14 thread tests below share flags between threads */
 #include <string>	/* next_thread_name */
+#include <stdlib.h>	/* getenv */
 #include <chrono>	/* mutexclass_timed_acquire_gives_up_and_says_so times its wait finer than Clock_Milliseconds_Coarse */
 
 #include "global.h"       /* UINT4 / PROTO_LIST, which md5.h assumes */
@@ -1258,7 +1259,22 @@ TEST(ramfile_read_write_seek)
 // past 2GB, or anything about a path with a backslash in it (C1's).
 //////////////////////////////////////////////////////////////////////////////
 
-static const char *RAWFILE_TEST_NAME = "test_wwlib_rawfile.tmp";
+/* The scratch files go to the temp directory: a relative path is the install root, never written. */
+static std::string temp_file(const char *name)
+{
+	const char *temp = getenv("TMPDIR");
+#ifdef _WIN32
+	if (temp == NULL || *temp == '\0') temp = getenv("TEMP");
+	std::string path = (temp != NULL && *temp != '\0') ? temp : ".";
+#else
+	std::string path = (temp != NULL && *temp != '\0') ? temp : "/tmp";
+#endif
+	if (path[path.size() - 1] != '/' && path[path.size() - 1] != '\\') path += '/';
+	return path + name;
+}
+
+static const std::string RAWFILE_TEST_PATH = temp_file("test_wwlib_rawfile.tmp");
+static const char *RAWFILE_TEST_NAME = RAWFILE_TEST_PATH.c_str();
 
 static void rawfile_write_fresh(const char *text)
 {
@@ -1414,15 +1430,17 @@ static bool mix_read_member(MixFileFactoryClass &mix, const char *name, char *ou
 
 TEST(mixfile_writes_the_format_byte_for_byte)
 {
-	mix_write_source("test_wwlib_mix_a.tmp", "alpha");
-	mix_write_source("test_wwlib_mix_b.tmp", "bravo!!!!");
+	const std::string a = temp_file("test_wwlib_mix_a.tmp"), b = temp_file("test_wwlib_mix_b.tmp");
+	const std::string archive = temp_file("test_wwlib.mix");
+	mix_write_source(a.c_str(), "alpha");
+	mix_write_source(b.c_str(), "bravo!!!!");
 	{
-		MixFileCreator creator("test_wwlib.mix");
-		creator.Add_File("test_wwlib_mix_a.tmp", "A.TXT");
-		creator.Add_File("test_wwlib_mix_b.tmp", "dir\\B.TXT");	/* archive-internal: keeps its backslash */
+		MixFileCreator creator(archive.c_str());
+		creator.Add_File(a.c_str(), "A.TXT");
+		creator.Add_File(b.c_str(), "dir\\B.TXT");	/* archive-internal: keeps its backslash */
 	}	/* the destructor writes the table and patches the header */
 
-	RawFileClass raw("test_wwlib.mix");
+	RawFileClass raw(archive.c_str());
 	unsigned char bytes[128];
 	memset(bytes, 0xCD, sizeof(bytes));
 	CHECK(raw.Open(FileClass::READ) != 0);
@@ -1430,8 +1448,8 @@ TEST(mixfile_writes_the_format_byte_for_byte)
 	raw.Close();
 	CHECK_MEM(bytes, MIX_EXPECTED, sizeof(MIX_EXPECTED));
 
-	RawFileClass("test_wwlib_mix_a.tmp").Delete();
-	RawFileClass("test_wwlib_mix_b.tmp").Delete();
+	RawFileClass(a.c_str()).Delete();
+	RawFileClass(b.c_str()).Delete();
 	raw.Delete();
 }
 
@@ -1439,8 +1457,9 @@ TEST(mixfile_reads_and_flushes_through_the_real_file_system)
 {
 	/* Written from the expected bytes, not by MixFileCreator, so the reader is
 	   checked against the format rather than against the writer. */
+	const std::string archive = temp_file("test_wwlib.mix");
 	{
-		RawFileClass out("test_wwlib.mix");
+		RawFileClass out(archive.c_str());
 		CHECK(out.Open(FileClass::WRITE) != 0);
 		CHECK_EQ(out.Write(MIX_EXPECTED, sizeof(MIX_EXPECTED)), (int)sizeof(MIX_EXPECTED));
 		out.Close();
@@ -1449,7 +1468,7 @@ TEST(mixfile_reads_and_flushes_through_the_real_file_system)
 	SimpleFileFactoryClass ff;
 	char text[32];
 	{
-		MixFileFactoryClass mix("test_wwlib.mix", &ff);
+		MixFileFactoryClass mix(archive.c_str(), &ff);
 		CHECK(mix.Is_Valid());
 		DynamicVectorClass<StringClass> names;
 		CHECK(mix.Build_Filename_List(names));
@@ -1468,9 +1487,9 @@ TEST(mixfile_reads_and_flushes_through_the_real_file_system)
 		mix.Delete_File("A.TXT");
 		mix.Flush_Changes();
 	}
-	CHECK(!RawFileClass("_tmpmix01.dat").Is_Available());	/* renamed over the original */
+	CHECK(!RawFileClass(temp_file("_tmpmix01.dat").c_str()).Is_Available());	/* renamed over the original */
 
-	MixFileFactoryClass after("test_wwlib.mix", &ff);
+	MixFileFactoryClass after(archive.c_str(), &ff);
 	CHECK(after.Is_Valid());
 	DynamicVectorClass<StringClass> left;
 	CHECK(after.Build_Filename_List(left));
@@ -1479,7 +1498,7 @@ TEST(mixfile_reads_and_flushes_through_the_real_file_system)
 	CHECK(mix_read_member(after, "dir\\B.TXT", text, sizeof(text)));
 	CHECK_STR(text, "bravo!!!!");
 
-	RawFileClass("test_wwlib.mix").Delete();
+	RawFileClass(archive.c_str()).Delete();
 }
 
 TEST(chunkio_nested_chunks_round_trip)

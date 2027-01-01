@@ -22,6 +22,8 @@ UNITS is a new tab. It has every unit of the USA, China and the GLA in one grid:
 
 Online, the page also shows how often you built that unit, how often you won with it and how many you lost.
 
+In 6.1.0 opening a unit's page could close the game, on the spot or some time after you had left it. The big detailed buildings standing beside the road were too much for one piece of the picture, a War Factory above all, and what did not fit was written over memory the game was using for something else. They are drawn in several pieces now and look the same. Twelve reports in the first hour after the release led us there.
+
 Generals' units have cards of their own, 24 of them, with the general's name under the picture. The King Raptor, the Laser Tank and the Assault Troop Transport stand beside the ones they grew out of, and so do a Nuclear MiG and an Air Force Comanche that share a name with everybody's but not a model. Each page shows the general's own machine, his price and upgrades, and the skins that fit it. A skin you put on the Raptor is on the King Raptor too, and the page says so.
 
 The card over the Angry Mob's button no longer claims 99,999 health and no damage, and with a mod the card names a unit's armor plainly.

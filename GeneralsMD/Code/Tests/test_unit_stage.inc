@@ -92,6 +92,15 @@ TEST(unit_stage_every_climate_and_side_has_something_for_every_place)
 		}
 }
 
+TEST(unit_stage_joined_model_stays_within_what_a_buffer_counts)
+{
+	CHECK( UnitStage_fitsOneModel( 65535, 21845, 1 ) );
+	CHECK( !UnitStage_fitsOneModel( 65536, 21845, 1 ) );
+	CHECK( !UnitStage_fitsOneModel( 40000, 21846, 1 ) );
+	CHECK( !UnitStage_fitsOneModel( 40000, 25224, 1 ) );		// the building that brought v6.1.0 down
+	CHECK( !UnitStage_fitsOneModel( 40000, 10923, 2 ) );		// a second pass has indices of its own
+}
+
 TEST(unit_stage_things_come_in_out_of_sight_and_stand_free_of_each_other)
 {
 	const Real STEP = 2.0f, WAY = 4000.0f;

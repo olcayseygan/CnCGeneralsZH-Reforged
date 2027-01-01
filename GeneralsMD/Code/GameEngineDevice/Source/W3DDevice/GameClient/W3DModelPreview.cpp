@@ -2513,22 +2513,24 @@ void addShownMeshes(std::vector<MeshClass *> &meshes, RenderObjClass *model)
 /// as few models as those meshes can be drawn by, in the stage's haze: the game loads every mesh without it
 std::vector<MeshModelClass *> joinMeshes(const std::vector<MeshClass *> &meshes)
 {
-	const Int MOST_VERTICES = 65535;		// an index has 16 bits
 	std::vector<std::vector<MeshClass *> > groups;
-	std::vector<Int> vertices;
+	std::vector<Int> vertices, triangles;
 	for (size_t i = 0; i < meshes.size(); ++i)
 	{
 		const MeshModelClass *shape = meshes[i]->Peek_Model();
 		size_t g = 0;
-		while (g < groups.size() && (!shape->Can_Join(*groups[g][0]->Peek_Model()) || vertices[g] + shape->Get_Vertex_Count() > MOST_VERTICES))
+		while (g < groups.size() && (!shape->Can_Join(*groups[g][0]->Peek_Model())
+			|| !UnitStage_fitsOneModel(vertices[g] + shape->Get_Vertex_Count(), triangles[g] + shape->Get_Polygon_Count(), shape->Get_Pass_Count())))
 			++g;
 		if (g == groups.size())
 		{
 			groups.push_back(std::vector<MeshClass *>());
 			vertices.push_back(0);
+			triangles.push_back(0);
 		}
 		groups[g].push_back(meshes[i]);
 		vertices[g] += shape->Get_Vertex_Count();
+		triangles[g] += shape->Get_Polygon_Count();
 	}
 	std::vector<MeshModelClass *> joined;
 	for (size_t g = 0; g < groups.size(); ++g)

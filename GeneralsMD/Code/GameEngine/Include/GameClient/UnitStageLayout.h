@@ -167,6 +167,15 @@ inline std::vector< Int > UnitStage_kinds( Int climate, Int base, StageDice &dic
 	return kinds;
 }
 
+const Int STAGE_MODEL_MOST = 65535;		///< an index has 16 bits, and so has a buffer's count of them
+
+/// whether one joined model may hold that much: a buffer made for more indices than its count can say comes out
+/// short, and filling it writes past its end
+inline Bool UnitStage_fitsOneModel( Int vertices, Int triangles, Int passes )
+{
+	return vertices <= STAGE_MODEL_MOST && 3 * triangles * passes <= STAGE_MODEL_MOST;
+}
+
 // The lie of the land ================================================================================
 
 /// next to level on the way itself, rolling away from it

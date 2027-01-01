@@ -230,6 +230,8 @@ The sign-in page looks like the home now. The unit you picked stands on the left
 
 SIGN OUT has a key on your own card on the home. It used to be only in the menu behind the power key.
 
+In 6.1.0 the game closed when you left for the main menu while PLAY's bar stood open. The bar was still asking for your rating while the page faded, and you were already signed out. Now it fades with the rest.
+
 Play vs AI also has a fix. With the USA picked for Quick Match it sent you in with a random army; it now plays the USA, as it always did for China and the GLA.
 
 ## Custom games opens on the games

@@ -241,7 +241,8 @@ static void startupHeapCheck( const char *when, const AsciiString &name )
 //-------------------------------------------------------------------------------------------------
 /** One more step of the load is behind us.  Windows lays a "not responding" copy over a window that is
 	* pressed after five seconds without asking for its messages, and over the opening's table with it,
-	* so the game asks here and leaves every message where it is. */
+	* so the game asks here and leaves every message where it is.  Elsewhere the platform layer does the
+	* same through StartupProgress::onStep: macOS spins its wait cursor over a window that does not. */
 //-------------------------------------------------------------------------------------------------
 static void noteStartupStep( void )
 {
@@ -249,6 +250,9 @@ static void noteStartupStep( void )
 #if defined(_WIN32)
 	MSG waiting;
 	PeekMessage( &waiting, NULL, 0, 0, PM_NOREMOVE | PM_QS_INPUT );
+#else
+	if (StartupProgress::onStep != nullptr)
+		StartupProgress::onStep();
 #endif
 }
 

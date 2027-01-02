@@ -3148,6 +3148,7 @@ GameEngineDevice/GameEngineDevice.dsp
 GameEngineDevice/Include/MilesAudioDevice/AudioFileLoader.h
 GameEngineDevice/Include/MilesAudioDevice/AudioMixPolicy.h
 GameEngineDevice/Include/MilesAudioDevice/MilesAudioManager.h
+GameEngineDevice/Include/PosixDevice/Common/GpuWindowHooks.h
 GameEngineDevice/Include/PosixDevice/Common/PosixFileResolutionDump.h
 GameEngineDevice/Include/PosixDevice/Common/PosixGameEngine.h
 GameEngineDevice/Include/PosixDevice/Common/PosixLocalFile.h
@@ -3156,6 +3157,7 @@ GameEngineDevice/Include/SdlDevice/Common/SdlDisplays.h
 GameEngineDevice/Include/SdlDevice/Common/SdlGameEngine.h
 GameEngineDevice/Include/SdlDevice/Common/SdlMessageBox.h
 GameEngineDevice/Include/SdlDevice/Common/SdlPanel.h
+GameEngineDevice/Include/SdlDevice/Common/SdlSplash.h
 GameEngineDevice/Include/SdlDevice/GameClient/AniCursor.h
 GameEngineDevice/Include/SdlDevice/GameClient/SdlInput.h
 GameEngineDevice/Include/SdlDevice/GameClient/SdlKeyTable.h
@@ -3366,6 +3368,7 @@ GameEngineDevice/Source/SdlDevice/Common/SdlDisplays.cpp
 GameEngineDevice/Source/SdlDevice/Common/SdlGameEngine.cpp
 GameEngineDevice/Source/SdlDevice/Common/SdlMessageBox.cpp
 GameEngineDevice/Source/SdlDevice/Common/SdlPanel.cpp
+GameEngineDevice/Source/SdlDevice/Common/SdlSplash.cpp
 GameEngineDevice/Source/SdlDevice/GameClient/AniCursor.cpp
 GameEngineDevice/Source/SdlDevice/GameClient/SdlInput.cpp
 GameEngineDevice/Source/SdlDevice/GameClient/SdlKeyTable.cpp

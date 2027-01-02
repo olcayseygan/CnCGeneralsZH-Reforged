@@ -29,6 +29,8 @@
 #include "SdlDevice/Common/SdlDisplays.h"
 #include "SdlDevice/Common/SdlGameEngine.h"
 #include "SdlDevice/Common/SdlMessageBox.h"
+#include "SdlDevice/Common/SdlSplash.h"
+#include "PosixDevice/Common/GpuWindowHooks.h"
 #include "SdlDevice/GameClient/SdlInput.h"
 #include "SdlDevice/GameClient/SdlMouse.h"
 #include "W3DDevice/GameClient/W3DGameClient.h"
@@ -126,6 +128,88 @@ static void sizeWindow( Int mode, Int width, Int height, const MonitorRect &scre
 		mode, width, height, pointsWidth, pointsHeight, density, pixelWidth, pixelHeight ));
 }
 
+/* The window WinMain is born as, for fullscreen and borderless: small, frameless and in the middle of the screen,
+	 where the splash shows.  It keeps that shape, and a plain window its 800x600, until the game presents its first
+	 frame (TheGpuWindowPresentHook), and only then takes the screen or the resolution's size: a window that grew
+	 when the device was made showed the picture on a screen of black until that frame.  W3DDisplay's sizeWindow
+	 during the wait is kept and done then. */
+static Bool s_bornSmall = FALSE;
+static Bool s_bornForFullscreen = FALSE;
+static Bool s_waitingForFirstFrame = FALSE;
+static Bool s_heldSizeAsked = FALSE;
+static Int s_heldMode = 0, s_heldWidth = 0, s_heldHeight = 0;
+static MonitorRect s_heldScreen;
+
+static void takeTheScreen( SDL_Window *window )
+{
+	if (!s_waitingForFirstFrame)
+		return;
+	s_waitingForFirstFrame = FALSE;
+	if (s_bornSmall && s_bornForFullscreen)
+		SDL_SetWindowFullscreen( window, true );
+	else if (s_heldSizeAsked)
+		sizeWindow( s_heldMode, s_heldWidth, s_heldHeight, s_heldScreen );
+	else if (s_bornSmall)
+	{
+		// borderless covers the display it is on, from its corner, as WinMain's WM_SIZE puts it
+		SDL_Rect bounds;
+		if (SDL_GetDisplayBounds( SDL_GetDisplayForWindow( window ), &bounds ))
+		{
+			SDL_SetWindowPosition( window, bounds.x, bounds.y );
+			SDL_SetWindowSize( window, bounds.w, bounds.h );
+		}
+	}
+	s_bornSmall = FALSE;
+	s_heldSizeAsked = FALSE;
+	SDL_SyncWindow( window );		// the window in its shape before this frame's swapchain is acquired from it
+	DEBUG_LOG(( "SdlGameEngine: the window takes its place at the game's first frame, %llu ms\n", (unsigned long long)SDL_GetTicks() ));
+}
+
+/// W3DDisplay's sizeWindow: kept for the first frame while the splash stands, done at once after it
+static void sizeWindowOrHold( Int mode, Int width, Int height, const MonitorRect &screen )
+{
+	if (!s_waitingForFirstFrame)
+	{
+		sizeWindow( mode, width, height, screen );
+		return;
+	}
+	s_heldSizeAsked = TRUE;
+	s_heldMode = mode;
+	s_heldWidth = width;
+	s_heldHeight = height;
+	s_heldScreen = screen;
+}
+
+/** W3DDisplay's applyWindowFrame: a change of mode is the game's own, so the window stops waiting for the first
+	* frame; W3DDisplay sizes it again after the change, so a size held from before is dropped. */
+static void dressWindowNow( Int mode )
+{
+	s_waitingForFirstFrame = FALSE;
+	s_bornSmall = FALSE;
+	s_heldSizeAsked = FALSE;
+	dressWindow( mode );
+}
+
+static void beforeDeviceClaim( SDL_GPUDevice *, SDL_Window *window )
+{
+	if (window == s_titledWindow)
+		SdlSplash_letGo( window );
+}
+
+static void beforePresent( SDL_GPUDevice *, SDL_Window *window )
+{
+	if (window != s_titledWindow)
+		return;
+	TheGpuWindowPresentHook = NULL;
+	takeTheScreen( window );
+}
+
+static void afterDeviceClaim( SDL_GPUDevice *device, SDL_Window *window )
+{
+	if (window == s_titledWindow)
+		SdlSplash_handOver( device, window );
+}
+
 SdlGameEngine::SdlGameEngine( const WindowRequest &request )
 {
 	m_request = request;
@@ -203,14 +287,20 @@ void SdlGameEngine::createWindow( void )
 		 mapped from the window's points (SdlInput_toGamePixels).  Where points are pixels (X11, gamescope) this
 		 changes nothing. */
 	SDL_WindowFlags flags = SDL_WINDOW_HIGH_PIXEL_DENSITY;
-	if (!m_request.windowed)
-		flags |= SDL_WINDOW_FULLSCREEN;
 	if (m_request.hidden)
 		flags |= SDL_WINDOW_HIDDEN;		// -hiddenwindow: drawn, never shown (PosixMain.cpp)
 	int width = INITIAL_WINDOW_WIDTH;
 	int height = INITIAL_WINDOW_HEIGHT;
+	/* Fullscreen and borderless are born as WinMain makes them: 800x600 with no frame, in the middle of the
+		 screen with the desktop round it, where the splash shows, and take the screen only when the device is made
+		 (takeTheScreen).  A hidden window is never seen, so it is born as it always was. */
+	s_bornSmall = (!m_request.windowed || m_request.borderless) && !m_request.hidden;
+	s_bornForFullscreen = !m_request.windowed;
+	s_waitingForFirstFrame = !m_request.hidden;
 	SDL_Rect bounds;
-	if (m_request.borderless && SDL_GetDisplayBounds( SDL_GetPrimaryDisplay(), &bounds ))
+	if (s_bornSmall)
+		flags |= SDL_WINDOW_BORDERLESS;
+	else if (m_request.borderless && SDL_GetDisplayBounds( SDL_GetPrimaryDisplay(), &bounds ))
 	{
 		// Borderless is a frameless window covering the display, as WinMain makes it.
 		flags |= SDL_WINDOW_BORDERLESS;
@@ -218,7 +308,18 @@ void SdlGameEngine::createWindow( void )
 		height = bounds.h;
 	}
 
-	m_window = SDL_CreateWindow( "Command and Conquer Generals Zero Hour", width, height, flags );
+	const SDL_PropertiesID properties = SDL_CreateProperties();
+	SDL_SetStringProperty( properties, SDL_PROP_WINDOW_CREATE_TITLE_STRING, "Command and Conquer Generals Zero Hour" );
+	SDL_SetNumberProperty( properties, SDL_PROP_WINDOW_CREATE_WIDTH_NUMBER, width );
+	SDL_SetNumberProperty( properties, SDL_PROP_WINDOW_CREATE_HEIGHT_NUMBER, height );
+	SDL_SetNumberProperty( properties, SDL_PROP_WINDOW_CREATE_FLAGS_NUMBER, flags );
+	if (s_bornSmall)
+	{
+		SDL_SetNumberProperty( properties, SDL_PROP_WINDOW_CREATE_X_NUMBER, SDL_WINDOWPOS_CENTERED );
+		SDL_SetNumberProperty( properties, SDL_PROP_WINDOW_CREATE_Y_NUMBER, SDL_WINDOWPOS_CENTERED );
+	}
+	m_window = SDL_CreateWindowWithProperties( properties );
+	SDL_DestroyProperties( properties );
 	if (m_window == NULL)
 	{
 		char why[ 512 ];
@@ -237,9 +338,9 @@ void SdlGameEngine::createWindow( void )
 		SDL_DestroySurface( icon );
 	}
 #endif
-	DEBUG_LOG(( "SdlGameEngine: window %dx%d, %s%s%s\n", width, height,
+	DEBUG_LOG(( "SdlGameEngine: window %dx%d, %s%s%s%s\n", width, height,
 		m_request.windowed ? "windowed" : "fullscreen", m_request.borderless ? ", borderless" : "",
-		m_request.hidden ? ", hidden" : "" ));
+		m_request.hidden ? ", hidden" : "", s_bornSmall ? ", in the middle of the screen until the device is made" : "" ));
 
 	s_titledWindow = m_window;
 	TheApplicationWindowTitleHook = setTitleOfWindow;
@@ -249,8 +350,15 @@ void SdlGameEngine::createWindow( void )
 	// WinMain's ApplicationHWnd, for W3DDevice: the device's window, and the calls that dress and size it
 	ApplicationHWnd = (RenderWindow)m_window;
 	ApplicationIsBorderless = m_request.borderless;
-	TheW3DWindowFrameHook = dressWindow;
-	TheW3DWindowSizeHook = sizeWindow;
+	TheW3DWindowFrameHook = dressWindowNow;
+	TheW3DWindowSizeHook = sizeWindowOrHold;
+	TheGpuWindowBeforeClaimHook = beforeDeviceClaim;
+	TheGpuWindowClaimedHook = afterDeviceClaim;
+	TheGpuWindowPresentHook = beforePresent;
+
+	// WinMain's splash, from here until the game's first frame (SdlSplash.h); a hidden window shows nothing
+	if (!m_request.hidden)
+		SdlSplash_show( m_window );
 }
 
 /* -offscreen (PosixMain.cpp): SDL's video runs, because SDL3 makes no GPU device without it, but no window
@@ -301,6 +409,9 @@ void SdlGameEngine_releaseWindow( void )
 	{
 		if (s_titledWindow == s_pendingWindow)
 		{
+			TheGpuWindowBeforeClaimHook = NULL;
+			TheGpuWindowClaimedHook = NULL;
+			TheGpuWindowPresentHook = NULL;
 			TheApplicationWindowTitleHook = NULL;
 			TheW3DWindowFrameHook = NULL;
 			TheW3DWindowSizeHook = NULL;
@@ -309,6 +420,7 @@ void SdlGameEngine_releaseWindow( void )
 		if (ApplicationHWnd == (RenderWindow)s_pendingWindow)
 			ApplicationHWnd = NULL;
 		setSdlMessageBoxOwner( NULL );
+		SdlSplash_release();		// its device, if the game's never took the window
 		SDL_DestroyWindow( s_pendingWindow );
 		s_pendingWindow = NULL;
 	}

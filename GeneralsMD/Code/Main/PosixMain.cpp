@@ -30,7 +30,8 @@
 	 - _set_se_translator / SetUnhandledExceptionFilter: their counterpart is C5's crash handler,
 		 installCrashHandlers, first thing in main.
 	 - "-DX" stack dumps: Windows symbol lookup (GetFunctionDetails).
-	 - _CrtSetDbgFlag, the splash bitmap, OLE, copy protection and the Optimus exports: Windows only.
+	 - _CrtSetDbgFlag, OLE, copy protection and the Optimus exports: Windows only.
+	 - The splash bitmap: SdlGameEngine's, once it has made the window (SdlSplash.h).
 	 - The Windows window class and WndProc: the window is SdlGameEngine's, which the engine creates
 		 before GameEngine::init, as WinMain creates it before GameMain.
 

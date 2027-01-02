@@ -424,6 +424,8 @@ Armies of two different mods can hurt each other with everything they have. A Pa
 
 You can type in your own alphabet on Windows. A Russian word typed into the chat came out as accented Latin letters or question marks, and Turkish and Polish lost some of theirs, because Windows handed the game each letter in an old one-byte form. Every letter now arrives as you typed it, in the chat, in names and in the password box, which used to drop anything outside English without a word.
 
+On a Mac or on Linux the game's window shows the start-up picture while the game loads, as it always has on Windows. It stayed empty for the first few seconds, or the screen stayed black in fullscreen, until the map of the world came up, and a Mac showed its spinning wait cursor over it. The picture now comes up at once in a window of its own size in the middle of the screen, the desktop around it, and the game takes the whole screen only when the map of the world is about to come up, as on Windows.
+
 A password longer than 19 characters works on the sign-in screen. The field stopped taking letters there without a word, so the same password that opened your account on zerohour.gg was refused in the game. It takes all 72 the site allows, long email addresses fit too, and Ctrl+V pastes into it and into every other text field.
 
 The original Generals campaigns had become harder than EA made them, the fourth USA mission to the point of being unwinnable, because our armour changes reached them. Armour piercing fire in those campaigns does what EA's did again.

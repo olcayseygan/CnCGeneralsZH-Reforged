@@ -26,6 +26,21 @@
 # Tools/ffmpeg-build.sh).
 # The manifest itself is left out too (it would hash its own list).
 #
+# Left out, because no byte of them reaches the game and the fingerprint decides who can join whose
+# match and whose replay plays: a commit that touches only them would otherwise split players into two
+# camps running the same game.
+#   Tests/                 only the test and probe targets compile it, and only ctest runs its scripts
+#   Tools/<program>/       the stand-alone programs: EA's editors, exporters, launchers and servers, the
+#                          fork's relay and sampler.  No game target compiles any of them and no build
+#                          step runs one (checked against CMakeLists.txt, build.bat, vendor.ps1 and the
+#                          release scripts)
+#   RTS.dsw, RTS.dsp       EA's Visual C++ 6 project files; CMake builds the game
+# Kept: everything else, the loose Tools/ scripts among it, since some are build steps that shape what
+# ships (stage-overlay.sh, ffmpeg-build-posix.sh, generals-icon.py, vendor.sh, vendor.ps1), and all of
+# Data/.  A folder is left out only by name, so a new one is hashed until someone shows it cannot change
+# the game: a file wrongly left in costs a needless mismatch, one wrongly left out a desync.
+EXCLUDED_PROGRAMS='Autorun|Babylon|CRCDiff|Compress|DebugWindow|GUIEdit|ImagePacker|Launcher|MapCacheBuilder|NVASM|PATCHGET|ParticleEditor|ProfileSampler|WW3D|WorldBuilder|assetcull|buildVersionUpdate|mangler|matchbot|relay|textureCompress|timingTest|versionUpdate|wolSetup'
+#
 # Refused while the index has unmerged entries (a merge or rebase stopped on a conflict): `git ls-files`
 # lists an unmerged path once per stage, so a manifest written then names it up to three times, and a
 # check run then compares against a list that is not a commit's.  The list is deduplicated anyway, and
@@ -52,6 +67,9 @@ list() {
 		| grep -v '^Libraries/Source/FFmpeg/dist/' \
 		| grep -v '^Libraries/Source/FFmpeg/dist-arm64/' \
 		| grep -v '^BuildFingerprint\.manifest$' \
+		| grep -v '^Tests/' \
+		| grep -vE "^Tools/($EXCLUDED_PROGRAMS)/" \
+		| grep -vE '^RTS\.(dsw|dsp)$' \
 		| LC_ALL=C sort -u
 }
 
@@ -63,7 +81,7 @@ if [ "${1:-}" = "--check" ]; then
 		exit 1
 	fi
 	if list | cmp -s - "$MANIFEST"; then
-		echo "ok: BuildFingerprint.manifest lists exactly the tracked files ($(wc -l < "$MANIFEST" | tr -d ' '))"
+		echo "ok: BuildFingerprint.manifest lists exactly the tracked files it should ($(wc -l < "$MANIFEST" | tr -d ' '))"
 		exit 0
 	fi
 	echo "FAIL: BuildFingerprint.manifest is out of date; run Tools/fingerprint-manifest.sh and commit it:"

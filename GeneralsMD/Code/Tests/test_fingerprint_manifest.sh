@@ -21,7 +21,10 @@
 #   2. a line written twice fails --check (so build_fingerprint_manifest) with a message naming it;
 #   3. during a merge stopped on a conflict, where `git ls-files` names the unmerged path once per
 #      stage (shown first, so the refusal guards a real case), both writing and --check refuse with a
-#      message naming the path, and the manifest is left as it was.
+#      message naming the path, and the manifest is left as it was;
+#   4. (run before 3, on a clean tree) Tests/, a Tools/ program folder on the list and RTS.dsw/.dsp
+#      are left out, while a loose Tools/ script, a folder not on the list, a name that only begins
+#      like a listed one, and Data/ stay in.
 # What it cannot see: the real tree's manifest (build_fingerprint_manifest checks that one).
 # Exit status: 0 all hold, 1 one does not, 77 without git.
 set -u
@@ -62,6 +65,21 @@ out="$(bash "$T/Code/Tools/fingerprint-manifest.sh" --check 2>&1)"; status=$?
 check '[ $status -eq 1 ] && printf "%s" "$out" | grep -q "more than once" && printf "%s" "$out" | grep -qx "a.txt"' \
 	"a line written twice fails --check and is named (exit $status: $out)"
 cp "$T/manifest.good" "$M"
+
+# 4. what no byte of reaches the game is left out, and only that
+mkdir -p "$T/Code/Tests/sub" "$T/Code/Tools/WorldBuilder" "$T/Code/Tools/NewProgram" "$T/Code/Data/Cinema"
+for f in Tests/test_x.cpp Tests/sub/y.sh Tools/WorldBuilder/wb.cpp RTS.dsw RTS.dsp \
+         Tools/stage-overlay.sh Tools/NewProgram/n.cpp Tools/WorldBuilderNotes.txt Data/Cinema/shot.txt; do
+	printf 'x\n' > "$T/Code/$f"
+done
+g add -A && g commit -q -m more
+out="$(bash "$T/Code/Tools/fingerprint-manifest.sh" 2>&1)"; status=$?
+check '[ $status -eq 0 ] && ! grep -qE "^(Tests/|Tools/WorldBuilder/|RTS\.ds[wp]$)" "$M"' \
+	"Tests/, a stand-alone program's folder and EA's project files are left out (exit $status)"
+check 'grep -qx Tools/stage-overlay.sh "$M" && grep -qx Tools/NewProgram/n.cpp "$M" && grep -qx Tools/WorldBuilderNotes.txt "$M" && grep -qx Data/Cinema/shot.txt "$M" && grep -qx a.txt "$M"' \
+	"a loose Tools/ script, a folder not on the list, a name that only starts like one, and Data/ are kept"
+out="$(bash "$T/Code/Tools/fingerprint-manifest.sh" --check 2>&1)"; status=$?
+check '[ $status -eq 0 ]' "and that manifest passes --check (exit $status: $out)"
 
 # 3. a merge stopped on a conflict
 g add -A && g commit -q -m manifest

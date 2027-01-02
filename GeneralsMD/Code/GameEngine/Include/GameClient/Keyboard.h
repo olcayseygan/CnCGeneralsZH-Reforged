@@ -121,6 +121,10 @@ public:
 												 KeyboardIO::StatusType data );   ///< set key status
 	WideChar translateKey( WideChar keyCode );		///< translte key code to printable UNICODE char
 	WideChar getPrintableKey( UnsignedByte key, Int state );
+	/** The character the system's active layout types on this key, unshifted: on a German layout the
+			key at the US Y types z.  0 when the device cannot say, and the game's own tables (getPrintableKey)
+			decide; DirectInput's keyboard leaves it to HotKeyManager::typedLetter, which asks Windows. */
+	virtual WideChar getLayoutKey( UnsignedByte key ) { return 0; }
 	enum { MAX_KEY_STATES = 3};
 protected:
 

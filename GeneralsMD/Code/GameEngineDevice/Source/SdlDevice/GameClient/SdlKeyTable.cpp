@@ -156,3 +156,11 @@ UnsignedByte SdlKeyTable_dikFor( SDL_Scancode scancode )
 		return 0;
 	return byScancode[ scancode ];
 }
+
+SDL_Scancode SdlKeyTable_scancodeFor( UnsignedByte dik )
+{
+	for (Int i = 0; i < SdlKeyTableSize; ++i)
+		if (SdlKeyTable[i].dik == dik)
+			return SdlKeyTable[i].scancode;
+	return SDL_SCANCODE_UNKNOWN;
+}

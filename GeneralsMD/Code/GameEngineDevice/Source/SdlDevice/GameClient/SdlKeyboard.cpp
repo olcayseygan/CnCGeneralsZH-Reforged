@@ -22,6 +22,7 @@
 
 #include "GameClient/KeyDefs.h"
 #include "SdlDevice/GameClient/SdlInput.h"
+#include "SdlDevice/GameClient/SdlKeyTable.h"
 #include "SdlDevice/GameClient/SdlKeyboard.h"
 
 #include <SDL3/SDL_keyboard.h>
@@ -59,6 +60,20 @@ void SdlKeyboard::update( void )
 Bool SdlKeyboard::getCapsState( void )
 {
 	return (SDL_GetModState() & SDL_KMOD_CAPS) != 0;
+}
+
+// SDL keeps its keymap with the system layout and rebuilds it when the layout changes
+// (SDL_EVENT_KEYMAP_CHANGED), so this asks it afresh on every call.  A key that types no
+// character has a keycode with SDLK_SCANCODE_MASK set; one beyond the 16-bit WideChar types none here.
+WideChar SdlKeyboard::getLayoutKey( UnsignedByte key )
+{
+	const SDL_Scancode scancode = SdlKeyTable_scancodeFor( key );
+	if (scancode == SDL_SCANCODE_UNKNOWN)
+		return 0;
+	const SDL_Keycode keycode = SDL_GetKeyFromScancode( scancode, SDL_KMOD_NONE, false );
+	if (keycode == SDLK_UNKNOWN || (keycode & SDLK_SCANCODE_MASK) != 0 || keycode > 0xFFFF)
+		return 0;
+	return (WideChar)keycode;
 }
 
 Bool SdlKeyboard::addKey( UnsignedByte dik, Bool down )

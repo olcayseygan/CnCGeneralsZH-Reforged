@@ -58,4 +58,8 @@ extern const Int SdlUnreachableKeysSize;
 /// The DIK code for a scancode; 0 (KEY_NONE) for a key the engine does not have
 UnsignedByte SdlKeyTable_dikFor( SDL_Scancode scancode );
 
+/// The scancode for a DIK code, the first the table lists for it (KANA has two); SDL_SCANCODE_UNKNOWN
+/// for a code no scancode reaches
+SDL_Scancode SdlKeyTable_scancodeFor( UnsignedByte dik );
+
 #endif // __SDLKEYTABLE_H

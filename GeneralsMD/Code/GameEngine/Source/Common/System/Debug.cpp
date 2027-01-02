@@ -1238,7 +1238,9 @@ void ReleaseCrashLocalized(const AsciiString& p, const AsciiString& m)
 		mesgA.translate(mesg);
 		//Make sure main window is not TOP_MOST
 		::SetWindowPos(ApplicationHWnd, HWND_NOTOPMOST, 0, 0, 0, 0,SWP_NOSIZE |SWP_NOMOVE);
-		::MessageBoxA(NULL, mesgA.str(), promptA.str(), MB_OK|MB_TASKMODAL|MB_ICONERROR);
+		// MB_TOPMOST as well: the opening's table and the fullscreen backdrop are topmost windows of
+		// their own, and a crash during the load put this box under them.
+		::MessageBoxA(NULL, mesgA.str(), promptA.str(), MB_OK|MB_TASKMODAL|MB_ICONERROR|MB_TOPMOST|MB_SETFOREGROUND);
 	}
 #else
 	else

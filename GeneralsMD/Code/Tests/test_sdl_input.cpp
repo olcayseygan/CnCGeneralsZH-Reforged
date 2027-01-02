@@ -263,6 +263,36 @@ TEST(no_scancode_is_in_the_table_twice_and_each_looks_itself_up)
 	CHECK_EQ( SdlKeyTable_dikFor( SDL_SCANCODE_F13 ), 0 );
 }
 
+TEST(each_key_code_finds_its_scancode_again)
+{
+	for (Int i = 0; i < SdlKeyTableSize; ++i)
+		CHECK_EQ( SdlKeyTable_dikFor( SdlKeyTable_scancodeFor( SdlKeyTable[i].dik ) ), SdlKeyTable[i].dik );
+	CHECK_EQ( (int)SdlKeyTable_scancodeFor( KEY_Z ), (int)SDL_SCANCODE_Z );
+	CHECK_EQ( (int)SdlKeyTable_scancodeFor( KEY_Y ), (int)SDL_SCANCODE_Y );
+	CHECK_EQ( (int)SdlKeyTable_scancodeFor( KEY_NONE ), (int)SDL_SCANCODE_UNKNOWN );
+	for (Int i = 0; i < SdlUnreachableKeysSize; ++i)
+		CHECK_EQ( (int)SdlKeyTable_scancodeFor( SdlUnreachableKeys[i].dik ), (int)SDL_SCANCODE_UNKNOWN );
+}
+
+// the letter a hotkey means is the layout's (HotKeyManager::typedLetter): SDL's keymap decides, so on a
+// German layout the key at the US Y types z; keys that type nothing give 0 and leave it to the game's tables
+TEST(the_layout_key_is_what_sdls_keymap_types_there)
+{
+	CHECK( start() );
+	SdlKeyboard *keyboard = theKeyboard();
+	const UnsignedByte letters[] = { KEY_A, KEY_Q, KEY_W, KEY_Y, KEY_Z, KEY_M };
+	for (size_t i = 0; i < sizeof( letters ) / sizeof( letters[0] ); ++i)
+	{
+		const SDL_Keycode expected = SDL_GetKeyFromScancode( SdlKeyTable_scancodeFor( letters[i] ), SDL_KMOD_NONE, false );
+		CHECK_EQ( (int)keyboard->getLayoutKey( letters[i] ), (int)expected );
+		CHECK( keyboard->getLayoutKey( letters[i] ) >= u'a' );
+	}
+	CHECK_EQ( (int)keyboard->getLayoutKey( KEY_F1 ), 0 );
+	CHECK_EQ( (int)keyboard->getLayoutKey( KEY_LSHIFT ), 0 );
+	CHECK_EQ( (int)keyboard->getLayoutKey( KEY_UP ), 0 );
+	CHECK_EQ( (int)keyboard->getLayoutKey( KEY_NONE ), 0 );
+}
+
 TEST(every_table_entry_reaches_the_engines_key_state_through_dispatch)
 {
 	CHECK( start() );

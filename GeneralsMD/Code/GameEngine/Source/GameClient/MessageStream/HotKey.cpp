@@ -87,7 +87,8 @@
 //-----------------------------------------------------------------------------
 /** The letter the player's key with this scan code types, the one a label's '&' and the bar's keys
 	* mean.  The game's own key tables know four layouts and name every key by its US position, so on
-	* a Turkish keyboard the key marked i read as an apostrophe; on Windows the player's layout says. */
+	* a Turkish keyboard the key marked i read as an apostrophe, and on a German Mac the key marked Z a y.
+	* The player's layout says: Windows's, or off it the one the keyboard device reads (SDL's keymap). */
 WideChar HotKeyManager::typedLetter( UnsignedByte scanCode )
 {
 	WideChar typed = TheKeyboard->getPrintableKey(scanCode, 0);
@@ -99,6 +100,10 @@ WideChar HotKeyManager::typedLetter( UnsignedByte scanCode )
 	// a Cyrillic or other non-Latin letter never names a hotkey, so that player keeps the US position
 	if( virtualKey != 0 && ToUnicodeEx(virtualKey, scanCode, keys, out, 4, 0x4, layout) == 1 && out[0] < 0x0250 )
 		typed = (WideChar)out[0];
+#else
+	const WideChar layout = TheKeyboard->getLayoutKey(scanCode);
+	if( layout != 0 && layout < 0x0250 )
+		typed = layout;
 #endif
 	return typed;
 }

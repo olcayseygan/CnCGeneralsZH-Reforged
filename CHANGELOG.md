@@ -424,6 +424,8 @@ Armies of two different mods can hurt each other with everything they have. A Pa
 
 You can type in your own alphabet on Windows. A Russian word typed into the chat came out as accented Latin letters or question marks, and Turkish and Polish lost some of theirs, because Windows handed the game each letter in an old one-byte form. Every letter now arrives as you typed it, in the chat, in names and in the password box, which used to drop anything outside English without a word.
 
+Hotkeys on a Mac or on Linux follow the letters printed on your keyboard. The game read every key by where it sits on an American keyboard, so on a German one the key marked Z gave Y and the key marked Y gave Z. With English game files Capture Building, which the bar puts on Z, came from the key marked Y, and the key marked Z did nothing. French, Turkish and every other layout had the same trouble with each letter that sits in a different place. The letter on a key now comes from the keyboard layout your system uses, as it always has on Windows, and the buttons and the keyboard on the Hotkeys page show those letters too.
+
 A password longer than 19 characters works on the sign-in screen. The field stopped taking letters there without a word, so the same password that opened your account on zerohour.gg was refused in the game. It takes all 72 the site allows, long email addresses fit too, and Ctrl+V pastes into it and into every other text field.
 
 The original Generals campaigns had become harder than EA made them, the fourth USA mission to the point of being unwinnable, because our armour changes reached them. Armour piercing fire in those campaigns does what EA's did again.

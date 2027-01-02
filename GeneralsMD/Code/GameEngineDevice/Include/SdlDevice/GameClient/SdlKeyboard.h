@@ -43,6 +43,7 @@ public:
 	virtual void reset( void );
 	virtual void update( void );
 	virtual Bool getCapsState( void );		///< SDL's caps lock state
+	virtual WideChar getLayoutKey( UnsignedByte key );	///< what SDL's keymap, the system layout's, puts on the key
 
 	/// A key press or release, as DirectInput would have buffered it; FALSE when the queue was full
 	Bool addKey( UnsignedByte dik, Bool down );

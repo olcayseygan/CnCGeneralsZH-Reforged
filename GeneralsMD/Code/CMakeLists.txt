@@ -1233,8 +1233,10 @@ endif()
 # own bytes, on every platform, so two builds of the same source agree whatever compiled them.  CRC-32 over
 # the files BuildFingerprint.manifest lists (the tracked sources that can reach the game, less Tests/ and the
 # stand-alone Tools/ programs: Tools/fingerprint-manifest.sh writes it, build_fingerprint_manifest checks it), line endings normalised.  The header is rewritten only when the
-# value changes, so a rebuild with nothing changed runs nothing and recompiles nothing.
+# value changes, so a rebuild with nothing changed runs nothing and recompiles nothing.  BuildFingerprint.h.cache keeps
+# each file's own CRC under its size and time, so a run reads again only the files that changed.
 add_executable(build_fingerprint ${CMAKE_CURRENT_SOURCE_DIR}/Tools/fingerprint/build_fingerprint.cpp)
+set_target_properties(build_fingerprint PROPERTIES CXX_STANDARD 17)		# std::filesystem, for the cache's times
 set(ZH_FINGERPRINT_MANIFEST ${CMAKE_CURRENT_SOURCE_DIR}/BuildFingerprint.manifest)
 set(ZH_FINGERPRINT_DIR ${CMAKE_CURRENT_BINARY_DIR}/generated/fingerprint)
 set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS ${ZH_FINGERPRINT_MANIFEST})
@@ -1242,7 +1244,7 @@ file(STRINGS ${ZH_FINGERPRINT_MANIFEST} ZH_FINGERPRINT_FILES)
 list(TRANSFORM ZH_FINGERPRINT_FILES PREPEND ${CMAKE_CURRENT_SOURCE_DIR}/)
 add_custom_command(
   OUTPUT ${ZH_FINGERPRINT_DIR}/BuildFingerprint.stamp
-  BYPRODUCTS ${ZH_FINGERPRINT_DIR}/BuildFingerprint.h
+  BYPRODUCTS ${ZH_FINGERPRINT_DIR}/BuildFingerprint.h ${ZH_FINGERPRINT_DIR}/BuildFingerprint.h.cache
   COMMAND ${CMAKE_COMMAND} -E make_directory ${ZH_FINGERPRINT_DIR}
   COMMAND build_fingerprint ${CMAKE_CURRENT_SOURCE_DIR} ${ZH_FINGERPRINT_MANIFEST} ${ZH_FINGERPRINT_DIR}/BuildFingerprint.h
   COMMAND ${CMAKE_COMMAND} -E touch ${ZH_FINGERPRINT_DIR}/BuildFingerprint.stamp

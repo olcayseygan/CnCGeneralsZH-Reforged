@@ -93,6 +93,33 @@ fi
 perl -pi -e 's/Whee\?/Whee!/' "$WORK/lf/$victim"
 [ "$(value "$WORK/lf")" = "$here" ] || { echo "FAIL: restoring the byte did not restore the value"; status=1; }
 
+# The header mode's cache (<header>.cache): the same value as a full read, with every file cached, after
+# one byte of one cached file changed, and from a cache cut short.  The copies are dated back first, since
+# a file changed within the last few seconds is not cached.
+find "$WORK/lf" -type f -exec touch -t 202001010000 {} +
+header="$WORK/cached.h"
+cached() { "$TOOL" "$WORK/lf" "$MANIFEST" "$header" && sed -n 's/^#define ZH_BUILD_FINGERPRINT \(0x[0-9A-F]*\)u$/\1/p' "$header"; }
+first=$(cached); again=$(cached)
+entries=$(( $(wc -l < "$header.cache") - 1 ))
+if [ "$first" = "$here" ] && [ "$again" = "$here" ] && [ "$entries" = "$(grep -c . "$MANIFEST")" ]; then
+	echo "ok: the header mode gives the same value reading everything and from its cache ($entries files cached)"
+else
+	echo "FAIL: header mode $first, then from its cache $again ($entries cached), a full read $here"; status=1
+fi
+perl -pi -e 's/Whee!/Whee?/' "$WORK/lf/$victim"
+if [ "$(cached)" = "$changed" ]; then
+	echo "ok: a byte changed in a cached file is seen"
+else
+	echo "FAIL: a byte changed in a cached file was not seen"; status=1
+fi
+perl -pi -e 's/Whee\?/Whee!/' "$WORK/lf/$victim"
+head -c 1000 "$header.cache" > "$WORK/cut" && mv "$WORK/cut" "$header.cache"
+if [ "$(cached)" = "$here" ]; then
+	echo "ok: a cache cut short is not used"
+else
+	echo "FAIL: a cache cut short changed the value"; status=1
+fi
+
 # A listed file renamed: the paths are hashed with the content
 renamed="$WORK/manifest.renamed"
 sed "s|^$victim\$|${victim%.cpp}2.cpp|" "$MANIFEST" > "$renamed"

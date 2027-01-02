@@ -462,6 +462,8 @@ In a co-op campaign the game waits for the opening camera to finish before handi
 
 The title screen that shows while the game starts had a pale line along the top and down the left edge of the screen. The picture is stretched to fill the screen, and its first row and column were blended with the white that sits beside the picture in its file. The edges are black now, and a picture drawn larger than it was made no longer picks up what lies beside it.
 
+In fullscreen, the warning that the original Generals files are missing came up behind the map of the world while the game loaded. Nobody could see it to press OK, so the load never went on. It comes up in front now, and so does the message the game shows when it has to close during the load.
+
 ## The fog keeps its secrets
 
 An enemy building you had never seen gave itself away. The grass, trees and props under it vanished the moment it went up, so a bare patch the size of a Barracks in the fog told you where to send the Aurora. The ground now stays as it was until you see the building yourself. The other way round leaked too: a building you had scouted keeps standing in the fog as you last saw it, but when it was sold or destroyed out of your sight its shadow went at once. The picture now keeps its own shadow until you go back and look.

@@ -110,12 +110,15 @@ static void reportMissingBaseGame(void)
 		_exit(2);
 	}
 #if defined(_WIN32)
+	// MB_TOPMOST: a fullscreen game's window and the opening's table over it are both topmost while
+	// this loads, and a box without it opened under them - the player saw the splash and a load that
+	// never went on, since the box waited for an OK behind it.
 	::MessageBox(NULL,
 		"Zero Hour shares most of its artwork, sound effects and music with Command & Conquer Generals, "
 		"and none of the base game's .big files could be found.\n\n"
 		"Install Generals, or copy its .big files into a folder named ZH_Generals next to generals.exe.",
 		"Zero Hour Reforged",
-		MB_OK | MB_ICONWARNING | MB_TASKMODAL);
+		MB_OK | MB_ICONWARNING | MB_TASKMODAL | MB_TOPMOST | MB_SETFOREGROUND);
 #else
 	MessageBoxWrapper(
 		"Zero Hour shares most of its artwork, sound effects and music with Command & Conquer Generals, "

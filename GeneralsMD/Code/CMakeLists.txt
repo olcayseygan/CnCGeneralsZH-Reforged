@@ -478,6 +478,7 @@ set(WWLIB_SOURCES
   ${WW}/WWLib/Except.cpp     ${WW}/WWLib/FastAllocator.cpp
   ${WW}/WWLib/ffactory.cpp   ${WW}/WWLib/fixed.cpp      ${WW}/WWLib/md5.cpp
   ${WW}/WWLib/gcd_lcm.cpp    ${WW}/WWLib/hash.cpp
+  ${WW}/WWLib/fileroots.cpp
   ${WW}/WWLib/hsv.cpp        ${WW}/WWLib/ini.cpp        ${WW}/WWLib/int.cpp
   ${WW}/WWLib/jshell.cpp     ${WW}/WWLib/keyboard.cpp   ${WW}/WWLib/LaunchWeb.cpp
   ${WW}/WWLib/lcw.cpp        ${WW}/WWLib/load.cpp       ${WW}/WWLib/mixfile.cpp
@@ -497,7 +498,8 @@ set(WWLIB_SOURCES
   ${WW}/WWLib/trim.cpp       ${WW}/WWLib/vector.cpp     ${WW}/WWLib/verchk.cpp
   ${WW}/WWLib/widestring.cpp ${WW}/WWLib/win.cpp        ${WW}/WWLib/WWCOMUtil.cpp
   ${WW}/WWLib/wwfile.cpp     ${WW}/WWLib/wwfont.cpp     ${WW}/WWLib/wwstring.cpp
-  ${WW}/WWLib/xpipe.cpp      ${WW}/WWLib/xstraw.cpp     ${WW}/WWLib/xsurface.cpp)
+  ${WW}/WWLib/xpipe.cpp      ${WW}/WWLib/xstraw.cpp     ${WW}/WWLib/xsurface.cpp
+  ${WW}/WWLib/zhio.cpp)
 # Windows on Arm leaves mpu.cpp out, as the build off Windows does (the POSIX list below says why nothing
 # needs it): its four functions read the x86 time-stamp counter, which ARM64 does not have.
 if(CMAKE_CXX_COMPILER_ARCHITECTURE_ID STREQUAL "ARM64")
@@ -547,9 +549,9 @@ if(ZH_PLATFORM_POSIX)
     # against QueryPerformanceCounter.  Nothing calls any of the four - cpudetect.cpp and Except.cpp
     # include mpu.h and use nothing from it, and cpudetect reads __rdtsc itself.
     ${WW}/WWLib/mpu.cpp)
-  # And one POSIX-only file: the engine's paths resolved against a POSIX file system, and the zh_*
-  # forwarders built on it (C1, decisions D1 and D4).  WWLib because RawFileClass and GameEngine both
-  # link it, and the resolver has to work before any engine subsystem exists.
+  # And one POSIX-only file: the engine's paths resolved against a POSIX file system, which the zh_*
+  # calls (zhio.cpp) are built on there (C1, decisions D1 and D4).  WWLib because RawFileClass and
+  # GameEngine both link it, and the resolver has to work before any engine subsystem exists.
   list(APPEND WWLIB_SOURCES ${WW}/WWLib/posixpath.cpp)
 endif()
 add_library(wwlib STATIC ${ZH_NOT_YET_PORTABLE} ${WWLIB_SOURCES})
@@ -1520,6 +1522,17 @@ if(CMAKE_CXX_COMPILER_ID MATCHES "Clang|GNU")
 endif()
 
 # ===========================================================================
+# installroot - where the player's Zero Hour is (P1 step 4), for both entry points
+# ===========================================================================
+# Main/InstallRoot.cpp: plain logic over the file system, Registry.ini and on Windows the registry, no
+# engine state, so a library of its own that test_install_root links alone.
+add_library(installroot STATIC ${CMAKE_CURRENT_SOURCE_DIR}/Main/InstallRoot.cpp)
+target_include_directories(installroot PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/Main
+  PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/GameEngine/Include)
+set_target_properties(installroot PROPERTIES CXX_STANDARD 17)
+target_link_libraries(installroot PUBLIC wwlib)
+
+# ===========================================================================
 # PosixDevice - the POSIX platform layer beside Win32Device (C1), a file at a time
 # ===========================================================================
 # The Win32Device classes' POSIX counterparts, for macOS and Linux alike; what only macOS has goes
@@ -1530,14 +1543,6 @@ if(ZH_PLATFORM_POSIX)
   # PosixDevice/Render is the Direct3D 9-shaped device (decision 7), a library of its own below: WW3D2
   # links it the way it links d3d9.lib on Windows, and posixdevice needs none of it.
   list(FILTER POSIXDEVICE_SOURCES EXCLUDE REGEX "/PosixDevice/Render/")
-  # PosixDevice/Install is where the player's Zero Hour is (P1 step 4): plain logic over the file system
-  # and Registry.ini, no engine state, so a library of its own that test_install_root links alone.
-  list(FILTER POSIXDEVICE_SOURCES EXCLUDE REGEX "/PosixDevice/Install/")
-  add_library(installroot STATIC ${CMAKE_CURRENT_SOURCE_DIR}/GameEngineDevice/Source/PosixDevice/Install/PosixInstallRoot.cpp)
-  target_include_directories(installroot PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/GameEngineDevice/Include
-    PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/GameEngine/Include)
-  set_target_properties(installroot PROPERTIES CXX_STANDARD 17)
-  target_link_libraries(installroot PUBLIC wwlib)
   # The BIG archive reader is Win32Device's own, built here as it is (C1 (f)): it has no Win32 in it but
   # ntohl and one message box, both behind #if, and one copy keeps the mount order - which archive wins
   # which path, and so the INI CRC - the same on every platform.
@@ -2125,6 +2130,7 @@ target_link_libraries(gameenginedevice PUBLIC gameengine ww3d2 milesaudio binkvi
 # ---- generals.exe ---------------------------------------------------------
 add_executable(generals WIN32 ${CMAKE_CURRENT_SOURCE_DIR}/Main/WinMain.cpp
                              ${CMAKE_CURRENT_SOURCE_DIR}/Main/OpeningTable.cpp
+                             ${CMAKE_CURRENT_SOURCE_DIR}/Main/StartUp.cpp
                              ${CMAKE_CURRENT_SOURCE_DIR}/Main/RTS.RC)
 target_include_directories(generals PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/Main ${GENERATED})
 # A .map turns the "fault offset" in the Windows Application Error event into a
@@ -2134,10 +2140,10 @@ target_link_options(generals PRIVATE /MAP)
 # address.  An eight-player Merciless match on Twilight Flame was already at 978MB of it.  The
 # ceiling it was working against does not exist in this build.
 set_target_properties(generals PROPERTIES CXX_STANDARD 17)
-target_link_libraries(generals PRIVATE gameenginedevice
-  winmm dsound wsock32 ole32 oleaut32 uuid gdiplus msimg32)
-# The game reads its data relative to the working directory, so it has to sit
-# beside Run/'s .big files to find anything (Phase 5).
+target_link_libraries(generals PRIVATE gameenginedevice installroot
+  winmm dsound wsock32 ole32 oleaut32 uuid gdiplus msimg32 shell32)
+# Run/ holds the fork's own files.  It is the first of the roots a relative read searches, the player's
+# Zero Hour install the second (fileroots.h); nothing is written into either.
 add_custom_command(TARGET generals POST_BUILD
   COMMAND ${CMAKE_COMMAND} -E copy_if_different
           $<TARGET_FILE:generals> ${CMAKE_CURRENT_SOURCE_DIR}/../Run/
@@ -2334,7 +2340,8 @@ if(ZH_PLATFORM_POSIX)
     target_compile_definitions(sdldevice PRIVATE ZH_WINDOW_ICON)
   endif()
 
-  add_executable(generals ${CMAKE_CURRENT_SOURCE_DIR}/Main/PosixMain.cpp)
+  add_executable(generals ${CMAKE_CURRENT_SOURCE_DIR}/Main/PosixMain.cpp
+                          ${CMAKE_CURRENT_SOURCE_DIR}/Main/StartUp.cpp)
   target_include_directories(generals PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/Main ${GENERATED})
   set_target_properties(generals PROPERTIES CXX_STANDARD 17)
   target_link_libraries(generals PRIVATE sdldevice installroot)
@@ -2523,8 +2530,8 @@ if(ZH_PLATFORM_POSIX)
     set_tests_properties(ini_crlf_check PROPERTIES ENVIRONMENT "ZH_DATA_DIR=${ZH_GAME_DATA}")
   endif()
   # P1 step 2: the roots are read-only - GameEngine::init's INIZH.big delete is refused, the farm and the
-  # install are unchanged after a skirmish; -writableRoot in a root with no links does delete; and a run
-  # from inside an app bundle logs to the user data's Logs, not into the bundle.
+  # install are unchanged after a skirmish; and a run from inside an app bundle logs to the user data's
+  # Logs, not into the bundle.
   # P1 step 3: every path the game can open resolves the same in Windows' one-folder shape and in the
   # package's root plus -overlay (the staged overlay), path by path, with an archive-order control.
   add_test(NAME packaging_resolution_check
@@ -3297,6 +3304,11 @@ add_lib_test(test_glyph_rasteriser glyphrasteriser)
 # D6b: FontCharsClass, the game's own, drawing with FreeType off Windows: GDI's arithmetic around the
 # rasteriser, through the class's public face.
 add_lib_test(test_fontchars ww3d2 glyphrasteriser wwsaveload wwlib wwmath wwdebug)
+# fileroots.h: which root a relative read is answered from - the overlays first, then the install - and
+# that no relative path is ever written, through the zh_* calls.  On every platform.
+add_lib_test(test_fileroots wwlib wwdebug)
+target_include_directories(test_fileroots PRIVATE ${WW}/WWLib)
+
 # Render2DClass clamps a texture it loads by name (the title screen's pale first row and column).
 add_lib_test(test_render2d ww3d2 wwsaveload wwlib wwmath wwdebug)
 

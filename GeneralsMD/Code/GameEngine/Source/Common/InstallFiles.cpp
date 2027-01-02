@@ -30,6 +30,7 @@
 #include "Common/LocalFileSystem.h"
 #include "sha256.h"
 #include "zhio.h"
+#include "fileroots.h"
 
 #include <algorithm>
 #include <atomic>
@@ -287,14 +288,14 @@ void InstallFiles_start()
 	if (h.started.exchange( true ))
 		return;
 
+	// the install, the last root (fileroots.h): the working directory is no root off Windows
+#if defined(_WIN32)
 	const std::string cwd = TheLocalFileSystem->getCurrentDirectory().str();
+#else
+	const std::string cwd = FileRoots_Install_Folder();
+#endif
 	const std::string here = slashed( lower( cwd ) );
 	const std::string baseGame = TheArchiveFileSystem->m_baseGameDirectory.str();
-#if defined(_WIN32)
-	const char separator = '\\';
-#else
-	const char separator = '/';
-#endif
 
 	std::vector<AsciiString> names;
 	const ArchiveFileMap &archives = TheArchiveFileSystem->getArchiveFileMap();
@@ -319,7 +320,9 @@ void InstallFiles_start()
 		if (notGameData( job.path ))
 			continue;
 #if defined(_WIN32)
-		job.full = isAbsolute( name ) ? name : cwd + separator + name;
+		// the root that has it, as the game's own reads find it (fileroots.h): the install's copy of a name
+		// the exe's folder does not have
+		job.full = isAbsolute( name ) ? name : FileRoots_Read_Path( name.c_str() );
 #else
 		// relative, so zh_fopen looks in the overlays first as the game's own reads do: a fork file that lives
 		// only there was looked for under the root and left out

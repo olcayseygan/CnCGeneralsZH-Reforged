@@ -16,7 +16,7 @@
 **	along with this program.  If not, see <http://www.gnu.org/licenses/>.
 */
 /*
- * P1 step 4: where the player's Zero Hour is (PosixInstallRoot.h), every path but the dialog.
+ * P1 step 4: where the player's Zero Hour is (Main/InstallRoot.h), every path but the dialog.
  *
  * Built in a temporary folder: Zero Hour folders with and without the base game (beside them, in
  * ZH_Generals/, or through Registry.ini's Generals InstallPath and its First Decade subfolder), a folder
@@ -30,7 +30,7 @@
 
 #include "test_harness.h"
 
-#include "PosixDevice/Common/PosixInstallRoot.h"
+#include "InstallRoot.h"
 
 #include <limits.h>
 #include <stdio.h>
@@ -130,12 +130,12 @@ std::string registry( const char *name, const std::string &lines )
 	return path;
 }
 
-PosixInstallRequest request( const std::vector<std::string> &arguments, bool bundle, const char *home,
+InstallRequest request( const std::vector<std::string> &arguments, bool bundle, const char *home,
 	const std::string &registryFile )
 {
-	PosixInstallRequest r;
+	InstallRequest r;
 	r.arguments = arguments;
-	r.insideAppBundle = bundle;
+	r.packaged = bundle;
 	r.executableDirectory = at( "exe" );
 	r.home = at( home );
 	r.forbidden.push_back( at( "Fake.app" ) );
@@ -150,11 +150,11 @@ struct Stub
 {
 	std::vector<std::string> answers;
 	std::vector<std::string> reasons;
-	std::vector<PosixInstallQuestion> questions;
+	std::vector<InstallQuestion> questions;
 	size_t next;
 };
 
-bool stubChooser( PosixInstallQuestion question, const std::string &why, std::string &chosen, void *context )
+bool stubChooser( InstallQuestion question, const std::string &why, std::string &chosen, void *context )
 {
 	Stub *stub = (Stub *)context;
 	stub->questions.push_back( question );
@@ -171,36 +171,36 @@ TEST(install_folder_validation_and_its_messages)
 {
 	build();
 	const std::vector<std::string> forbidden( 1, at( "Fake.app" ) );
-	CHECK_EQ( PosixCheckInstallFolder( at( "whole" ), forbidden ), INSTALL_OK );
-	CHECK_EQ( PosixCheckInstallFolder( at( "siblings/Zero Hour" ), forbidden ), INSTALL_OK );	// "../Command & Conquer Generals"
-	CHECK_EQ( PosixCheckInstallFolder( at( "nobase" ), forbidden ), INSTALL_NO_BASE_GAME );
-	CHECK_EQ( PosixCheckInstallFolder( at( "notzh" ), forbidden ), INSTALL_NO_ZERO_HOUR );
-	CHECK_EQ( PosixCheckInstallFolder( at( "nowhere" ), forbidden ), INSTALL_NOT_A_FOLDER );
-	CHECK_EQ( PosixCheckInstallFolder( at( "whole/INIZH.big" ), forbidden ), INSTALL_NOT_A_FOLDER );
-	CHECK_EQ( PosixCheckInstallFolder( at( "Fake.app/Contents/Resources/Overlay/zh" ), forbidden ), INSTALL_INSIDE_THE_APP );
+	CHECK_EQ( CheckInstallFolder( at( "whole" ), forbidden ), INSTALL_OK );
+	CHECK_EQ( CheckInstallFolder( at( "siblings/Zero Hour" ), forbidden ), INSTALL_OK );	// "../Command & Conquer Generals"
+	CHECK_EQ( CheckInstallFolder( at( "nobase" ), forbidden ), INSTALL_NO_BASE_GAME );
+	CHECK_EQ( CheckInstallFolder( at( "notzh" ), forbidden ), INSTALL_NO_ZERO_HOUR );
+	CHECK_EQ( CheckInstallFolder( at( "nowhere" ), forbidden ), INSTALL_NOT_A_FOLDER );
+	CHECK_EQ( CheckInstallFolder( at( "whole/INIZH.big" ), forbidden ), INSTALL_NOT_A_FOLDER );
+	CHECK_EQ( CheckInstallFolder( at( "Fake.app/Contents/Resources/Overlay/zh" ), forbidden ), INSTALL_INSIDE_THE_APP );
 	// armed: the same folder is whole when nothing forbids it
-	CHECK_EQ( PosixCheckInstallFolder( at( "Fake.app/Contents/Resources/Overlay/zh" ), std::vector<std::string>() ), INSTALL_OK );
+	CHECK_EQ( CheckInstallFolder( at( "Fake.app/Contents/Resources/Overlay/zh" ), std::vector<std::string>() ), INSTALL_OK );
 
 	// the base game through Registry.ini's Generals InstallPath, and its First Decade subfolder
 	const std::string generals = registry( "generals.ini", "Generals\\InstallPath = " + at( "firstdecade" ) + "\n" );
-	CHECK_EQ( PosixCheckInstallFolderWith( at( "nobase" ), forbidden, generals ), INSTALL_OK );
+	CHECK_EQ( CheckInstallFolderWith( at( "nobase" ), forbidden, generals ), INSTALL_OK );
 	const std::string elsewhere = registry( "elsewhere.ini", "Generals\\InstallPath = " + at( "notzh" ) + "\n" );
-	CHECK_EQ( PosixCheckInstallFolderWith( at( "nobase" ), forbidden, elsewhere ), INSTALL_NO_BASE_GAME );
+	CHECK_EQ( CheckInstallFolderWith( at( "nobase" ), forbidden, elsewhere ), INSTALL_NO_BASE_GAME );
 
 	// two different failures, two different sentences, each naming what to do
-	const std::string noZeroHour = PosixInstallCheckMessage( INSTALL_NO_ZERO_HOUR, "X" );
-	const std::string noBase = PosixInstallCheckMessage( INSTALL_NO_BASE_GAME, "X" );
+	const std::string noZeroHour = InstallCheckMessage( INSTALL_NO_ZERO_HOUR, "X" );
+	const std::string noBase = InstallCheckMessage( INSTALL_NO_BASE_GAME, "X" );
 	CHECK( noZeroHour.find( "INIZH.big" ) != std::string::npos );
 	CHECK( noBase.find( "Textures.big" ) != std::string::npos && noBase.find( "ZH_Generals" ) != std::string::npos );
 	CHECK( noZeroHour != noBase );
-	CHECK( PosixInstallCheckMessage( INSTALL_OK, "X" ).empty() );
+	CHECK( InstallCheckMessage( INSTALL_OK, "X" ).empty() );
 	printf( "  no Zero Hour: %s\n", noZeroHour.c_str() );
 	printf( "  no base game: %s\n", noBase.c_str() );
 }
 
 TEST(install_known_places_include_macos_steam_and_external_libraries)
 {
-	const std::vector<std::string> places = PosixKnownInstallPlaces( at( "machome" ) );
+	const std::vector<std::string> places = KnownInstallPlaces( at( "machome" ) );
 	bool own = false, external = false;
 	for (size_t i = 0; i < places.size(); ++i) {
 		own |= places[i] == at( "machome/Library/Application Support/Steam/steamapps/common/Command & Conquer Generals Zero Hour" );
@@ -208,9 +208,9 @@ TEST(install_known_places_include_macos_steam_and_external_libraries)
 	}
 	CHECK(own);
 	CHECK(external);
-	PosixInstallRequest r = request( std::vector<std::string>(), true, "machome", "" );
-	PosixInstallChoice choice;
-	CHECK(PosixChooseInstallRoot(r, choice));
+	InstallRequest r = request( std::vector<std::string>(), true, "machome", "" );
+	InstallChoice choice;
+	CHECK(ChooseInstallRoot(r, choice));
 	CHECK_STR(choice.root.c_str(), real(at("macdisk/steamapps/common/Command & Conquer Generals - Zero Hour")).c_str());
 }
 
@@ -224,41 +224,58 @@ TEST(install_root_precedence)
 	arguments.push_back( "-headless" );
 	arguments.push_back( "-root" );
 	arguments.push_back( at( "notzh" ) );
-	PosixInstallChoice choice;
-	CHECK( PosixChooseInstallRoot( request( arguments, true, "home", valid ), choice ) );
+	InstallChoice choice;
+	CHECK( ChooseInstallRoot( request( arguments, true, "home", valid ), choice ) );
 	CHECK_EQ( choice.source, ROOT_FROM_ARGUMENT );
 	CHECK_STR( choice.root.c_str(), at( "notzh" ).c_str() );
 	CHECK( !choice.writeInstallPath );
 
-	// 2. Registry.ini's InstallPath, while it validates
-	CHECK( PosixChooseInstallRoot( request( std::vector<std::string>(), true, "home", valid ), choice ) );
+	// 2. the executable in its Zero Hour folder (a launcher's or Steam's install) wins over Registry.ini,
+	// packaged or not; nothing is written for it
+	InstallRequest beside = request( std::vector<std::string>(), true, "home", valid );
+	beside.executableDirectory = at( "siblings/Zero Hour" );
+	CHECK( ChooseInstallRoot( beside, choice ) );
+	CHECK_EQ( choice.source, ROOT_FROM_EXECUTABLE );
+	CHECK_STR( choice.root.c_str(), at( "siblings/Zero Hour" ).c_str() );
+	CHECK( !choice.writeInstallPath );
+	beside.packaged = false;
+	CHECK( ChooseInstallRoot( beside, choice ) );
+	CHECK_EQ( choice.source, ROOT_FROM_EXECUTABLE );
+	// ... but not inside the app: the bundle's own folder is never the install
+	beside.packaged = true;
+	beside.executableDirectory = at( "Fake.app/Contents/Resources/Overlay/zh" );
+	CHECK( ChooseInstallRoot( beside, choice ) );
+	CHECK_EQ( choice.source, ROOT_FROM_REGISTRY );
+
+	// 3. Registry.ini's InstallPath, while it validates
+	CHECK( ChooseInstallRoot( request( std::vector<std::string>(), true, "home", valid ), choice ) );
 	CHECK_EQ( choice.source, ROOT_FROM_REGISTRY );
 	CHECK_STR( choice.root.c_str(), at( "whole" ).c_str() );
 	CHECK( !choice.writeInstallPath );
 
-	// 5. an unpacked build with a moved install: the executable's directory, as always
-	CHECK( PosixChooseInstallRoot( request( std::vector<std::string>(), false, "home", moved ), choice ) );
+	// 4. an unpacked build with a moved install: the executable's directory, as always
+	CHECK( ChooseInstallRoot( request( std::vector<std::string>(), false, "home", moved ), choice ) );
 	CHECK_EQ( choice.source, ROOT_FROM_EXECUTABLE );
 	CHECK_STR( choice.root.c_str(), at( "exe" ).c_str() );
 	// ... and without Registry.ini at all
-	CHECK( PosixChooseInstallRoot( request( std::vector<std::string>(), false, "home", "" ), choice ) );
+	CHECK( ChooseInstallRoot( request( std::vector<std::string>(), false, "home", "" ), choice ) );
 	CHECK_EQ( choice.source, ROOT_FROM_EXECUTABLE );
 
-	// 3. inside a bundle: the known places, the first that validates (~/Games' copy has no base game,
+	// 5. inside a bundle: the known places, the first that validates (~/Games' copy has no base game,
 	// so the CrossOver bottle's is taken), and nothing written for it
-	CHECK( PosixChooseInstallRoot( request( std::vector<std::string>(), true, "home", moved ), choice ) );
+	CHECK( ChooseInstallRoot( request( std::vector<std::string>(), true, "home", moved ), choice ) );
 	CHECK_EQ( choice.source, ROOT_FROM_KNOWN_PLACE );
 	CHECK( choice.root.find( "CrossOver/Bottles/Steam/drive_c" ) != std::string::npos );
 	CHECK( !choice.writeInstallPath );
 
 	// a bundle with nothing known and no chooser (headless): no root, and it says how to give one
-	CHECK( !PosixChooseInstallRoot( request( std::vector<std::string>(), true, "emptyhome", "" ), choice ) );
+	CHECK( !ChooseInstallRoot( request( std::vector<std::string>(), true, "emptyhome", "" ), choice ) );
 	CHECK( choice.problem.find( "-root" ) != std::string::npos );
 }
 
 TEST(install_known_places)
 {
-	const std::vector<std::string> places = PosixKnownInstallPlaces( at( "home" ) );
+	const std::vector<std::string> places = KnownInstallPlaces( at( "home" ) );
 	CHECK( !places.empty() );
 	CHECK_STR( places[0].c_str(), at( "home/Games/Command & Conquer Generals Zero Hour" ).c_str() );
 	bool applications = false, bottle = false;
@@ -271,14 +288,14 @@ TEST(install_known_places)
 	CHECK( applications );
 	CHECK( bottle );
 	// a home without bottles lists the fixed places only
-	const std::vector<std::string> plain = PosixKnownInstallPlaces( at( "emptyhome" ) );
+	const std::vector<std::string> plain = KnownInstallPlaces( at( "emptyhome" ) );
 	CHECK( plain.size() < places.size() );
 }
 
 TEST(install_known_places_include_the_steam_libraries)
 {
 	const std::string card = at( "sdcard" );
-	const std::vector<std::string> places = PosixKnownInstallPlaces( at( "steamhome" ) );
+	const std::vector<std::string> places = KnownInstallPlaces( at( "steamhome" ) );
 	int own = 0, onCard = 0;
 	for (size_t i = 0; i < places.size(); ++i)
 	{
@@ -288,14 +305,14 @@ TEST(install_known_places_include_the_steam_libraries)
 	CHECK_EQ( own, 1 );			// Steam's own library, once though ~/.steam/steam leads to it too
 	CHECK_EQ( onCard, 1 );		// the SD card's, from libraryfolders.vdf
 	// packaged, nothing registered: found on the card, and nothing is written for it
-	PosixInstallRequest r = request( std::vector<std::string>(), true, "steamhome", "" );
-	PosixInstallChoice choice;
-	CHECK( PosixChooseInstallRoot( r, choice ) );
+	InstallRequest r = request( std::vector<std::string>(), true, "steamhome", "" );
+	InstallChoice choice;
+	CHECK( ChooseInstallRoot( r, choice ) );
 	CHECK_STR( choice.root.c_str(), real( card + "/steamapps/common/Command & Conquer Generals - Zero Hour" ).c_str() );
 	CHECK( choice.source == ROOT_FROM_KNOWN_PLACE );
 	CHECK( !choice.writeInstallPath );
 	// a home with no Steam lists none of it
-	const std::vector<std::string> plain = PosixKnownInstallPlaces( at( "emptyhome" ) );
+	const std::vector<std::string> plain = KnownInstallPlaces( at( "emptyhome" ) );
 	for (size_t i = 0; i < plain.size(); ++i)
 		CHECK( plain[i].find( "steamapps" ) == std::string::npos );
 }
@@ -310,11 +327,11 @@ TEST(install_chooser_asks_for_generals_when_zero_hour_has_no_base_game)
 	stub.answers.push_back( at( "notzh" ) );			// not Generals
 	stub.answers.push_back( at( "Fake.app/Contents/Resources/Overlay/zh/ZH_Generals" ) );	// Generals, inside the app
 	stub.answers.push_back( at( "firstdecade" ) );		// First Decade's folder: Generals in its subfolder
-	PosixInstallRequest r = request( std::vector<std::string>(), true, "emptyhome", "" );
+	InstallRequest r = request( std::vector<std::string>(), true, "emptyhome", "" );
 	r.chooser = stubChooser;
 	r.chooserContext = &stub;
-	PosixInstallChoice choice;
-	CHECK( PosixChooseInstallRoot( r, choice ) );
+	InstallChoice choice;
+	CHECK( ChooseInstallRoot( r, choice ) );
 	CHECK_EQ( choice.source, ROOT_FROM_CHOOSER );
 	CHECK_STR( choice.root.c_str(), at( "nobase" ).c_str() );
 	CHECK_STR( choice.generals.c_str(), at( "firstdecade" ).c_str() );
@@ -338,7 +355,7 @@ TEST(install_chooser_asks_for_generals_when_zero_hour_has_no_base_game)
 	plain.answers.push_back( at( "nobase" ) );
 	plain.answers.push_back( at( "siblings/Command & Conquer Generals" ) );
 	r.chooserContext = &plain;
-	CHECK( PosixChooseInstallRoot( r, choice ) );
+	CHECK( ChooseInstallRoot( r, choice ) );
 	CHECK_STR( choice.generals.c_str(), at( "siblings/Command & Conquer Generals" ).c_str() );
 	CHECK( choice.writeGeneralsInstallPath );
 
@@ -348,7 +365,7 @@ TEST(install_chooser_asks_for_generals_when_zero_hour_has_no_base_game)
 	cancel.answers.push_back( at( "nobase" ) );
 	cancel.answers.push_back( "" );
 	r.chooserContext = &cancel;
-	CHECK( !PosixChooseInstallRoot( r, choice ) );
+	CHECK( !ChooseInstallRoot( r, choice ) );
 	CHECK( !choice.writeInstallPath && !choice.writeGeneralsInstallPath );
 	CHECK( choice.problem.find( "Generals folder" ) != std::string::npos );
 
@@ -357,7 +374,7 @@ TEST(install_chooser_asks_for_generals_when_zero_hour_has_no_base_game)
 	whole.next = 0;
 	whole.answers.push_back( at( "whole" ) );
 	r.chooserContext = &whole;
-	CHECK( PosixChooseInstallRoot( r, choice ) );
+	CHECK( ChooseInstallRoot( r, choice ) );
 	CHECK( whole.questions.size() == 1 && !choice.writeGeneralsInstallPath && choice.generals.empty() );
 }
 
@@ -369,11 +386,11 @@ TEST(install_chooser_asks_again_with_the_reason_and_can_be_cancelled)
 	stub.answers.push_back( at( "notzh" ) );			// not Zero Hour
 	stub.answers.push_back( at( "Fake.app/Contents/Resources/Overlay/zh" ) );	// inside the app
 	stub.answers.push_back( at( "whole" ) );			// right
-	PosixInstallRequest r = request( std::vector<std::string>(), true, "emptyhome", "" );
+	InstallRequest r = request( std::vector<std::string>(), true, "emptyhome", "" );
 	r.chooser = stubChooser;
 	r.chooserContext = &stub;
-	PosixInstallChoice choice;
-	CHECK( PosixChooseInstallRoot( r, choice ) );
+	InstallChoice choice;
+	CHECK( ChooseInstallRoot( r, choice ) );
 	CHECK_EQ( choice.source, ROOT_FROM_CHOOSER );
 	CHECK_STR( choice.root.c_str(), at( "whole" ).c_str() );
 	CHECK( choice.writeInstallPath );					// the one thing written, by PosixMain
@@ -393,7 +410,7 @@ TEST(install_chooser_asks_again_with_the_reason_and_can_be_cancelled)
 	cancel.next = 0;
 	cancel.answers.push_back( "" );
 	r.chooserContext = &cancel;
-	CHECK( !PosixChooseInstallRoot( r, choice ) );
+	CHECK( !ChooseInstallRoot( r, choice ) );
 	CHECK( !choice.writeInstallPath );
 	CHECK( !choice.problem.empty() );
 
@@ -403,7 +420,7 @@ TEST(install_chooser_asks_again_with_the_reason_and_can_be_cancelled)
 	inside.answers.push_back( at( "Fake.app/Contents/Resources/Overlay/zh" ) );
 	inside.answers.push_back( "" );
 	r.chooserContext = &inside;
-	CHECK( !PosixChooseInstallRoot( r, choice ) );
+	CHECK( !ChooseInstallRoot( r, choice ) );
 	CHECK( inside.reasons.size() == 2 && inside.reasons[1].find( "inside the game's own app" ) != std::string::npos );
 
 	const std::string remove = "rm -rf '" + s_base + "'";

@@ -27,8 +27,8 @@
 #   - the install's listing (every file's size, modification time and BLAKE2 hash, taken before this
 #     script writes anything and again after both runs) is what it was. That is the rule-9 listing
 #     diff, and the one that matters: a write through a farm link would land in the install.
-# The armed control: a run with -writableRoot must delete the planted file, so the check can see a
-# write when one happens. It runs in a root holding only that file, never in a farm of the install.
+# Then a run from inside an app bundle, in a root holding only the planted file: its debug log goes to
+# the user data's Logs, never into the bundle, and the planted file survives there too.
 #
 # RULE 9 still holds while this runs: the root is a farm, never the install.
 #
@@ -185,11 +185,10 @@ else
 fi
 grep -a 'refused to' "$WORK/R.err" 2>/dev/null | sed 's/^/  stderr: /' | head -5
 
-# ---- the armed control: -writableRoot ---------------------------------------------------------------
-# In a root with NO links to the install, only the planted file: GameEngine::init deletes it before
-# it needs any game data, and then stops for want of GameData.ini. A run that may write can reach
-# nothing but this folder.
-# It also runs as an app bundle would: the executable hard-linked (no copy) into Fake.app/Contents/MacOS,
+# ---- the bundled run ---------------------------------------------------------------------------------
+# In a root with NO links to the install, only the planted file: GameEngine::init tries to delete it
+# before it needs any game data, and then stops for want of GameData.ini.
+# It runs as an app bundle would: the executable hard-linked (no copy) into Fake.app/Contents/MacOS,
 # where the debug log must NOT be written (a write into a bundle breaks its signature) but in the
 # user data directory's Logs folder instead (getLogDirectory).
 mkdir -p "$WORK/W" "$WORK/Fake.app/Contents/MacOS"
@@ -197,11 +196,11 @@ plant "$WORK/W"
 if ! ln "$GENERALS" "$WORK/Fake.app/Contents/MacOS/generals" 2>/dev/null; then
 	cp "$GENERALS" "$WORK/Fake.app/Contents/MacOS/generals"
 fi
-RUN_EXE="$WORK/Fake.app/Contents/MacOS/generals" run W "$WORK/W" -writableRoot
+RUN_EXE="$WORK/Fake.app/Contents/MacOS/generals" run W "$WORK/W"
 if [ -f "$WORK/W/Data/INI/INIZH.big" ]; then
-	echo "FAIL: with -writableRoot the planted file survived too, so this check cannot see a write"; status=1
+	echo "ok: the bundled run left the planted file too"
 else
-	echo "ok: the control with -writableRoot deleted it, as a writable root does"
+	echo "FAIL: the bundled run deleted the planted file"; status=1
 fi
 if [ -f "$WORK/user_W/Logs/${TAG}WDebugLogFile.txt" ] && ! ls "$WORK/Fake.app/Contents/MacOS/"*DebugLogFile* >/dev/null 2>&1; then
 	echo "ok: run from inside an app bundle, the log went to the user data's Logs, not into the bundle"

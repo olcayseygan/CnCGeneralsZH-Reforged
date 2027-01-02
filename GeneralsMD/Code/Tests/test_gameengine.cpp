@@ -10984,7 +10984,8 @@ TEST(random_pool_reaches_the_last_army_of_many_mods)
 	remove( path.c_str() );
 
 	// a save keeps the pool, and the armies and the plain Random beside it
-	const char *const SAVE = "test_random_pool_save_tmp.bin";
+	const std::string SAVEInTemp = (std::filesystem::temp_directory_path() / "test_random_pool_save_tmp.bin").string();	// never the install root
+	const char *const SAVE = SAVEInTemp.c_str();
 	const Int seats[] = { pick, 7, PLAYERTEMPLATE_RANDOM, EncodeRandomPool( 0x9 ) };
 	const Int SEATS = ARRAY_SIZE( seats );
 	GameState *savedState = TheGameState;
@@ -38407,7 +38408,8 @@ TEST(script_countdown_timer_snapshot_preserves_phase_and_loads_older_saves)
 	CHECK(bootOnce());
 	CountdownTestContext context;
 	context.world->setFrame(0);
-	const char *path = "test_script_timer_save_tmp.bin";
+	const std::string pathInTemp = (std::filesystem::temp_directory_path() / "test_script_timer_save_tmp.bin").string();	// never the install root
+	const char *path = pathInTemp.c_str();
 	for (Int speed : PLAYER_GAME_SPEED_PERCENTS)
 	for (Int phase = 0; phase < 4; ++phase)
 	{
@@ -38520,7 +38522,8 @@ EMPTY_DTOR(RememberingStateMachine)
 TEST(statemachine_loads_a_save_from_before_a_state_was_added)
 {
 	CHECK(bootOnce());
-	const char *path = "test_statemachine_added_state_tmp.bin";
+	const std::string pathInTemp = (std::filesystem::temp_directory_path() / "test_statemachine_added_state_tmp.bin").string();	// never the install root
+	const char *path = pathInTemp.c_str();
 	for (Int isSavedByOldGame = 0; isSavedByOldGame <= 1; ++isSavedByOldGame)
 	{
 		RememberingStateMachine *saved = newInstance(RememberingStateMachine)(!isSavedByOldGame);
@@ -38576,7 +38579,8 @@ static ScriptList *newOneScriptList(Bool hasGroup, Bool hasScripts)
 TEST(scriptlist_loads_a_save_that_holds_no_scripts)
 {
 	CHECK(bootOnce());
-	const char *path = "test_scriptlist_empty_save_tmp.bin";
+	const std::string pathInTemp = (std::filesystem::temp_directory_path() / "test_scriptlist_empty_save_tmp.bin").string();	// never the install root
+	const char *path = pathInTemp.c_str();
 	const Int AFTER_THE_LIST = 0x5A5A1234;
 	for (Int isGroupSaved = 0; isGroupSaved <= 1; ++isGroupSaved)
 	{

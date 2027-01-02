@@ -167,16 +167,17 @@ Decade) with the original Generals it builds on. The engine finds the install in
 
 The fork's own data (its INIs, strings, windows and the upscaled art) is an **overlay** searched before the
 install: inside the app bundle, beside the executable in the Linux package, or `-overlay <dir>` for a
-development build (the `zh_overlay` target stages it into `<build>/overlay`). The install itself is never
-written to: every root is read-only to the engine, and a write into it is refused and logged.
+development build (the `zh_overlay` target stages it into `<build>/overlay`). Windows does the same with
+the exe's own folder, read before the install. Every relative path is read from these roots in order
+(`WWLib/fileroots.h`), so the game never changes its working directory. The install itself is never
+written to: every root is read-only to the engine, and a write into one is refused and logged.
 
 Settings, saves, replays and logs go to the user data folder: `~/Library/Application Support/Command and
 Conquer Generals Zero Hour Data` on macOS, `$XDG_DATA_HOME` or `~/.local/share/Command and Conquer Generals
 Zero Hour Data` on Linux. `ZH_USER_DATA_DIR` overrides it.
 
 New switches, all platforms unless noted: `-hiddenwindow` (POSIX: windowed, never shown), `-offscreen` (POSIX: no
-window at all), `-writableRoot` (POSIX, a test
-harness's control, never a player's switch), and `-noDynamicLOD`, `-noaudio`, `-nologo` and `-novideo`,
+window at all), and `-noDynamicLOD`, `-noaudio`, `-nologo` and `-novideo`,
 which are now accepted in Release. A hidden or offscreen run is silent unless `ZH_ALLOW_AUDIO=1`.
 `ZH_UNATTENDED=1` (or `-headless`) makes the message boxes that could wait for a person print to stderr and exit
 instead.

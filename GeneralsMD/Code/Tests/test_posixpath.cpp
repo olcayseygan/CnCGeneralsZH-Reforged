@@ -49,6 +49,7 @@
 #include <vector>
 
 #include "posixpath.h"
+#include "fileroots.h"
 #include "zhio.h"
 #include "rawfile.h"
 
@@ -268,8 +269,10 @@ unsigned run_suite(const std::string & root, const char * where)
 	write_file(root + "/Data/late/FILE.TXT", "late");
 	CHECK_STR(resolved_contents("data\\LATE\\file.txt").c_str(), "late");
 
-	// The forwarders.
-	FILE * file = zh_fopen("DATA\\SCRIPTS\\New.txt", "w");
+	// The forwarders.  A write goes to an absolute path, as every write does: a relative one is refused
+	// (read_only_root_refuses_relative_writes).
+	const std::string at = root + "/";
+	FILE * file = zh_fopen((at + "DATA\\SCRIPTS\\New.txt").c_str(), "w");
 	CHECK(file != NULL);
 	if (file != NULL) {
 		fputs("written", file);
@@ -280,30 +283,30 @@ unsigned run_suite(const std::string & root, const char * where)
 	CHECK(file != NULL);
 	if (file != NULL) fclose(file);
 	CHECK(zh_fopen("Data\\Scripts\\Absent.txt", "r") == NULL && errno == ENOENT);
-	CHECK(zh_fopen("Absent\\New.txt", "w") == NULL);	// a missing directory is not created, as on Windows
+	CHECK(zh_fopen((at + "Absent\\New.txt").c_str(), "w") == NULL);	// a missing directory is not created, as on Windows
 	CHECK_EQ(zh_access("data\\scripts\\new.txt", F_OK), 0);
-	CHECK_EQ(zh_rename("data\\scripts\\new.txt", "DATA\\scripts\\Renamed.txt"), 0);
+	CHECK_EQ(zh_rename((at + "data\\scripts\\new.txt").c_str(), (at + "DATA\\scripts\\Renamed.txt").c_str()), 0);
 	CHECK_STR(read_file(root + "/Data/Scripts/Renamed.txt").c_str(), "written");
 	CHECK(zh_access("Data\\Scripts\\New.txt", F_OK) != 0);
-	CHECK_EQ(zh_remove("data\\SCRIPTS\\renamed.TXT"), 0);
+	CHECK_EQ(zh_remove((at + "data\\SCRIPTS\\renamed.TXT").c_str()), 0);
 	CHECK(zh_access("Data\\Scripts\\Renamed.txt", F_OK) != 0);
 	write_file(root + "/Data/Scripts/Unlinked.txt", "x");
-	CHECK_EQ(zh_unlink("DATA\\scripts\\unlinked.TXT"), 0);
+	CHECK_EQ(zh_unlink((at + "DATA\\scripts\\unlinked.TXT").c_str()), 0);
 	CHECK(zh_access("Data\\Scripts\\Unlinked.txt", F_OK) != 0);
 	make_directory(root + "/Data/Scripts/EmptyDir");
-	CHECK(zh_unlink("Data\\Scripts\\EmptyDir") != 0);		// unlike zh_remove, never a directory
+	CHECK(zh_unlink((at + "Data\\Scripts\\EmptyDir").c_str()) != 0);		// unlike zh_remove, never a directory
 	CHECK(is_directory_here(root + "/Data/Scripts/EmptyDir"));
-	CHECK(zh_unlink("Data\\Scripts\\Absent.txt") != 0 && errno == ENOENT);
+	CHECK(zh_unlink((at + "Data\\Scripts\\Absent.txt").c_str()) != 0 && errno == ENOENT);
 	struct stat found;
 	CHECK_EQ(zh_stat("data\\INI\\inizh.BIG", &found), 0);
 	CHECK(S_ISREG(found.st_mode) && found.st_size == 3);
 	CHECK_EQ(zh_stat("DATA\\scripts\\emptydir", &found), 0);
 	CHECK(S_ISDIR(found.st_mode));
 	CHECK(zh_stat("Data\\INI\\Absent.big", &found) != 0 && errno == ENOENT);
-	CHECK_EQ(zh_mkdir("SAVE\\Replays"), 0);
+	CHECK_EQ(zh_mkdir((at + "SAVE\\Replays").c_str()), 0);
 	struct stat status;
 	CHECK(stat((root + "/Save/Replays").c_str(), &status) == 0 && S_ISDIR(status.st_mode));
-	const int handle = zh_open("save\\replays\\Last.rep", O_CREAT | O_WRONLY | O_TRUNC, 0666);
+	const int handle = zh_open((at + "save\\replays\\Last.rep").c_str(), O_CREAT | O_WRONLY | O_TRUNC, 0666);
 	CHECK(handle >= 0);
 	if (handle >= 0) {
 		CHECK_EQ((int)write(handle, "rep", 3), 3);
@@ -321,7 +324,7 @@ unsigned run_suite(const std::string & root, const char * where)
 		CHECK_EQ(reader.Read(buffer, sizeof(buffer) - 1), 7);
 		CHECK_STR(buffer, "scripts");
 		reader.Close();
-		RawFileClass writer("SAVE\\raw.bin");
+		RawFileClass writer((at + "SAVE\\raw.bin").c_str());
 		CHECK(writer.Open(FileClass::WRITE) != 0);
 		CHECK_EQ(writer.Write("raw", 3), 3);
 		writer.Close();
@@ -494,14 +497,16 @@ TEST(overlay_reads_first_writes_never_lists_as_one_folder)
 	PosixPath_Forget_All();
 
 	// armed control: with no overlay nothing of it is seen
-	PosixPath_Set_Overlays(std::vector<std::string>());
+	FileRoots_Set_Roots(std::vector<std::string>());
 	CHECK_STR(resolved_contents("Data\\INI\\FXListReforged.ini").c_str(), "");
 	CHECK_STR(resolved_contents("Patch.str").c_str(), "install patch");
 	CHECK_STR(listed("", "", "*.big", false).c_str(), "INIZH.big|TexturesZH.big");
 
 	char real_overlay[4096];
 	CHECK(realpath(overlay.c_str(), real_overlay) != NULL);
-	PosixPath_Set_Overlays(std::vector<std::string>(1, real_overlay));
+	std::vector<std::string> roots(1, real_overlay);
+	roots.push_back(std::string());			// then the install, the working directory here
+	FileRoots_Set_Roots(roots);
 
 	// reads: the overlay's copy first, the install's where the overlay has none
 	CHECK_STR(resolved_contents("Data\\INI\\Weapon.ini").c_str(), "overlay weapon");
@@ -521,43 +526,33 @@ TEST(overlay_reads_first_writes_never_lists_as_one_folder)
 		"Data\\INI\\FXListReforged.ini|Data\\INI\\GameData.ini|Data\\INI\\weapon.INI"
 		"|Data\\INI\\Object\\Tank.ini|Data\\INI\\Reforged\\Extra.ini");
 
-	// writes: the install only, whatever the overlay holds
-	CHECK_STR(resolved("Patch.str", POSIX_PATH_CREATE_LEAF).c_str(), "Patch.str");
-	CHECK_STR(resolved("Patch.str", POSIX_PATH_EXISTING_IN_ROOT).c_str(), "Patch.str");
-	CHECK_STR(resolved("Data\\INI\\FXListReforged.ini", POSIX_PATH_EXISTING_IN_ROOT).c_str(), "(unresolved)");
-	CHECK(zh_unlink("Data\\INI\\FXListReforged.ini") != 0);		// only in the overlay: nothing to delete
-	CHECK_STR(read_file(overlay + "/data/ini/FXListReforged.ini").c_str(), "overlay fxlist");
-	CHECK_EQ(zh_unlink("Patch.str"), 0);							// in both: the install's goes
+	// writes: refused, whichever root holds the file, so neither changes
+	CHECK_STR(resolved("Patch.str", POSIX_PATH_CREATE_LEAF).c_str(), "Patch.str");	// a create resolves in the install
+	CHECK(zh_unlink("Data\\INI\\FXListReforged.ini") != 0);		// only in the overlay
+	CHECK(zh_unlink("Patch.str") != 0);								// in both
+	CHECK(zh_fopen("Data\\INI\\Weapon.ini", "r+b") == NULL);
+	CHECK(zh_open("ReforgedTextures.big", O_WRONLY, 0) < 0);
+	CHECK(zh_fopen("Data\\INI\\FXListReforged.ini", "wb") == NULL);
 	CHECK_STR(read_file(overlay + "/Patch.str").c_str(), "overlay patch");
-	CHECK_STR(read_file(install + "/Patch.str").c_str(), "");
-	FILE * written = zh_fopen("Data\\INI\\Weapon.ini", "r+b");		// an update: the install's copy
-	CHECK(written != NULL);
-	if (written != NULL) { fputs("X", written); fclose(written); }
-	CHECK_STR(read_file(install + "/Data/INI/Weapon.ini").c_str(), "Xnstall weapon");
-	CHECK_STR(read_file(overlay + "/data/ini/weapon.INI").c_str(), "overlay weapon");
-	const int handle = zh_open("ReforgedTextures.big", O_WRONLY, 0);	// in the overlay only
-	CHECK(handle < 0);
-	if (handle >= 0) close(handle);
-	FILE * created = zh_fopen("Data\\INI\\FXListReforged.ini", "wb");	// a create lands in the install
-	CHECK(created != NULL);
-	if (created != NULL) { fputs("install made", created); fclose(created); }
-	CHECK_STR(read_file(install + "/Data/INI/FXListReforged.ini").c_str(), "install made");
+	CHECK_STR(read_file(install + "/Patch.str").c_str(), "install patch");
+	CHECK_STR(read_file(install + "/Data/INI/Weapon.ini").c_str(), "install weapon");
 	CHECK_STR(read_file(overlay + "/data/ini/FXListReforged.ini").c_str(), "overlay fxlist");
-	CHECK_STR(resolved_contents("Data\\INI\\FXListReforged.ini").c_str(), "overlay fxlist");	// reads still see the overlay's
+	CHECK_STR(read_file(overlay + "/ReforgedTextures.big").c_str(), "overlay textures");
+	struct stat status;
+	CHECK(stat((install + "/Data/INI/FXListReforged.ini").c_str(), &status) != 0);
 
 	// absolute paths are untouched
-	CHECK_STR(resolved_contents(install + "/Data/INI/Weapon.ini").c_str(), "Xnstall weapon");
+	CHECK_STR(resolved_contents(install + "/Data/INI/Weapon.ini").c_str(), "install weapon");
 
-	PosixPath_Set_Overlays(std::vector<std::string>());
+	FileRoots_Set_Roots(std::vector<std::string>());
 	PosixPath_Forget_All();
 	CHECK_EQ(chdir(previous), 0);
 	remove_tree(base);
 }
 
-// P1 step 2: with the roots read-only, every zh_* write of a RELATIVE path is refused with EROFS, and
-// the install is left as it was; absolute paths and reads are untouched.  The control: the same calls
-// with read-only off do write.
-TEST(read_only_root_refuses_relative_writes_only)
+// P1 step 2: the roots are read-only, so every zh_* write of a RELATIVE path is refused with EROFS, and
+// the install is left as it was; absolute paths and reads are untouched.
+TEST(read_only_root_refuses_relative_writes)
 {
 	const std::string base = temp_root("test_posixpath_readonly");
 	const std::string install = base + "/install", elsewhere = base + "/userdata";
@@ -573,8 +568,6 @@ TEST(read_only_root_refuses_relative_writes_only)
 	CHECK(getcwd(previous, sizeof(previous)) != NULL);
 	CHECK_EQ(chdir(install.c_str()), 0);
 	PosixPath_Forget_All();
-	PosixPath_Set_Root_Read_Only(true);
-	CHECK(PosixPath_Root_Read_Only());
 
 	errno = 0;
 	CHECK(zh_unlink("Data\\INI\\INIZH.big") != 0);			// GameEngine::init's deletion
@@ -607,16 +600,6 @@ TEST(read_only_root_refuses_relative_writes_only)
 	if (absolute != NULL) { fputs("x", absolute); fclose(absolute); }
 	CHECK_EQ(zh_mkdir((elsewhere + "/Replays").c_str()), 0);
 	CHECK_EQ(zh_unlink((elsewhere + "/Options.ini").c_str()), 0);
-
-	// the control: read-only off, the same relative calls write
-	PosixPath_Set_Root_Read_Only(false);
-	CHECK_EQ(zh_unlink("Data\\INI\\INIZH.big"), 0);
-	FILE * made = zh_fopen("New.txt", "wb");
-	CHECK(made != NULL);
-	if (made != NULL) fclose(made);
-	CHECK_EQ(zh_mkdir("Stats"), 0);
-	CHECK(stat((install + "/Data/INI/INIZH.big").c_str(), &status) != 0);
-	CHECK(is_directory_here(install + "/Stats"));
 
 	PosixPath_Forget_All();
 	CHECK_EQ(chdir(previous), 0);

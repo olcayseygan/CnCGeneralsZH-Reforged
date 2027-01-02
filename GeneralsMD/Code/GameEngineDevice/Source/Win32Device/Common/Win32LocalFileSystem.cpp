@@ -34,6 +34,7 @@
 #include "Win32Device/Common/Win32LocalFileSystem.h"
 #include "Win32Device/Common/Win32LocalFile.h"
 #include <io.h>
+#include "fileroots.h"	// the roots a relative path is read from, none of them ever written
 
 Win32LocalFileSystem::Win32LocalFileSystem() : LocalFileSystem() 
 {
@@ -46,12 +47,17 @@ Win32LocalFileSystem::~Win32LocalFileSystem() {
 File * Win32LocalFileSystem::openFile(const Char *filename, Int access /* = 0 */) 
 {
 	//USE_PERF_TIMER(Win32LocalFileSystem_openFile)
-	Win32LocalFile *file = newInstance( Win32LocalFile );	
 
 	// sanity check
 	if (strlen(filename) <= 0) {
 		return NULL;
 	}
+	// A relative write would write one of the roots (fileroots.h).
+	if ((access & File::WRITE) && FileRoots_Refuses_Write(filename, "write")) {
+		return NULL;
+	}
+
+	Win32LocalFile *file = newInstance( Win32LocalFile );
 
 	if (access & File::WRITE) {
 		// if opening the file for writing, we need to make sure the directory is there
@@ -70,7 +76,10 @@ File * Win32LocalFileSystem::openFile(const Char *filename, Int access /* = 0 */
 		}
 	}
 
-	if (file->open(filename, access) == FALSE) {
+	// A read comes from the first root that has the file, the exe's folder before the install
+	// (fileroots.h).  A write is absolute by now, and goes where it names.
+	const std::string resolved = (access & File::WRITE) ? std::string(filename) : FileRoots_Read_Path(filename);
+	if (file->open(resolved.c_str(), access) == FALSE) {
 		file->close();
 		file->deleteInstance();
 		file = NULL;
@@ -116,27 +125,29 @@ void Win32LocalFileSystem::reset()
 Bool Win32LocalFileSystem::doesFileExist(const Char *filename) const
 {
 	//USE_PERF_TIMER(Win32LocalFileSystem_doesFileExist)
-	if (access(filename, 0) == 0) {
+	if (access(FileRoots_Read_Path(filename).c_str(), 0) == 0) {
 		return TRUE;
 	}
 	return FALSE;
 }
 
-void Win32LocalFileSystem::getFileListInDirectory(const AsciiString& currentDirectory, const AsciiString& originalDirectory, const AsciiString& searchName, FilenameList & filenameList, Bool searchSubdirectories) const
+// The files under `disk` + originalDirectory + currentDirectory, listed by originalDirectory +
+// currentDirectory + their name: `disk` is a root's folder, or "" for the working directory, and the
+// names are the same for every root, so each resolves as openFile does.
+static void collectFileList(const AsciiString& disk, const AsciiString& currentDirectory, const AsciiString& originalDirectory, const AsciiString& searchName, FilenameList & filenameList, Bool searchSubdirectories)
 {
 	HANDLE fileHandle = NULL;
 	WIN32_FIND_DATA findData;
 
-	char search[_MAX_PATH];
 	AsciiString asciisearch;
-	asciisearch = originalDirectory;
+	asciisearch = disk;
+	asciisearch.concat(originalDirectory);
 	asciisearch.concat(currentDirectory);
 	asciisearch.concat(searchName);
-	strcpy(search, asciisearch.str());
 
 	Bool done = FALSE;
 
-	fileHandle = FindFirstFile(search, &findData);
+	fileHandle = FindFirstFile(asciisearch.str(), &findData);
 	done = (fileHandle == INVALID_HANDLE_VALUE);
 
 	while (!done)	{
@@ -155,11 +166,14 @@ void Win32LocalFileSystem::getFileListInDirectory(const AsciiString& currentDire
 
 		done = (FindNextFile(fileHandle, &findData) == 0);
 	}
-	FindClose(fileHandle);
+	if (fileHandle != INVALID_HANDLE_VALUE) {
+		FindClose(fileHandle);
+	}
 
 	if (searchSubdirectories) {
 		AsciiString subdirsearch;
-		subdirsearch = originalDirectory;
+		subdirsearch = disk;
+		subdirsearch.concat(originalDirectory);
 		subdirsearch.concat(currentDirectory);
 		subdirsearch.concat("*.");
 		fileHandle = FindFirstFile(subdirsearch.str(), &findData);
@@ -175,22 +189,44 @@ void Win32LocalFileSystem::getFileListInDirectory(const AsciiString& currentDire
 					tempsearchstr.concat('\\');
 					
 					// recursively add files in subdirectories if required.
-					getFileListInDirectory(tempsearchstr, originalDirectory, searchName, filenameList, searchSubdirectories);
+					collectFileList(disk, tempsearchstr, originalDirectory, searchName, filenameList, searchSubdirectories);
 			}
 
 			done = (FindNextFile(fileHandle, &findData) == 0);
 		}
 
-		FindClose(fileHandle);
+		if (fileHandle != INVALID_HANDLE_VALUE) {
+			FindClose(fileHandle);
+		}
 	}
+}
 
+void Win32LocalFileSystem::getFileListInDirectory(const AsciiString& currentDirectory, const AsciiString& originalDirectory, const AsciiString& searchName, FilenameList & filenameList, Bool searchSubdirectories) const
+{
+	// A relative folder is every root's, in order (fileroots.h), listed as one folder holding all of
+	// their files: the set keeps one entry per name, and openFile reads the first root's copy of a name
+	// more than one root has.  An absolute folder is its own.
+	AsciiString relative = originalDirectory;
+	relative.concat(currentDirectory);
+	if (!FileRoots_Is_Relative(relative.str())) {
+		collectFileList(AsciiString::TheEmptyString, currentDirectory, originalDirectory, searchName, filenameList, searchSubdirectories);
+		return;
+	}
+	const std::vector<std::string> roots = FileRoots_Roots();
+	for (size_t i = 0; i < roots.size(); ++i) {
+		AsciiString disk = roots[i].c_str();
+		if (!disk.isEmpty() && !disk.endsWith("\\") && !disk.endsWith("/")) {
+			disk.concat('\\');
+		}
+		collectFileList(disk, currentDirectory, originalDirectory, searchName, filenameList, searchSubdirectories);
+	}
 }
 
 Bool Win32LocalFileSystem::getFileInfo(const AsciiString& filename, FileInfo *fileInfo) const 
 {
 	WIN32_FIND_DATA findData;
 	HANDLE findHandle = NULL;
-	findHandle = FindFirstFile(filename.str(), &findData);
+	findHandle = FindFirstFile(FileRoots_Read_Path(filename.str()).c_str(), &findData);
 
 	if (findHandle == INVALID_HANDLE_VALUE) {
 		return FALSE;
@@ -209,27 +245,40 @@ Bool Win32LocalFileSystem::getFileInfo(const AsciiString& filename, FileInfo *fi
 Bool Win32LocalFileSystem::createDirectory(AsciiString directory) 
 {
 	if ((directory.getLength() > 0) && (directory.getLength() < _MAX_DIR)) {
+		if (FileRoots_Refuses_Write(directory.str(), "create the directory")) {
+			return FALSE;
+		}
 		return (CreateDirectory(directory.str(), NULL) != 0);
 	}
 	return FALSE;
 }
 
-// The calls engine code made directly until C1 (decision D3), made here exactly as the sites made
-// them.  Nothing runs between a call and the return, so GetLastError still holds its reason for the
-// callers that show it.
+// The calls engine code made directly until C1 (decision D3), made here as the sites made them, but
+// never to change a relative path (fileroots.h), and reading `from` where a read would.  Nothing runs
+// between a call and the return, so GetLastError still holds its reason for the callers that show it:
+// ERROR_WRITE_PROTECT for a refused write.
 
 Bool Win32LocalFileSystem::copyFile(const Char *from, const Char *to, Bool failIfExists)
 {
-	return CopyFileA(from, to, failIfExists) != 0;
+	if (FileRoots_Refuses_Write(to, "copy onto")) {
+		return FALSE;
+	}
+	return CopyFileA(FileRoots_Read_Path(from).c_str(), to, failIfExists) != 0;
 }
 
 Bool Win32LocalFileSystem::deleteFile(const Char *path)
 {
+	if (FileRoots_Refuses_Write(path, "delete")) {
+		return FALSE;
+	}
 	return DeleteFileA(path) != 0;
 }
 
 Bool Win32LocalFileSystem::moveFileReplacing(const Char *from, const Char *to)
 {
+	if (FileRoots_Refuses_Write(from, "rename") || FileRoots_Refuses_Write(to, "rename onto")) {
+		return FALSE;
+	}
 	return MoveFileExA(from, to, MOVEFILE_REPLACE_EXISTING) != 0;
 }
 

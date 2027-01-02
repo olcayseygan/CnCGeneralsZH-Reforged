@@ -21,6 +21,7 @@
 #include "SdlGpuFrame.h"
 #include "SdlGpuDepthFormat.h"
 #include "SdlPresentMode.h"
+#include "PosixDevice/Common/GpuWindowHooks.h"
 #include "sdl3shadercompile.h"
 #include "Platform/WaterFftSpectrum.h"
 #include "Platform/WaterPerformanceSettings.h"
@@ -187,6 +188,10 @@ SdlGpuFrame::SdlGpuFrame() :
 
 static bool s_anisotropySupported = true;
 
+GpuWindowHook TheGpuWindowBeforeClaimHook = NULL;
+GpuWindowHook TheGpuWindowClaimedHook = NULL;
+GpuWindowHook TheGpuWindowPresentHook = NULL;
+
 bool SdlGpuFrame::Anisotropy_Supported()
 {
 	return s_anisotropySupported;
@@ -229,6 +234,9 @@ SdlGpuFrame * SdlGpuFrame::Create(RenderWindow window, unsigned int width, unsig
 	}
 	// The one place a RenderWindow is taken back to what it is: C2 hands the device its SDL_Window.
 	frame->Window = reinterpret_cast<SDL_Window *>(window);
+	if (frame->Window != NULL && TheGpuWindowBeforeClaimHook != NULL) {
+		TheGpuWindowBeforeClaimHook(frame->GpuDevice, frame->Window);		// the splash lets go of the window
+	}
 	if (frame->Window != NULL && !SDL_ClaimWindowForGPUDevice(frame->GpuDevice, frame->Window)) {
 		error = std::string("SDL_ClaimWindowForGPUDevice: ") + SDL_GetError();
 		frame->Window = NULL;
@@ -1192,6 +1200,9 @@ bool SdlGpuFrame::Copy_To_Front(SDL_GPUCommandBuffer * commands)
 
 bool SdlGpuFrame::Present(const uint16_t (*ramp)[256])
 {
+	if (Window != NULL && TheGpuWindowPresentHook != NULL) {
+		TheGpuWindowPresentHook(GpuDevice, Window);		// the splash's window takes its place at the first frame
+	}
 	Refresh_Water_Snapshots();
 	SDL_GPUCommandBuffer * commands = SDL_AcquireGPUCommandBuffer(GpuDevice);
 	if (commands == NULL) {

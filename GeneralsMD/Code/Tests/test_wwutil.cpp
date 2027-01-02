@@ -9,12 +9,15 @@
  */
 #include "test_harness.h"
 
+#include <string>
+
 #include "mathutil.h"
 #include "miscutil.h"
 #include "wwstring.h"
 #include "wwmath.h"
 
 #include <ctype.h>
+#include <stdlib.h>
 #include <stdio.h>
 #include <string.h>
 #include <sys/stat.h>
@@ -24,7 +27,22 @@
 
 namespace
 {
-	const char *TEMP_FILE = "wwutil_test_tmp.dat";
+	// The scratch file goes to the temp directory: a relative path is the install root, never written.
+	std::string temp_file(const char *name)
+	{
+		const char *temp = getenv("TMPDIR");
+#ifdef _WIN32
+		if (temp == NULL || *temp == '\0') temp = getenv("TEMP");
+		std::string path = (temp != NULL && *temp != '\0') ? temp : ".";
+#else
+		std::string path = (temp != NULL && *temp != '\0') ? temp : "/tmp";
+#endif
+		if (path[path.size() - 1] != '/' && path[path.size() - 1] != '\\') path += '/';
+		return path + name;
+	}
+
+	const std::string TEMP_PATH = temp_file("wwutil_test_tmp.dat");
+	const char *TEMP_FILE = TEMP_PATH.c_str();
 
 	void write_temp_file(const char *text)
 	{
@@ -556,15 +574,14 @@ TEST(get_file_id_string_strips_the_directory)
 {
 	write_temp_file("abc");
 
-	char with_dot[128];
 #ifdef _WIN32
-	sprintf(with_dot, ".\\%s", TEMP_FILE);
+	const std::string with_dot = temp_file(".\\wwutil_test_tmp.dat");
 #else
-	sprintf(with_dot, "./%s", TEMP_FILE);
+	const std::string with_dot = temp_file("./wwutil_test_tmp.dat");
 #endif
 
 	StringClass id;
-	cMiscUtil::Get_File_Id_String(with_dot, id);
+	cMiscUtil::Get_File_Id_String(with_dot.c_str(), id);
 	CHECK_STR(id.Peek_Buffer(), "WWUTIL_TEST_TMP.DAT 3 0");
 
 	cMiscUtil::Remove_File(TEMP_FILE);

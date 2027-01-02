@@ -32,6 +32,7 @@
 
 #include "Common/INI.h"
 #include "Common/Registry.h"
+#include "fileroots.h"
 #include "GameNetwork/WOLBrowser/WebBrowser.h"
 
 #ifdef _INTERNAL
@@ -117,8 +118,9 @@ void INI::parseWebpageURLDefinition( INI* ini )
 
 	if (url->m_url.startsWith("file://"))
 	{
-		char cwd[_MAX_PATH] = "\\";
-		getcwd(cwd, _MAX_PATH);
+		// the install, the last root (fileroots.h), whose Data\<language> holds the pages
+		const std::string install = FileRoots_Install_Folder();
+		const char *cwd = install.c_str();
 
 		url->m_url.format("file://%s\\Data\\%s\\%s", encodeURL(cwd).str(), GetRegistryLanguage().str(), url->m_url.str()+7);
 		DEBUG_LOG(("INI::parseWebpageURLDefinition() - converted URL to [%s]\n", url->m_url.str()));

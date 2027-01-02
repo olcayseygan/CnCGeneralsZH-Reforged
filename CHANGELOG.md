@@ -424,6 +424,8 @@ Armies of two different mods can hurt each other with everything they have. A Pa
 
 You can type in your own alphabet on Windows. A Russian word typed into the chat came out as accented Latin letters or question marks, and Turkish and Polish lost some of theirs, because Windows handed the game each letter in an old one-byte form. Every letter now arrives as you typed it, in the chat, in names and in the password box, which used to drop anything outside English without a word.
 
+On a Mac or on Linux the game's window shows the start-up picture while the game loads, as it always has on Windows. It stayed empty for the first few seconds, or the screen stayed black in fullscreen, until the map of the world came up, and a Mac showed its spinning wait cursor over it. The picture now comes up at once in a window of its own size in the middle of the screen, the desktop around it, and the game takes the whole screen only when the map of the world is about to come up, as on Windows.
+
 A password longer than 19 characters works on the sign-in screen. The field stopped taking letters there without a word, so the same password that opened your account on zerohour.gg was refused in the game. It takes all 72 the site allows, long email addresses fit too, and Ctrl+V pastes into it and into every other text field.
 
 The original Generals campaigns had become harder than EA made them, the fourth USA mission to the point of being unwinnable, because our armour changes reached them. Armour piercing fire in those campaigns does what EA's did again.
@@ -461,6 +463,12 @@ Capturing a stealthed GLA building no longer breaks off because the building hid
 In a co-op campaign the game waits for the opening camera to finish before handing you control, so the transports have landed. Day and night changes stutter less on Mac, Linux and Direct3D 9, and the Mac download runs on Intel Macs again.
 
 The title screen that shows while the game starts had a pale line along the top and down the left edge of the screen. The picture is stretched to fill the screen, and its first row and column were blended with the white that sits beside the picture in its file. The edges are black now, and a picture drawn larger than it was made no longer picks up what lies beside it.
+
+On Windows, a generals.exe that is not in your Zero Hour folder now finds the game by itself, as the Mac and Linux versions do: in Steam's libraries, in the folder the EA installer or the EA app registered, and in the usual folders under Program Files. A copy you built yourself starts where it was built, with no .big files to copy beside it, and nothing is written into your Zero Hour folder. If your game is somewhere else, start it with -root and the folder in quotes. The launcher puts the game in your Zero Hour folder, so for it nothing changes.
+
+Steam's Play button and a double click on generals.exe now start the game itself. They used to open the launcher instead, or stop on a "please start it from its launcher" message where none was installed. The launcher still starts the game as before, and it is still where updates come from.
+
+On Windows, when the game cannot find your Zero Hour folder, it now asks you for it once and remembers your answer, as the Mac and Linux versions do. It used to stop with a message about missing files. It also looks for the original Generals in a "Command and Conquer Generals" folder beside Zero Hour, and on Mac and Linux, a game started from inside your Zero Hour folder now always uses that folder.
 
 ## The fog keeps its secrets
 

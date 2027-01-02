@@ -30,6 +30,7 @@
 
 #include "PreRTS.h"	// This must go first in EVERY cpp file in the GameEngine
 #include "zhio.h"
+#include "fileroots.h"
 #include "Common/MessageBoxFlags.h"	// MessageBoxWrapper and its flags
 #include "Platform/SleepMilliseconds.h"
 #include "Platform/ModernWaterBuild.h"
@@ -240,7 +241,8 @@ static void startupHeapCheck( const char *when, const AsciiString &name )
 //-------------------------------------------------------------------------------------------------
 /** One more step of the load is behind us.  Windows lays a "not responding" copy over a window that is
 	* pressed after five seconds without asking for its messages, and over the opening's table with it,
-	* so the game asks here and leaves every message where it is. */
+	* so the game asks here and leaves every message where it is.  Elsewhere the platform layer does the
+	* same through StartupProgress::onStep: macOS spins its wait cursor over a window that does not. */
 //-------------------------------------------------------------------------------------------------
 static void noteStartupStep( void )
 {
@@ -248,6 +250,9 @@ static void noteStartupStep( void )
 #if defined(_WIN32)
 	MSG waiting;
 	PeekMessage( &waiting, NULL, 0, 0, PM_NOREMOVE | PM_QS_INPUT );
+#else
+	if (StartupProgress::onStep != nullptr)
+		StartupProgress::onStep();
 #endif
 }
 
@@ -443,13 +448,8 @@ static AsciiString modelChecksumSourceKey( const AsciiString &source )
 	const char *s = source.str();
 	if (s[0] == '\\' || s[0] == '/' || (s[0] != 0 && s[1] == ':'))
 		return source;
-	AsciiString full = TheLocalFileSystem->getCurrentDirectory();
-#if defined(_WIN32)
-	full.concat( '\\' );
-#else
-	full.concat( '/' );
-#endif
-	full.concat( source );
+	// the install, the last root (fileroots.h), which the file system mounted it under
+	AsciiString full = FileRoots_Join( FileRoots_Install_Folder(), source.str() ).c_str();
 	return full;
 }
 
@@ -1389,12 +1389,12 @@ void GameEngine::init( int argc, char *argv[] )
 		// EA's "viruses, overheated hardware" box, which names nothing they can act on.
 		if (!TheFileSystem->doesFileExist("Data\\INI\\Default\\GameData.ini"))
 		{
-			const AsciiString currentDirectory = TheLocalFileSystem->getCurrentDirectory();
+			const AsciiString currentDirectory = FileRoots_Install_Folder().c_str();	// the install, the last root
 			const Char *gameDirectory = currentDirectory.str();
 			DEBUG_LOG(("GameEngine::init - Data\\INI\\Default\\GameData.ini is in no archive under %s\n", gameDirectory));
 
 			AsciiString message;
-			message.format("Zero Hour's game files are not in\n\n%s\n\nThis generals.exe has to be in the Zero Hour folder, the one with INIZH.big in it. Run install.bat from the zip instead of starting the game in the folder it was unzipped to.", gameDirectory);
+			message.format("Zero Hour's game files are not in\n\n%s\n\nThis generals.exe has to be in the Zero Hour folder, the one with INIZH.big in it, or be told where that folder is: start it with -root followed by the folder, in quotes. Run install.bat from the zip instead of starting the game in the folder it was unzipped to.", gameDirectory);
 			MessageBoxWrapper( message.str(), "Command & Conquer Generals Zero Hour", MSGBOX_OK | MSGBOX_TASKMODAL | MSGBOX_ICONERROR );
 			_exit(1);
 		}

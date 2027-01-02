@@ -30,6 +30,7 @@
 #include "SdlPipelineCache.h"
 #include "SdlProgramCache.h"
 #include "SdlResourceMirror.h"
+#include "PosixDevice/Common/GpuWindowHooks.h"
 
 #include <stddef.h>
 #include <stdlib.h>
@@ -224,6 +225,10 @@ RenderResult PosixDevice9::Create_Gpu_Frame(bool offscreen)
 		delete Gpu;
 		Gpu = NULL;
 		return D3DERR_NOTAVAILABLE;
+	}
+	// The start-up picture once more, through this swapchain, until the game's first frame (GpuWindowHooks.h).
+	if (Window != NULL && TheGpuWindowClaimedHook != NULL) {
+		TheGpuWindowClaimedHook(Gpu->Device(), reinterpret_cast<SDL_Window *>(Window));
 	}
 	Programs = new SdlProgramCache(Gpu->Device());
 	Pipelines = new SdlPipelineCache(Gpu->Device());

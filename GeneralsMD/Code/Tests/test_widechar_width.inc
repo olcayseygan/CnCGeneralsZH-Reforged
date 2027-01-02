@@ -131,7 +131,8 @@ TEST(xfer_save_and_load_round_trip_a_turkish_string_at_two_bytes_a_character)
 {
 	CHECK( bootOnce() );
 
-	const char *path = "test_widechar_width_tmp.bin";
+	const std::string pathInTemp = (std::filesystem::temp_directory_path() / "test_widechar_width_tmp.bin").string();	// never the install root
+	const char *path = pathInTemp.c_str();
 	UnicodeString written = turkishGameOptions();
 
 	XferSave save;

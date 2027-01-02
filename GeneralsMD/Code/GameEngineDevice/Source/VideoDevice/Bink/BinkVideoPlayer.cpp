@@ -55,6 +55,7 @@
 #include "Common/GameMemory.h"
 #include "Common/GlobalData.h"
 #include "Common/Registry.h"
+#include "fileroots.h"
 #if defined(_WIN32)
 #include <windows.h>
 #endif
@@ -272,6 +273,13 @@ void BinkVideoPlayer::setVolume( Real volume )
 	}
 }
 
+/// BinkOpen of a movie: the overlay's copy when it has one, else the install's (fileroots.h); an absolute
+/// path is opened as it is
+static HBINK openBinkFile( const char *path )
+{
+	return BinkOpen( FileRoots_Read_Path( path ).c_str(), BINKPRELOADALL );
+}
+
 /// the movie out of a -mod folder; most mods put theirs under Data\English\Movies, whatever the player's language
 static HBINK openInMod( const AsciiString &folder, const AsciiString &movie )
 {
@@ -284,7 +292,7 @@ static HBINK openInMod( const AsciiString &folder, const AsciiString &movie )
 	plain.format( "%s%s\\%s.%s", folder.str(), VIDEO_PATH, movie.str(), VIDEO_EXT );
 	for (const AsciiString *path : { &spoken, &dubbed, &plain })
 	{
-		if (HBINK handle = BinkOpen( path->str(), BINKPRELOADALL ))
+		if (HBINK handle = openBinkFile( path->str() ))
 		{
 			DEBUG_LOG(("opened a mod's bink file %s\n", path->str()));
 			return handle;
@@ -333,14 +341,14 @@ VideoStreamInterface*	BinkVideoPlayer::open( AsciiString movieTitle )
 		sprintf( localizedFilePath, VIDEO_LANG_PATH_FORMAT, GetRegistryLanguage().str(), pVideo->m_filename.str(), VIDEO_EXT );
 		if (!handle)
 		{
-			handle = BinkOpen(localizedFilePath , BINKPRELOADALL );
+			handle = openBinkFile( localizedFilePath );
 			DEBUG_ASSERTLOG(!handle, ("opened localized bink file %s\n", localizedFilePath));
 		}
 		if (!handle)
 		{
 			char filePath[ _MAX_PATH ];
 			snprintf( filePath, ARRAY_SIZE(filePath), "%s\\%s.%s", VIDEO_PATH, pVideo->m_filename.str(), VIDEO_EXT );
-			handle = BinkOpen(filePath , BINKPRELOADALL );
+			handle = openBinkFile( filePath );
 			DEBUG_ASSERTLOG(!handle, ("opened bink file %s\n", localizedFilePath));
 		}
 
@@ -351,11 +359,11 @@ VideoStreamInterface*	BinkVideoPlayer::open( AsciiString movieTitle )
 		{
 			char filePath[ _MAX_PATH ];
 			snprintf( filePath, ARRAY_SIZE(filePath), "%s" VIDEO_LANG_PATH_FORMAT, baseDir.str(), GetRegistryLanguage().str(), pVideo->m_filename.str(), VIDEO_EXT );
-			handle = BinkOpen(filePath , BINKPRELOADALL );
+			handle = openBinkFile( filePath );
 			if (!handle)
 			{
 				snprintf( filePath, ARRAY_SIZE(filePath), "%s%s\\%s.%s", baseDir.str(), VIDEO_PATH, pVideo->m_filename.str(), VIDEO_EXT );
-				handle = BinkOpen(filePath , BINKPRELOADALL );
+				handle = openBinkFile( filePath );
 			}
 			DEBUG_ASSERTLOG(!handle, ("opened bink file %s\n", filePath));
 		}

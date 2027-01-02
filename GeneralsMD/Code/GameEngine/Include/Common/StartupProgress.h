@@ -41,6 +41,9 @@ namespace StartupProgress
 	inline std::atomic<int> stage( LOADING );
 	inline std::atomic<bool> isEnded( true );			///< the picture has come to its end, or there is none
 	inline std::atomic<bool> isHurried( false );	///< a key or a click on it
+	/// off Windows, what the load calls at each of its steps, on the main thread: the window's events and the
+	/// splash (SdlDevice/Common/SdlSplash.h).  Windows asks for its messages in the same place itself.
+	inline void (*onStep)( void ) = nullptr;
 }
 
 #endif // _STARTUP_PROGRESS_H_

@@ -3148,15 +3148,16 @@ GameEngineDevice/GameEngineDevice.dsp
 GameEngineDevice/Include/MilesAudioDevice/AudioFileLoader.h
 GameEngineDevice/Include/MilesAudioDevice/AudioMixPolicy.h
 GameEngineDevice/Include/MilesAudioDevice/MilesAudioManager.h
+GameEngineDevice/Include/PosixDevice/Common/GpuWindowHooks.h
 GameEngineDevice/Include/PosixDevice/Common/PosixFileResolutionDump.h
 GameEngineDevice/Include/PosixDevice/Common/PosixGameEngine.h
-GameEngineDevice/Include/PosixDevice/Common/PosixInstallRoot.h
 GameEngineDevice/Include/PosixDevice/Common/PosixLocalFile.h
 GameEngineDevice/Include/PosixDevice/Common/PosixLocalFileSystem.h
 GameEngineDevice/Include/SdlDevice/Common/SdlDisplays.h
 GameEngineDevice/Include/SdlDevice/Common/SdlGameEngine.h
 GameEngineDevice/Include/SdlDevice/Common/SdlMessageBox.h
 GameEngineDevice/Include/SdlDevice/Common/SdlPanel.h
+GameEngineDevice/Include/SdlDevice/Common/SdlSplash.h
 GameEngineDevice/Include/SdlDevice/GameClient/AniCursor.h
 GameEngineDevice/Include/SdlDevice/GameClient/SdlInput.h
 GameEngineDevice/Include/SdlDevice/GameClient/SdlKeyTable.h
@@ -3298,7 +3299,6 @@ GameEngineDevice/Source/PosixDevice/Common/PosixFileResolutionDump.cpp
 GameEngineDevice/Source/PosixDevice/Common/PosixGameEngine.cpp
 GameEngineDevice/Source/PosixDevice/Common/PosixLocalFile.cpp
 GameEngineDevice/Source/PosixDevice/Common/PosixLocalFileSystem.cpp
-GameEngineDevice/Source/PosixDevice/Install/PosixInstallRoot.cpp
 GameEngineDevice/Source/PosixDevice/Render/DrawCapture.h
 GameEngineDevice/Source/PosixDevice/Render/PosixD3D9Caps.cpp
 GameEngineDevice/Source/PosixDevice/Render/PosixD3D9Caps.h
@@ -3368,6 +3368,7 @@ GameEngineDevice/Source/SdlDevice/Common/SdlDisplays.cpp
 GameEngineDevice/Source/SdlDevice/Common/SdlGameEngine.cpp
 GameEngineDevice/Source/SdlDevice/Common/SdlMessageBox.cpp
 GameEngineDevice/Source/SdlDevice/Common/SdlPanel.cpp
+GameEngineDevice/Source/SdlDevice/Common/SdlSplash.cpp
 GameEngineDevice/Source/SdlDevice/GameClient/AniCursor.cpp
 GameEngineDevice/Source/SdlDevice/GameClient/SdlInput.cpp
 GameEngineDevice/Source/SdlDevice/GameClient/SdlKeyTable.cpp
@@ -4169,6 +4170,8 @@ Libraries/Source/WWVegas/WWLib/dsurface.h
 Libraries/Source/WWVegas/WWLib/fastallocator.h
 Libraries/Source/WWVegas/WWLib/ffactory.cpp
 Libraries/Source/WWVegas/WWLib/ffactory.h
+Libraries/Source/WWVegas/WWLib/fileroots.cpp
+Libraries/Source/WWVegas/WWLib/fileroots.h
 Libraries/Source/WWVegas/WWLib/fixed.cpp
 Libraries/Source/WWVegas/WWLib/fixed.h
 Libraries/Source/WWVegas/WWLib/font.h
@@ -4360,6 +4363,7 @@ Libraries/Source/WWVegas/WWLib/xstraw.cpp
 Libraries/Source/WWVegas/WWLib/xstraw.h
 Libraries/Source/WWVegas/WWLib/xsurface.cpp
 Libraries/Source/WWVegas/WWLib/xsurface.h
+Libraries/Source/WWVegas/WWLib/zhio.cpp
 Libraries/Source/WWVegas/WWLib/zhio.h
 Libraries/Source/WWVegas/WWMath/Vector3i.h
 Libraries/Source/WWVegas/WWMath/aabox.cpp
@@ -4647,11 +4651,15 @@ Libraries/Source/sdl3-metal-windowless.patch
 Libraries/Source/template.cpp
 Libraries/Source/template.h
 Main/Generals.ico
+Main/InstallRoot.cpp
+Main/InstallRoot.h
 Main/OpeningTable.cpp
 Main/OpeningTable.h
 Main/OpeningText.h
 Main/PosixMain.cpp
 Main/RTS.RC
+Main/StartUp.cpp
+Main/StartUp.h
 Main/WinMain.cpp
 Main/WinMain.h
 Main/resource.h
@@ -4771,6 +4779,7 @@ Tests/test_ffshadercompile.cpp
 Tests/test_ffvertex.cpp
 Tests/test_ffvertexcompile.cpp
 Tests/test_ffvertexd3d9.cpp
+Tests/test_fileroots.cpp
 Tests/test_fingerprint_manifest.sh
 Tests/test_fire_lights.cpp
 Tests/test_first_launch_chooser.sh
